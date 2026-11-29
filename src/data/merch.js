@@ -16,5 +16,10 @@ export const LOST_MEDIA_PRODUCT = {
   cta: 'ZAMÓW NA SKLEP.YFL.PL',
   link: 'https://sklep.yfl.pl',
   secondaryCta: 'LIMITED BOX (499 ZŁ) I PEŁNY DROP',
-  secondaryLink: 'https://sklep.yfl.pl'
+  secondaryLink: 'https://sklep.yfl.pl',
+  // (S7, as set on the page: normal case, one sentence instead of a spec list)
+  presale: 'Przedsprzedaż, premiera 11.12.2026',
+  desc: 'Album na CD w pudełku DVD, z książeczką. Wysyłka w grudniu.',
+  priceShort: '59 zł',
+  limited: 'Limitowany box, 499 zł'
 };

@@ -3,6 +3,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createTeletext } from './teletext';
+import { ECHO } from '../story.config';
 
 // =====================================================================
 // S8: THE TV ROOM. The LOST MEDIA box with its price was a picture on an old CRT.
@@ -409,6 +410,34 @@ export default function TvRoom({ state }) {
 
   const buf = useMemo(() => new THREE.Vector2(), []);
 
+  // the layout grid's safe area (between the header zone and the fan banner), measured with a
+  // probe that uses the same CSS vars: the camera frames the TV inside it, not under the header
+  const zone = useMemo(() => ({ top: 0, bottom: 0, side: 0 }), []);
+  useEffect(() => {
+    const probe = document.createElement('div');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText =
+      'position:fixed;left:var(--grid-margin);width:1px;top:var(--safe-top);bottom:var(--safe-bottom);visibility:hidden;pointer-events:none;z-index:-1;';
+    document.body.appendChild(probe);
+    const measure = () => {
+      const r = probe.getBoundingClientRect();
+      zone.top = r.top;
+      zone.bottom = window.innerHeight - r.bottom;
+      zone.side = r.left;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(probe);
+    const header = document.querySelector('.header-container');
+    if (header) ro.observe(header);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      probe.remove();
+    };
+  }, [zone]);
+
   useFrame((frame) => {
     const s = state.current;
     if (!s.tvOn) return;
@@ -423,11 +452,16 @@ export default function TvRoom({ state }) {
     // --- camera: from the glass (the seam) out to the room, and back in for the hero ---
     const d0 = 0.9 * Math.min(GLASS.h / 2 / TAN_H, GLASS.w / 2 / (TAN_H * aspect));
     const dWide = 1.55;
-    const dNarrow = (GLASS.w / 0.97) / (2 * TAN_H * aspect); // glass across the full width
+    // phones: the glass across the grid's full width (margin to margin)
+    const W = Math.max(size.width, 1);
+    const dNarrow = GLASS.w / Math.max((W - 2 * zone.side) / W, 0.8) / (2 * TAN_H * aspect);
     const wideK = smooth(0.8, 1.15, aspect);
-    // reading teletext: the glass about half the screen height (wide screens)
+    // reading teletext: the glass about half the screen height (wide screens), never taller
+    // than most of the safe area
     const read = s.tvRead ?? 0;
-    const dRead = GLASS.h / (0.52 * 2 * TAN_H);
+    const H = Math.max(size.height, 1);
+    const safeH = Math.max(H - zone.top - zone.bottom, H * 0.4);
+    const dRead = GLASS.h / (Math.min(0.52, (0.8 * safeH) / H) * 2 * TAN_H);
     const d1 = THREE.MathUtils.lerp(dNarrow, THREE.MathUtils.lerp(dWide, Math.max(dRead, Math.min(dWide, dRead)), read), wideK);
     const out = smooth(0, 1, pull) * (1 - smooth(0, 1, dive));
     const d = d0 * Math.pow(d1 / d0, out);
@@ -437,9 +471,14 @@ export default function TvRoom({ state }) {
     // (the cursor sways the camera a little; hardly at all while reading, or the lines would
     // slide out from under the pointer)
     const hold = smooth(0.6, 1, pull) * (1 - smooth(0, 0.4, dive)) * (1 - 0.85 * (s.tvRead ?? 0));
+    // centre the framing in the safe area rather than the screen (the header zone is taller
+    // than the banner): lift the camera by that many pixels at this distance. Not at the seams
+    // (out = 0), where the glass must fill the whole screen.
+    const shiftPx = (zone.top - zone.bottom) / 2;
+    const lift = ((shiftPx * 2 * d * TAN_H) / H) * out;
     _look.set(
       THREE.MathUtils.lerp(GLASS.x, holdX, out) + p.sx * 0.03 * hold,
-      THREE.MathUtils.lerp(GLASS.y, holdY, out) + p.sy * 0.02 * hold,
+      THREE.MathUtils.lerp(GLASS.y, holdY, out) + p.sy * 0.02 * hold + lift,
       GLASS_Z
     );
     cam.position.set(_look.x, _look.y, GLASS_Z + d);
@@ -492,10 +531,12 @@ export default function TvRoom({ state }) {
     if (chan > 0.3 && chan < 1.7) {
       const narrow = aspect < 0.9;
       const clock = new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
-      const key = `${narrow}|${clock}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}`;
+      // (the page comes in like real teletext once the set has switched to it: scrubbed)
+      const build = Math.min(Math.max(((s.vh ?? 0) - (ECHO.chan1[1] - 6)) / 18, 0), 1);
+      const key = `${narrow}|${clock}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}|${build.toFixed(3)}`;
       if (key !== redraw.key) {
         redraw.key = key;
-        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied });
+        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied, build });
         ttxTex.needsUpdate = true;
       }
     }

@@ -1,32 +1,30 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { MERCH, ECHO } from './story.config';
 import { LOST_MEDIA_PRODUCT } from '../data/merch';
+import { useTapeReveal } from './scrubText';
+import { Tape } from './TextMask';
 
 // =====================================================================
-// S7: LOST MEDIA CD (DVD BOX) — Awwwards Spatial 3D Artifact Stage
-// Zero generic "left product / right sidebar" split!
-//  - Center stage: the physical 3D LOST MEDIA DVD Box stands dead center
-//    with full-viewport 360° drag & central 3D optical magnifying loupe.
-//  - Perimeter HUD: lightweight asymmetrical editorial flanks (left: title
-//    & clinical specs, right: live view telemetry, price & full-drop link)
-//    + subtle 1px clinical viewfinder corner brackets.
-//  - Bottom center: floating glassmorphic Command Dock (3D Flip / Open +
-//    primary pre-order CTA) keeping the 3D stage completely uncluttered.
+// S7: LOST MEDIA, the boldest and the plainest chapter. The 3D box stands in the middle with
+// "LOST MEDIA" wall to wall behind it (in the scene: studio/MerchBackdropType); the page
+// itself is three small things on the safe area's bottom line: what it is (left), the
+// controls for the box (middle), the price and the order link (right).
 // =====================================================================
 
 export default function MerchOverlay({ storyVh, state }) {
   const rootOpacity = useTransform(
     storyVh,
-    [MERCH.uiIn[0], MERCH.uiIn[1], MERCH.uiOut[0], MERCH.uiOut[1]],
+    [MERCH.uiIn[0] - 2, MERCH.uiIn[0], MERCH.uiOut[1] - 2, MERCH.uiOut[1]],
     [0, 1, 1, 0]
   );
   const interactive = useTransform(storyVh, (v) =>
     v > MERCH.uiIn[0] + 4 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
   );
-  const dockY = useTransform(storyVh, [MERCH.uiIn[0], MERCH.uiIn[1]], [28, 0]);
-  const flankX = useTransform(storyVh, [MERCH.uiIn[0], MERCH.uiIn[1]], [18, 0]);
-  const flankNegX = useTransform(storyVh, [MERCH.uiIn[0], MERCH.uiIn[1]], [-18, 0]);
+  // a tape head runs across each line of the bar and records it in; on the way out it wipes
+  // them, leaving an echo for a moment (LOST MEDIA: a tape)
+  const barRef = useRef(null);
+  useTapeReveal(barRef, storyVh, { inRange: MERCH.uiIn, outRange: MERCH.uiOut, stagger: 0.3 });
   const [flipped, setFlipped] = useState(false);
   const [opened, setOpened] = useState(false);
 
@@ -71,116 +69,67 @@ export default function MerchOverlay({ storyVh, state }) {
   };
 
   const p = LOST_MEDIA_PRODUCT;
-  const viewMode = opened
-    ? 'WIDOK // 03 · PŁYTA + BOOKLET'
-    : flipped
-      ? 'WIDOK // 02 · TYŁ · TRACKLISTA'
-      : 'WIDOK // 01 · OKŁADKA DVD';
 
   return (
-    <>
-      <motion.section
-        className="story-merch"
-        style={{ opacity: rootOpacity }}
-        aria-labelledby="merch-heading"
-      >
-      {/* Subtle 1px clinical viewfinder brackets framing the centered 3D artifact */}
-      <div className="story-merch-frame" aria-hidden="true">
-        <span className="story-merch-corner is-tl" />
-        <span className="story-merch-corner is-tr" />
-        <span className="story-merch-corner is-bl" />
-        <span className="story-merch-corner is-br" />
-      </div>
+    <motion.section className="story-merch" style={{ opacity: rootOpacity }} aria-labelledby="merch-heading">
+      <h2 id="merch-heading" className="story-sr-only">
+        {p.title}
+      </h2>
 
-      {/* Top perimeter telemetry bar */}
-      <header className="story-merch-head">
-        <span>{p.code}</span>
-        <span className="story-merch-hint">PRZECIĄGNIJ 360° · LUPA OPTYCZNA</span>
-        <span className="story-merch-count">DVD BOX · CD</span>
-      </header>
-
-      {/* Left editorial flank — open typography, zero card clutter */}
-      <motion.div className="story-merch-flank story-merch-left" style={{ x: flankNegX }}>
-        <div className="story-merch-kicker-row">
-          <span className="story-merch-dot" aria-hidden="true" />
-          <span className="story-merch-kicker">{p.kicker}</span>
+      <div ref={barRef} className="merch-bar">
+        <div className="merch-info">
+          <Tape>
+            <span className="merch-presale">
+              <span className="merch-dot" aria-hidden="true" />
+              {p.presale}
+            </span>
+          </Tape>
+          <Tape>
+            <span className="merch-desc">{p.desc}</span>
+          </Tape>
+          <Tape>
+            <motion.a
+              className="merch-link"
+              style={{ pointerEvents: interactive }}
+              href={p.secondaryLink}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {p.limited} <span aria-hidden="true">↗</span>
+            </motion.a>
+          </Tape>
         </div>
-        <h2 id="merch-heading" className="story-merch-title">
-          {p.title}
-        </h2>
-        <span className="story-merch-edition">{p.edition}</span>
-        <ul className="story-merch-specs">
-          {p.specs.map((spec) => (
-            <li key={spec}>{spec}</li>
-          ))}
-        </ul>
-      </motion.div>
 
-      {/* Right telemetry flank — balanced price, live 3D inspection state & full drop link */}
-      <motion.div className="story-merch-flank story-merch-right" style={{ x: flankX }}>
-        <span className="story-merch-viewmode">{viewMode}</span>
-        <p className="story-merch-price">{p.price}</p>
-        <span className="story-merch-tax">Z VAT · DOSTAWA GRUDZIEŃ 2026</span>
-        <motion.a
-          className="story-merch-secondary"
-          style={{ pointerEvents: interactive }}
-          href={p.secondaryLink}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>{p.secondaryCta}</span>
-          <span aria-hidden="true">↗</span>
-        </motion.a>
-      </motion.div>
+        <motion.div className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label="Pudełko 3D">
+          <Tape>
+            <button type="button" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
+              {flipped ? 'Przód' : 'Obróć'}
+            </button>
+          </Tape>
+          <Tape>
+            <button type="button" className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
+              {opened ? 'Zamknij' : 'Otwórz'}
+            </button>
+          </Tape>
+        </motion.div>
 
-      {/* Compact mobile meta bar sitting cleanly above the dock */}
-      <div className="story-merch-mobile-meta">
-        <div>
-          <span className="story-merch-mobile-kicker">{p.kicker}</span>
-          <span className="story-merch-mobile-title">{p.title}</span>
+        <div className="merch-buy">
+          <Tape>
+            <span className="merch-price">{p.priceShort}</span>
+          </Tape>
+          <Tape>
+            <motion.a
+              className="merch-order"
+              style={{ pointerEvents: interactive }}
+              href={p.link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Zamów <span aria-hidden="true">↗</span>
+            </motion.a>
+          </Tape>
         </div>
-        <span className="story-merch-mobile-price">{p.price}</span>
       </div>
-
-      {/* Bottom-center Awwwards Floating Command Dock */}
-      <motion.nav
-        className="story-merch-dock"
-        style={{ y: dockY, pointerEvents: interactive }}
-        aria-label="Sterowanie modelem 3D i zamówienie płyty"
-      >
-        <button
-          type="button"
-          className={`story-merch-dock-btn${flipped ? ' is-on' : ''}`}
-          onClick={toggleFlip}
-        >
-          <span aria-hidden="true">↻</span>
-          <span>{flipped ? 'PRZÓD' : 'TYŁ 180°'}</span>
-        </button>
-
-        <button
-          type="button"
-          className={`story-merch-dock-btn${opened ? ' is-on' : ''}`}
-          onClick={toggleOpen}
-        >
-          <span aria-hidden="true">{opened ? '×' : '+'}</span>
-          <span>{opened ? 'ZAMKNIJ' : 'OTWÓRZ'}</span>
-        </button>
-
-        <span className="story-merch-dock-sep" aria-hidden="true" />
-
-        <a
-          className="story-merch-dock-cta"
-          href={p.link}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span className="story-merch-cta-line" aria-hidden="true" />
-          <span>ZAMÓW · {p.price}</span>
-          <span aria-hidden="true">↗</span>
-        </a>
-      </motion.nav>
     </motion.section>
-
-    </>
   );
 }

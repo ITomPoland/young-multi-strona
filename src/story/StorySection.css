@@ -14,9 +14,11 @@
   pointer-events: none;
   color: #e4eef2;
 
-  --pad-x: clamp(1.25rem, 5vw, 7rem);
-  --top: clamp(4.5rem, 10svh, 8rem); /* clears the fixed header */
-  --bottom: calc(var(--fan-banner-h, 2.4rem) + clamp(1rem, 3svh, 2.5rem));
+  /* every chapter's UI sits on the layout grid (index.css): the grid's side margins, and the
+     safe area between the header zone and the fan banner (both measured, any screen) */
+  --pad-x: var(--grid-margin);
+  --top: var(--safe-top);
+  --bottom: var(--safe-bottom);
   --title-size: clamp(3rem, min(10.5vw, 16svh), 22rem);
 }
 
@@ -56,6 +58,43 @@
   background: radial-gradient(ellipse at 50% 40%, #16303a 0%, #07090b 70%);
 }
 
+/* ---------- scrubbed text (scrubText.js), one move per chapter ---------- */
+/* S3: the title's letters (debris) */
+.debris-ch {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+/* S6: the scan line running down the text */
+.scan-line {
+  position: absolute;
+  left: -1.5em;
+  right: -1.5em;
+  top: 0;
+  height: 1px;
+  background: rgb(140, 217, 242);
+  box-shadow: 0 0 12px 1px rgba(140, 217, 242, 0.55);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* S7: a line the tape head records */
+.tape {
+  position: relative;
+  display: block;
+}
+
+.tape-head {
+  position: absolute;
+  top: -0.2em;
+  bottom: -0.2em;
+  left: 0;
+  width: 1px;
+  background: rgb(140, 217, 242);
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ---------- S3 overlay ---------- */
 .story-single {
   position: absolute;
@@ -72,20 +111,55 @@
   inset: var(--top) var(--pad-x) var(--bottom) var(--pad-x);
   display: grid;
 
-  /* landscape: tile left, meta right */
+  /* landscape, on the layout grid: the single's tile over columns 1-6 (narrower if the
+     height is short: the titles above and below must fit), its meta over columns 8-11 */
+  --slot-span: 6;
+  --meta-col: 9 / 13;
   --slot-w: min(
-    52vw,
+    calc(var(--col) * var(--slot-span) + var(--grid-gutter) * (var(--slot-span) - 1)),
     calc((100svh - var(--top) - var(--bottom) - var(--title-size) * 1.05) * 2)
   );
-  grid-template-columns: var(--slot-w) minmax(0, 1fr);
+  grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
   grid-template-rows: 1fr auto auto auto 1fr;
-  grid-template-areas:
-    '.     .'
-    'back  meta'
-    'slot  meta'
-    'front meta'
-    '.     .';
-  column-gap: clamp(2rem, 5vw, 8rem);
+  column-gap: var(--grid-gutter);
+}
+
+/* (tablet landscape: 8 columns) */
+@media (min-width: 700px) and (max-width: 1099px) {
+  .story-single-grid {
+    --slot-span: 4;
+    --meta-col: 6 / 9; /* (one empty column between the tile and the meta) */
+  }
+
+  .story-single-grid .story-single-slot,
+  .story-single-grid .story-title--front {
+    grid-column: 1 / -1;
+  }
+}
+
+/* the diagonal: the title from column 1, the tile (and RA2EM under it) one column in */
+.story-title--back,
+.story-single-slot,
+.story-title--front {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.story-single-slot,
+.story-title--front {
+  grid-column: 2 / -1;
+}
+
+.story-title--back {
+  grid-row: 2;
+}
+
+.story-single-slot {
+  grid-row: 3;
+}
+
+.story-title--front {
+  grid-row: 4;
 }
 
 .story-title {
@@ -104,25 +178,23 @@
 }
 
 .story-title--back {
-  grid-area: back;
   margin-bottom: -0.3em; /* overlaps the tile's top edge */
-  margin-left: -0.04em;
+  margin-left: -0.04em; /* (optical: the A's stem on the margin) */
   color: rgba(222, 238, 243, 0.94);
   text-shadow: 0 0.12em 0.5em rgba(3, 7, 9, 0.75);
 }
 
 .story-title--front {
-  grid-area: front;
-  justify-self: end;
+  /* right-aligned to the tile's edge (never past the margin) */
+  width: var(--slot-w);
+  text-align: right;
   margin-top: -0.42em; /* overlaps the tile's bottom edge */
-  margin-right: -0.18em;
   color: rgba(214, 234, 240, 0.05);
   -webkit-text-stroke: clamp(1px, 0.09vw, 3px) rgba(196, 228, 236, 0.75);
   text-shadow: 0 0.1em 0.6em rgba(3, 7, 9, 0.45);
 }
 
 .story-single-slot {
-  grid-area: slot;
   position: relative;
   display: block;
   width: var(--slot-w);
@@ -145,52 +217,17 @@
   display: block;
 }
 
-.story-play-cue {
-  position: absolute;
-  left: clamp(0.6rem, 1.4vw, 1.4rem);
-  bottom: clamp(0.6rem, 1.4vw, 1.4rem);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.7em;
-  padding: 0.55em 0.9em;
-  background: rgba(5, 10, 12, 0.62);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.72rem, 0.55rem + 0.5vw, 1.35rem);
-  letter-spacing: 0.18em;
-  white-space: nowrap;
-  color: rgba(226, 240, 245, 0.92);
-  transition: background-color 0.3s ease, gap 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.story-play-line {
-  width: 1.8em;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.7;
-  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.story-single-slot:hover .story-play-cue,
-.story-single-slot:focus-visible .story-play-cue {
-  background: rgba(5, 10, 12, 0.85);
-  gap: 1em;
-}
-
-.story-single-slot:hover .story-play-line {
-  width: 3em;
-}
-
 .story-meta {
-  grid-area: meta;
-  align-self: center;
-  justify-self: start;
-  max-width: clamp(16rem, 24vw, 34rem);
+  grid-column: var(--meta-col);
+  grid-row: 2 / 5;
+  align-self: end;
+  /* its last line (the platforms) sits exactly on RA2EM's baseline: the title's tight line
+     box (0.82) ends 0.047em above its baseline, the platforms' line box ends ~0.26em below
+     theirs (measured), so it hangs that much past the row */
+  margin-bottom: calc(-1 * (var(--title-size) * 0.047 + var(--fs-small) * 0.26));
   display: flex;
   flex-direction: column;
-  gap: clamp(1rem, 2.4svh, 2.4rem);
+  gap: calc(var(--unit) * 4);
   position: relative;
 }
 
@@ -207,16 +244,16 @@
 .story-meta-group {
   display: flex;
   flex-direction: column;
-  gap: 0.35em;
+  gap: var(--unit);
 }
 
 .story-kicker,
 .story-credits {
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.66rem, 0.5rem + 0.32vw, 1.15rem);
-  letter-spacing: 0.18em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   line-height: 1.45;
-  text-transform: uppercase;
   color: rgba(214, 234, 240, 0.9);
   text-shadow: 0 2px 14px rgba(4, 10, 14, 0.85);
 }
@@ -226,32 +263,31 @@
 }
 
 .story-artist {
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(1.3rem, 0.8rem + 1.3vw, 3.2rem);
-  letter-spacing: 0.05em;
-  line-height: 1.05;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-body);
+  letter-spacing: 0;
+  line-height: 1.3;
   color: #f2f8fa;
   text-shadow: 0 4px 24px rgba(4, 10, 14, 0.85);
 }
 
 .story-streams {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: clamp(0.35rem, 1svh, 0.9rem);
+  flex-wrap: wrap;
+  gap: var(--unit) calc(var(--unit) * 2.5);
 }
 
 .story-stream {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.6em;
-  padding: 0.15em 0;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(1.05rem, 0.7rem + 0.9vw, 2.4rem);
-  letter-spacing: 0.1em;
+  gap: 0.35em;
+  padding: 0;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-small);
+  letter-spacing: 0;
   color: rgba(232, 244, 248, 0.92);
   text-decoration: none;
   text-shadow: 0 2px 18px rgba(4, 10, 14, 0.85);
@@ -259,6 +295,7 @@
 }
 
 .story-stream::after {
+  display: none;
   content: '';
   position: absolute;
   left: 0;
@@ -274,8 +311,13 @@
 .story-stream:hover,
 .story-stream:focus-visible {
   color: #fff;
-  transform: translateX(0.4em);
   outline: none;
+}
+
+.story-stream:hover .story-stream-arrow,
+.story-stream:focus-visible .story-stream-arrow {
+  opacity: 1;
+  transform: translate(0.15em, -0.15em);
 }
 
 .story-stream:hover::after,
@@ -286,6 +328,7 @@
 .story-stream-arrow {
   font-size: 0.85em;
   opacity: 0.45;
+  transition: opacity 0.25s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .story-sr-only {
@@ -304,25 +347,26 @@
 @media (max-aspect-ratio: 1/1), (max-width: 860px) and (min-height: 521px) {
   .story-section {
     --title-size: clamp(2.6rem, min(16vw, 9svh), 9rem);
-    --top: clamp(4rem, 9svh, 6.5rem);
   }
 
   .story-single-grid {
+    --meta-col: 1 / -1;
     --meta-h: clamp(9.5rem, 26svh, 17rem);
     --slot-w: min(
       100%,
       calc((100svh - var(--top) - var(--bottom) - var(--meta-h) - var(--title-size) * 1.1) * 2)
     );
-    grid-template-columns: 1fr;
     grid-template-rows: 1fr auto auto auto auto 1fr;
-    grid-template-areas:
-      '.'
-      'back'
-      'slot'
-      'front'
-      'meta'
-      '.';
-    justify-items: center;
+  }
+
+  .story-meta {
+    grid-row: 5;
+    align-self: start;
+  }
+
+  .story-single-grid .story-single-slot,
+  .story-single-grid .story-title--front {
+    grid-column: 1 / -1;
   }
 
   .story-title--back {
@@ -330,16 +374,10 @@
     width: var(--slot-w);
   }
 
-  .story-title--front {
-    justify-self: end;
-    margin-right: calc((100% - var(--slot-w)) / 2 - 0.06em);
-  }
-
   .story-meta {
-    max-width: none;
     width: var(--slot-w);
-    margin-top: clamp(0.6rem, 2svh, 1.4rem);
-    gap: clamp(0.6rem, 1.6svh, 1.2rem);
+    margin-top: calc(var(--unit) * 2);
+    gap: calc(var(--unit) * 2);
   }
 
   .story-meta::before {
@@ -349,12 +387,12 @@
   .story-streams {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1rem;
-    row-gap: 0.25rem;
+    column-gap: var(--grid-gutter);
   }
 
   .story-stream {
-    font-size: clamp(0.95rem, 0.6rem + 1.6vw, 1.6rem);
+    font-size: var(--fs-body);
+    padding: var(--unit) 0;
   }
 }
 
@@ -362,8 +400,6 @@
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .story-section {
     --title-size: clamp(2rem, 12svh, 3.6rem);
-    --top: 4.4rem; /* slim header (Header.css) + breathing room */
-    --pad-x: clamp(1rem, 4vw, 2.5rem);
   }
   .story-credits {
     display: none;
@@ -386,101 +422,6 @@
   }
 }
 
-/* ---------- mini-player ---------- */
-.story-mini {
-  position: fixed;
-  left: clamp(0.75rem, 3vw, 4rem);
-  bottom: calc(var(--fan-banner-h, 2.4rem) + clamp(0.6rem, 1.6svh, 1.4rem));
-  z-index: 9000;
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
-  padding: 0.45em 0.9em 0.45em 0.45em;
-  max-width: calc(100vw - 1.5rem);
-  background: rgba(8, 12, 14, 0.78);
-  border: 1px solid rgba(196, 228, 236, 0.16);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #e8f2f5;
-  text-decoration: none;
-  font-size: clamp(0.7rem, 0.55rem + 0.35vw, 1.2rem);
-  opacity: 0;
-  transform: translateY(14px);
-  pointer-events: none;
-  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
-}
-
-.story-mini.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
-.story-mini:hover,
-.story-mini:focus-visible {
-  border-color: rgba(196, 228, 236, 0.5);
-  outline: none;
-}
-
-.story-mini-cover {
-  width: 3.6em;
-  aspect-ratio: 16 / 9;
-  background-size: cover;
-  background-position: center;
-  flex: none;
-  filter: grayscale(0.35) contrast(1.05);
-}
-
-.story-mini-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.story-mini-label {
-  font-family: 'Courier New', monospace;
-  letter-spacing: 0.16em;
-  font-size: 0.78em;
-  opacity: 0.7;
-}
-
-.story-mini-title {
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  font-size: 1.15em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* phones: compact chip in the bottom-right corner (thumb zone, clear of content) */
-@media (max-width: 600px) {
-  .story-mini {
-    left: auto;
-    right: 0.75rem;
-    padding: 0.3em;
-    gap: 0.5em;
-  }
-  .story-mini-label {
-    display: none;
-  }
-  .story-mini-title {
-    font-size: 0.95em;
-    max-width: 9.5em;
-  }
-  .story-mini-cover {
-    width: 3em;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .story-mini {
-    transition: opacity 0.2s ease;
-    transform: none;
-  }
-}
-
 /* ---------- S5 album ring overlay ---------- */
 .story-albums {
   position: absolute;
@@ -493,14 +434,15 @@
 
 .story-albums-head {
   position: absolute;
-  top: calc(var(--top) + 1.5rem);
+  top: var(--top);
   left: var(--pad-x);
   right: var(--pad-x);
   display: flex;
   justify-content: space-between;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.75rem, 1vw, 1rem);
-  letter-spacing: 0.32em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(228, 238, 242, 0.62);
 }
 
@@ -509,36 +451,47 @@
 }
 
 .story-albums-name {
+  --span: 5;
   position: absolute;
   left: var(--pad-x);
   bottom: var(--bottom);
-  max-width: min(46rem, 80vw);
+  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
+}
+
+@media (max-width: 1099px) {
+  .story-albums-name {
+    --span: 4;
+  }
 }
 
 .story-albums-year {
   display: block;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.8rem, 1.1vw, 1.1rem);
-  letter-spacing: 0.3em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(228, 238, 242, 0.6);
-  margin-bottom: 0.4em;
+  margin-bottom: calc(var(--unit) * 1.5);
 }
 
 .story-albums-title {
   margin: 0;
-  font-family: 'Antonio', sans-serif;
+  font-family: var(--font-title);
   font-weight: 700;
   font-size: clamp(2.3rem, min(5.8vw, 10svh), 7.5rem);
-  line-height: 0.92;
+  line-height: var(--lh-title);
   letter-spacing: 0.01em;
+  text-transform: uppercase;
   color: #f1f5f7;
 }
 
 .story-albums-note {
-  margin: 0.8em 0 0;
-  font-size: clamp(0.85rem, 1vw, 1rem);
-  color: rgba(228, 238, 242, 0.7);
-  letter-spacing: 0.04em;
+  margin: calc(var(--unit) * 2) 0 0;
+  max-width: 34em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  line-height: var(--lh-body);
+  color: rgba(228, 238, 242, 0.72);
 }
 
 .story-albums-head {
@@ -565,18 +518,18 @@
 }
 
 .story-albums-open {
-  margin-top: 1.3em;
+  margin-top: calc(var(--unit) * 3);
   display: inline-flex;
   align-items: center;
   gap: 0.7em;
-  padding: 0.6em 1em;
+  padding: calc(var(--unit) * 1.25) calc(var(--unit) * 2);
   border: 1px solid rgba(194, 214, 224, 0.35);
   background: rgba(5, 10, 12, 0.55);
   color: #f1f5f7;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.75rem, 0.6rem + 0.45vw, 1.15rem);
-  letter-spacing: 0.2em;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   cursor: pointer;
   transition: gap 0.3s ease, background 0.3s ease, border-color 0.3s ease;
 }
@@ -601,6 +554,225 @@
   width: 3em;
 }
 
+/* ---------- S5 as a list: the whole discography, numbered, on hairlines (bottom left, 5 of
+   12 columns); the album the camera is on grown big in the display face; its cover is the
+   3D billboard on the right ---------- */
+.story-albums-label {
+  position: absolute;
+  top: var(--top);
+  left: var(--pad-x);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  color: rgba(228, 238, 242, 0.6);
+  transition: opacity 0.4s ease;
+}
+
+.story-albums-index {
+  --span: 5;
+  position: absolute;
+  left: var(--pad-x);
+  bottom: var(--bottom);
+  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
+  pointer-events: auto;
+  transition: opacity 0.4s ease;
+}
+
+@media (max-width: 1099px) {
+  .story-albums-index {
+    --span: var(--grid-cols);
+  }
+}
+
+.story-albums-label.is-hidden,
+.story-albums-index.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.story-albums-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid rgba(228, 238, 242, 0.14);
+}
+
+.story-albums-row {
+  border-bottom: 1px solid rgba(228, 238, 242, 0.14);
+  transition: border-color 0.5s ease;
+}
+
+.story-albums-row-btn {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: var(--grid-gutter);
+  padding: calc(var(--unit) * 1.1) 0;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-small);
+  color: rgba(228, 238, 242, 0.46);
+  transition: color 0.3s ease;
+}
+
+.story-albums-row-btn:hover,
+.story-albums-row-btn:focus-visible {
+  color: #f1f5f7;
+}
+
+.story-albums-row-btn:focus-visible {
+  outline: 1px solid rgba(194, 214, 224, 0.6);
+  outline-offset: 2px;
+}
+
+.story-albums-idx,
+.story-albums-row-year {
+  font-size: var(--fs-label);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the title cell grows with --t (0..1, scrubbed by the scroll, see AlbumsOverlay): from one
+   small line to the display size; the small and the big title cross-fade in it */
+.story-albums-row {
+  --t: 0;
+  --big-fs: clamp(2rem, min(4.6vw, 8svh), 5.5rem);
+}
+
+.story-albums-row-title {
+  position: relative;
+  display: block;
+  height: calc(var(--fs-small) * 1.3 * (1 - var(--t)) + var(--big-fs) * 0.92 * var(--t));
+  overflow: clip; /* (the big title shows only as far as its row has opened) */
+  overflow-clip-margin: 0.12em;
+}
+
+.story-albums-row-smallbox,
+.story-albums-row-big {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  white-space: nowrap;
+}
+
+/* the quiet title, in its own one-line box: it slides up out of it as the row opens */
+.story-albums-row-smallbox {
+  right: 0;
+  height: calc(var(--fs-small) * 1.3);
+  overflow: clip;
+}
+
+.story-albums-row-small {
+  display: block;
+  line-height: 1.3;
+  transform: translateY(calc(min(var(--t) * 4, 1) * -130%)); /* (gone before the flaps start) */
+}
+
+/* the album in focus, split-flap style (AlbumsOverlay sets each flap) */
+.story-albums-row-big {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--big-fs);
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  color: #f1f5f7;
+}
+
+.flap {
+  position: relative;
+  display: inline-block;
+}
+
+.flap-w {
+  visibility: hidden; /* (keeps each cell its own letter's width while the flaps tick) */
+}
+
+.flap-c {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  transform-origin: 50% 55%;
+}
+
+/* hover: the row's light comes in from the side the pointer came from */
+.story-albums-row-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+.story-albums-row-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(var(--unit) * -1);
+  z-index: -1;
+  background: rgba(228, 238, 242, 0.06);
+  transform: scaleY(0);
+  transform-origin: var(--hover-o, bottom);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.story-albums-row-btn:hover::before,
+.story-albums-row-btn:focus-visible::before {
+  transform: scaleY(1);
+}
+
+.story-albums-row.is-on {
+  border-bottom-color: var(--album-tint, rgba(140, 217, 242, 0.8));
+}
+
+.story-albums-row.is-on .story-albums-row-btn {
+  color: #f1f5f7;
+}
+
+.story-albums-row.is-on .story-albums-idx {
+  color: var(--album-tint, #8cd9f2);
+}
+
+.story-albums-detail {
+  margin-top: calc(var(--unit) * 2);
+  min-height: calc(var(--fs-small) * 1.5 * 2); /* two lines, always */
+}
+
+.story-albums-detail-in {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--grid-gutter);
+}
+
+.story-albums-detail .story-albums-note {
+  margin: 0;
+}
+
+.story-albums-detail .story-albums-open {
+  all: unset;
+  flex: none;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-small);
+  color: #f1f5f7;
+  border-bottom: 1px solid rgba(241, 245, 247, 0.4);
+  padding-bottom: 2px;
+  transition: border-color 0.25s ease, color 0.25s ease;
+}
+
+.story-albums-detail .story-albums-open:hover,
+.story-albums-detail .story-albums-open:focus-visible {
+  color: var(--album-tint, #8cd9f2);
+  border-color: currentColor;
+}
+
+@media (max-width: 760px) {
+  .story-albums-row {
+    --big-fs: clamp(1.8rem, 9vw, 3rem);
+  }
+}
+
 /* ---------- the album scene: backdrop is the 3D cover (dithered), barrel tracklist ---------- */
 .album-scene {
   position: absolute;
@@ -616,15 +788,16 @@
 
 .album-scene-top {
   position: absolute;
-  top: calc(var(--top) + 1.5rem);
+  top: var(--top);
   left: var(--pad-x);
   right: var(--pad-x);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.75rem, 1vw, 1rem);
-  letter-spacing: 0.32em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(228, 238, 242, 0.7);
 }
 
@@ -632,7 +805,7 @@
   display: inline-flex;
   gap: 0.8em;
   align-items: center;
-  padding: 0.55em 0.9em;
+  padding: calc(var(--unit) * 1.25) calc(var(--unit) * 2);
   border: 1px solid rgba(194, 214, 224, 0.35);
   background: rgba(5, 10, 12, 0.6);
   color: inherit;
@@ -648,25 +821,38 @@
   color: #080a0c;
 }
 
+/* info: columns 1-5, the tracklist barrel: columns 7-12 (8 columns: 1-4 and 5-8) */
 .album-scene-info {
+  --span: 5;
   position: absolute;
   left: var(--pad-x);
   bottom: var(--bottom);
-  max-width: min(30rem, 38vw);
+  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
+}
+
+@media (max-width: 1099px) {
+  .album-scene {
+    --barrel-start: 4;
+  }
+
+  .album-scene-info {
+    --span: 4;
+  }
 }
 
 .album-scene-kicker,
 .album-scene-meta {
   display: block;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.75rem, 1vw, 1rem);
-  letter-spacing: 0.3em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(228, 238, 242, 0.65);
 }
 
 .album-scene-title {
-  margin: 0.25em 0 0;
-  font-family: 'Antonio', sans-serif;
+  margin: var(--unit) 0 0;
+  font-family: var(--font-title);
   font-weight: 700;
   font-size: clamp(2.6rem, min(6.5vw, 11svh), 8.5rem);
   line-height: 0.9;
@@ -674,9 +860,11 @@
 }
 
 .album-scene-note {
-  margin: 0.9em 0 1.2em;
-  font-size: clamp(0.85rem, 1vw, 1rem);
-  letter-spacing: 0.04em;
+  margin: calc(var(--unit) * 2) 0 calc(var(--unit) * 3);
+  max-width: 34em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  line-height: var(--lh-body);
   color: rgba(228, 238, 242, 0.75);
 }
 
@@ -684,7 +872,7 @@
 .album-scene-barrel {
   position: absolute;
   top: 50%;
-  left: 46%;
+  left: calc(var(--pad-x) + (var(--col) + var(--grid-gutter)) * var(--barrel-start, 6));
   right: var(--pad-x);
   margin: 0;
   padding: 0;
@@ -718,9 +906,11 @@
 }
 
 .album-track-no {
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.8rem, 1.1vw, 1.1rem);
-  letter-spacing: 0.2em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
+  font-variant-numeric: tabular-nums;
   min-width: 2.2em;
   color: rgba(194, 214, 224, 0.7);
 }
@@ -738,9 +928,10 @@
 .album-track-feat,
 .album-track-cue {
   margin-top: 0.35em;
-  font-size: 0.24em;
-  letter-spacing: 0.28em;
-  font-weight: 400;
+  font-family: var(--font-ui);
+  font-size: max(var(--fs-label), 0.2em);
+  letter-spacing: var(--tr-label);
+  font-weight: 500;
   color: rgba(194, 214, 224, 0.75);
 }
 
@@ -756,9 +947,10 @@
   position: absolute;
   right: var(--pad-x);
   bottom: var(--bottom);
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.7rem, 0.9vw, 0.9rem);
-  letter-spacing: 0.3em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(228, 238, 242, 0.5);
 }
 
@@ -769,7 +961,7 @@
   }
 
   .album-scene-info {
-    max-width: none;
+    width: auto;
     right: var(--pad-x);
   }
 
@@ -818,7 +1010,9 @@
   background: var(--album-tint, #c2d6e0);
 }
 
-/* ---------- S6 hold: "O MNIE", the read-out of the scan ---------- */
+/* ---------- S6 hold: "o mnie", symmetric round Multi's head ----------
+   The one centred chapter: the head and its shapes are the headline, his real name small
+   above, one sentence at a time under the head. */
 .story-about {
   position: absolute;
   inset: 0;
@@ -830,86 +1024,54 @@
   --about-key: rgb(140, 217, 242); /* the studio's turquoise rim light */
 }
 
-/* the story, left of the head in the middle (wide screens) */
-.about-col {
-  position: absolute;
-  left: var(--pad-x);
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(30vw, 32rem);
-}
-
-.about-intro {
-  margin-bottom: clamp(1.5rem, 4svh, 3rem);
-}
-
-.about-kicker {
-  display: flex;
-  align-items: center;
-  gap: 0.6em;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.7rem, 0.85vw, 0.85rem);
-  letter-spacing: 0.22em;
-  color: rgba(228, 238, 242, 0.62);
-  margin-bottom: 1.1em;
-}
-
-.about-blink {
-  width: 0.55em;
-  height: 0.55em;
-  border-radius: 50%;
-  background: var(--about-key);
-  box-shadow: 0 0 10px var(--about-key);
-  animation: about-blink 1.6s steps(2, start) infinite;
-}
-
-@keyframes about-blink {
-  to {
-    visibility: hidden;
-  }
-}
-
 .about-realname {
-  display: block;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.8rem, 1vw, 1rem);
-  letter-spacing: 0.32em;
-  color: rgba(228, 238, 242, 0.7);
-  margin-bottom: 0.35em;
-  white-space: pre;
+  position: absolute;
+  top: var(--top);
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  color: rgba(228, 238, 242, 0.62);
 }
 
-.about-name {
-  display: block;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(2.8rem, min(5.6vw, 11svh), 7.5rem);
-  line-height: 0.86;
-  letter-spacing: 0.005em;
-  white-space: pre;
-}
-
-/* the chapters all sit in one place, one at a time; the numbers come in there last */
-.about-chapters {
+.about-realname-in {
   position: relative;
-  min-height: clamp(14rem, 34svh, 22rem);
+  display: inline-block;
+}
+
+/* one sentence at a time, centred under the head on the safe area's bottom line */
+.about-story {
+  --span: 6;
+  position: absolute;
+  left: 50%;
+  bottom: var(--bottom);
+  translate: -50% 0;
+  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
+  min-height: 7.5em;
+  text-align: center;
 }
 
 .about-chapter,
 .about-stats {
   position: absolute;
-  inset: 0 0 auto 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 
 .about-chapter-head {
   display: flex;
+  justify-content: center;
   align-items: baseline;
-  gap: 0.9rem;
-  font-family: 'Antonio', sans-serif;
-  letter-spacing: 0.28em;
-  font-size: clamp(0.75rem, 0.95vw, 0.95rem);
+  gap: var(--unit);
+  margin-bottom: calc(var(--unit) * 1.5);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
   color: rgba(228, 238, 242, 0.62);
-  margin-bottom: 1.2em;
 }
 
 .about-index {
@@ -917,35 +1079,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.about-rule {
-  display: inline-block;
-  width: 2.6rem;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.5;
-  align-self: center;
-}
-
-.about-chapter-title {
-  color: #eef4f6;
-}
-
-.about-meta {
-  margin-left: auto;
-  font-family: 'Courier New', monospace;
-  letter-spacing: 0.18em;
-  font-size: 0.85em;
-  opacity: 0.8;
-}
-
 .about-text {
   margin: 0;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: clamp(1.4rem, min(2vw, 4.2svh), 2.6rem);
-  line-height: 1.06;
-  letter-spacing: 0.005em;
+  font-family: var(--font-ui);
+  font-weight: 400;
+  font-size: var(--fs-lead);
+  line-height: 1.4;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
 }
 
 .about-word {
@@ -958,179 +1099,71 @@
 
 .about-stats {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(1rem, 3svh, 2rem) 2rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--grid-gutter);
 }
 
 .about-stat {
   border-top: 1px solid rgba(228, 238, 242, 0.18);
-  padding-top: 0.8rem;
+  padding-top: calc(var(--unit) * 1.5);
 }
 
 .about-stat-n {
   display: block;
-  font-family: 'Antonio', sans-serif;
+  font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(2.2rem, min(3.6vw, 8svh), 4.6rem);
+  font-size: clamp(2rem, min(3.6vw, 7svh), 4.4rem);
   line-height: 0.9;
-  white-space: pre;
 }
 
 .about-stat-label {
   display: block;
-  margin-top: 0.5em;
-  font-family: 'Antonio', sans-serif;
-  letter-spacing: 0.26em;
-  font-size: clamp(0.7rem, 0.85vw, 0.85rem);
+  margin-top: var(--unit);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
   color: rgba(228, 238, 242, 0.62);
 }
 
-.about-next {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  margin: 0.4rem 0 0;
-  font-family: 'Courier New', monospace;
-  letter-spacing: 0.2em;
-  font-size: clamp(0.7rem, 0.85vw, 0.85rem);
-  color: var(--about-key);
-}
-
-/* the index, right of the head (wide screens) */
-.about-hud {
+.about-count {
   position: absolute;
-  right: var(--pad-x);
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(22vw, 20rem);
-  font-family: 'Antonio', sans-serif;
-  letter-spacing: 0.26em;
-  font-size: clamp(0.72rem, 0.9vw, 0.95rem);
-  color: rgba(228, 238, 242, 0.62);
-}
-
-.about-hud-head {
-  display: flex;
-  justify-content: space-between;
-  padding-bottom: 0.9rem;
-  border-bottom: 1px solid rgba(228, 238, 242, 0.18);
-}
-
-.about-hud-count {
+  left: var(--pad-x);
+  bottom: var(--bottom);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
-  color: #eef4f6;
+  color: rgba(228, 238, 242, 0.5);
 }
 
-.about-hud-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
+@media (max-width: 1099px) {
+  .about-story {
+    --span: var(--grid-cols);
+  }
 
-.about-hud-item {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.95rem 0;
-  border-bottom: 1px solid rgba(228, 238, 242, 0.08);
-  opacity: 0.38;
-  transition: opacity 0.5s ease, color 0.5s ease;
-}
-
-.about-hud-item.is-past {
-  opacity: 0.55;
-}
-
-.about-hud-item.is-on {
-  opacity: 1;
-  color: #eef4f6;
-}
-
-.about-hud-index {
-  font-variant-numeric: tabular-nums;
-}
-
-.about-hud-item.is-on .about-hud-index {
-  color: var(--about-key);
-}
-
-.about-hud-bar {
-  width: 0.9rem;
-  height: 1px;
-  background: currentColor;
-  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.about-hud-item.is-on .about-hud-bar {
-  width: 2.6rem;
-  background: var(--about-key);
-}
-
-.about-hud-form {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-top: 1.4rem;
-  font-family: 'Courier New', monospace;
-  letter-spacing: 0.2em;
-}
-
-.about-hud-form-value {
-  color: var(--about-key);
-  animation: about-form-in 0.6s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes about-form-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.6em);
-    letter-spacing: 0.6em;
+  .about-count {
+    display: none;
   }
 }
 
-/* phones / tall screens: the head is up top, the read-out below it */
+/* phones / tall screens: the sentence on the bottom line, a size down */
 @media (max-width: 767px), (max-aspect-ratio: 1/1) {
-  .about-col {
-    left: var(--pad-x);
-    right: var(--pad-x);
-    top: auto;
-    bottom: calc(var(--bottom) + 0.5rem);
-    transform: none;
-    max-width: none;
-  }
-
-  .about-intro {
-    margin-bottom: 1rem;
-  }
-
-  .about-name {
-    font-size: clamp(2.6rem, 13vw, 4.5rem);
-  }
-
-  .about-chapters {
-    min-height: 13.5rem;
+  .about-story {
+    min-height: 9em;
   }
 
   .about-text {
-    font-size: clamp(1.25rem, 6.2vw, 2rem);
+    font-size: var(--fs-body);
   }
 
-  .about-meta,
-  .about-hud {
-    display: none;
-  }
-
-  .about-col {
-    width: auto;
-  }
-
-  .about-stat-n {
-    font-size: clamp(2rem, 10vw, 3rem);
+  .about-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: calc(var(--unit) * 2);
   }
 }
 
-/* ---------- S7: LOST MEDIA CD (Awwwards Centered 3D Artifact Stage + Floating Dock) ---------- */
+/* ---------- S7: LOST MEDIA, three small things on the bottom line ----------
+   The box and the wall-to-wall LOST MEDIA behind it (3D) do the talking. */
 .story-merch {
   position: absolute;
   inset: 0;
@@ -1144,373 +1177,162 @@
   --merch-warn: #d92b32;
 }
 
-/* Subtle 1px clinical viewfinder corner brackets framing the dead-centered 3D DVD Box */
-.story-merch-frame {
+.merch-bar {
   position: absolute;
-  inset: clamp(4.8rem, 11svh, 7rem) clamp(1.5rem, 18vw, 19rem) clamp(5.8rem, 13svh, 7.6rem);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.story-merch-corner {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border-color: rgba(140, 217, 242, 0.28);
-  border-style: solid;
-  border-width: 0;
-}
-
-.story-merch-corner.is-tl { top: 0; left: 0; border-top-width: 1px; border-left-width: 1px; }
-.story-merch-corner.is-tr { top: 0; right: 0; border-top-width: 1px; border-right-width: 1px; }
-.story-merch-corner.is-bl { bottom: 0; left: 0; border-bottom-width: 1px; border-left-width: 1px; }
-.story-merch-corner.is-br { bottom: 0; right: 0; border-bottom-width: 1px; border-right-width: 1px; }
-
-.story-merch-head {
-  position: absolute;
-  top: calc(var(--top) + 1.35rem);
   left: var(--pad-x);
   right: var(--pad-x);
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.75rem, 0.95vw, 0.95rem);
-  letter-spacing: 0.3em;
-  color: rgba(228, 238, 242, 0.58);
-  pointer-events: none;
+  bottom: var(--bottom);
+  display: grid;
+  grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
+  column-gap: var(--grid-gutter);
+  /* the last lines of all three (the limited-box link, the buttons, Zamów) on one baseline */
+  align-items: last baseline;
 }
 
-.story-merch-hint {
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.62rem, 0.74vw, 0.76rem);
-  letter-spacing: 0.22em;
-  color: rgba(140, 217, 242, 0.65);
-}
-
-.story-merch-count {
-  font-variant-numeric: tabular-nums;
-  color: #eef4f6;
-}
-
-/* Asymmetrical perimeter editorial flanks (zero card clutter, center stays 100% open for 3D) */
-.story-merch-flank {
-  position: absolute;
-  top: 50%;
-  translate: 0 -52%;
-  z-index: 2;
+/* what it is: columns 1-4 */
+.merch-info {
+  grid-column: 1 / 5;
   display: flex;
   flex-direction: column;
-  pointer-events: none;
-}
-
-.story-merch-left {
-  left: var(--pad-x);
-  max-width: min(25vw, 21rem);
   align-items: flex-start;
+  gap: var(--unit);
 }
 
-.story-merch-right {
-  right: var(--pad-x);
-  max-width: min(24vw, 20rem);
-  align-items: flex-end;
-  text-align: right;
-}
-
-.story-merch-kicker-row {
-  display: flex;
+.merch-presale {
+  display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 0.65rem;
+  gap: var(--unit);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  color: rgba(228, 238, 242, 0.7);
 }
 
-.story-merch-dot {
-  width: 0.46rem;
-  height: 0.46rem;
+.merch-dot {
+  width: 0.45rem;
+  height: 0.45rem;
   border-radius: 50%;
   background: var(--merch-warn);
-  box-shadow: 0 0 12px var(--merch-warn);
-  animation: about-blink 1.6s steps(2, start) infinite;
 }
 
-.story-merch-kicker {
-  font-family: 'Courier New', monospace;
-  font-weight: 700;
-  font-size: clamp(0.6rem, 0.74vw, 0.76rem);
-  letter-spacing: 0.2em;
-  color: rgba(228, 238, 242, 0.74);
-}
-
-.story-merch-title {
+.merch-desc {
+  display: block;
   margin: 0;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(2.4rem, min(4.6vw, 8.2svh), 5.2rem);
-  line-height: 0.88;
-  letter-spacing: 0.01em;
-  color: #f4f9fb;
+  max-width: 26em;
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  line-height: var(--lh-body);
+  color: rgba(238, 244, 246, 0.9);
 }
 
-.story-merch-edition {
-  margin-top: 0.5rem;
-  font-family: 'Antonio', sans-serif;
-  font-size: clamp(0.76rem, 0.92vw, 0.96rem);
-  letter-spacing: 0.34em;
+.merch-link,
+.merch-order {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-small);
+  color: #eef4f6;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(238, 244, 246, 0.35);
+  padding-bottom: 2px;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.merch-link {
+  color: rgba(140, 217, 242, 0.9);
+  border-bottom-color: rgba(140, 217, 242, 0.35);
+}
+
+.merch-link:hover,
+.merch-link:focus-visible,
+.merch-order:hover,
+.merch-order:focus-visible {
   color: var(--merch-key);
+  border-color: currentColor;
+  outline: none;
 }
 
-.story-merch-specs {
-  list-style: none;
-  margin: clamp(1rem, 2.2svh, 1.6rem) 0 0;
-  padding: clamp(0.85rem, 1.8svh, 1.2rem) 0 0;
-  border-top: 1px solid rgba(228, 238, 242, 0.14);
+/* the box's controls: the middle columns */
+.merch-ctrl {
+  grid-column: 6 / 8;
+  justify-self: center;
+  display: flex;
+  gap: calc(var(--unit) * 3);
+}
+
+.merch-btn {
+  all: unset;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-small);
+  color: rgba(238, 244, 246, 0.7);
+  padding: var(--unit) 0;
+  border-bottom: 1px solid transparent;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.merch-btn:hover,
+.merch-btn:focus-visible,
+.merch-btn.is-on {
+  color: #ffffff;
+  border-bottom-color: var(--merch-key);
+}
+
+/* the price and the order: columns 10-12, right-aligned */
+.merch-buy {
+  grid-column: 10 / 13;
+  justify-self: end;
   display: flex;
   flex-direction: column;
-  gap: 0.36rem;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.6rem, 0.72vw, 0.74rem);
-  letter-spacing: 0.16em;
-  color: rgba(224, 236, 242, 0.66);
+  align-items: flex-end;
+  gap: var(--unit);
 }
 
-.story-merch-specs li {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-}
-
-.story-merch-specs li::before {
-  content: '';
-  width: 0.36rem;
-  height: 1px;
-  background: var(--merch-key);
-  flex: none;
-}
-
-.story-merch-viewmode {
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.6rem, 0.72vw, 0.74rem);
-  letter-spacing: 0.2em;
-  color: var(--merch-key);
-  margin-bottom: 0.7rem;
-}
-
-.story-merch-price {
-  margin: 0;
-  font-family: 'Antonio', sans-serif;
+.merch-price {
+  display: block;
+  font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(2.1rem, min(3.4vw, 6svh), 3.6rem);
-  line-height: 0.95;
-  letter-spacing: 0.06em;
+  font-size: clamp(2.2rem, min(3.6vw, 7svh), 4rem);
+  line-height: 0.9;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
 }
 
-.story-merch-tax {
-  display: block;
-  margin-top: 0.5rem;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.58rem, 0.68vw, 0.7rem);
-  letter-spacing: 0.16em;
-  color: rgba(214, 230, 236, 0.52);
-}
-
-.story-merch-secondary {
-  margin-top: clamp(1rem, 2.2svh, 1.6rem);
-  padding-top: clamp(0.85rem, 1.8svh, 1.2rem);
-  border-top: 1px solid rgba(228, 238, 242, 0.14);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55em;
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.6rem, 0.72vw, 0.74rem);
-  letter-spacing: 0.16em;
-  color: rgba(140, 217, 242, 0.8);
-  text-decoration: none;
-  transition: color 0.25s ease, transform 0.25s ease;
-}
-
-.story-merch-secondary:hover,
-.story-merch-secondary:focus-visible {
-  color: #ffffff;
-  transform: translateX(-3px);
-  outline: none;
-}
-
-/* Bottom-center Awwwards Floating Command Dock */
-.story-merch-dock {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 0.35rem);
-  translate: -50% 0;
-  z-index: 4;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.42rem 0.48rem;
-  background: rgba(6, 11, 15, 0.76);
-  border: 1px solid rgba(194, 214, 224, 0.22);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  white-space: nowrap;
-}
-
-.story-merch-dock-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.72em 1.05em;
-  border: 1px solid transparent;
-  background: transparent;
-  color: rgba(228, 238, 242, 0.82);
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.76rem, 0.86vw, 0.92rem);
-  letter-spacing: 0.2em;
-  cursor: pointer;
-  transition: border-color 0.22s ease, background 0.22s ease, color 0.22s ease;
-}
-
-.story-merch-dock-btn:hover,
-.story-merch-dock-btn:focus-visible {
-  border-color: rgba(140, 217, 242, 0.45);
-  background: rgba(140, 217, 242, 0.08);
-  color: #ffffff;
-  outline: none;
-}
-
-.story-merch-dock-btn.is-on {
-  border-color: var(--merch-key);
-  background: rgba(140, 217, 242, 0.16);
-  color: var(--merch-key);
-}
-
-.story-merch-dock-sep {
-  width: 1px;
-  height: 1.5rem;
-  margin: 0 0.25rem;
-  background: rgba(194, 214, 224, 0.2);
-  flex: none;
-}
-
-.story-merch-dock-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.7em;
-  padding: 0.76em 1.35em;
-  border: 1px solid #eef4f6;
-  background: #eef4f6;
-  color: #070a0d;
-  text-decoration: none;
-  font-family: 'Antonio', sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.8rem, 0.92vw, 0.98rem);
-  letter-spacing: 0.22em;
-  transition: gap 0.28s ease, background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
-}
-
-.story-merch-cta-line {
-  display: inline-block;
-  width: 1.2em;
-  height: 1.5px;
-  background: currentColor;
-  transition: width 0.28s ease;
-}
-
-.story-merch-dock-cta:hover,
-.story-merch-dock-cta:focus-visible {
-  gap: 1em;
-  background: var(--merch-key);
-  border-color: var(--merch-key);
-  color: #06090c;
-  outline: none;
-}
-
-.story-merch-dock-cta:hover .story-merch-cta-line,
-.story-merch-dock-cta:focus-visible .story-merch-cta-line {
-  width: 2.1em;
-}
-
-.story-merch-mobile-meta {
-  display: none;
-}
-
-@media (max-width: 980px), (max-aspect-ratio: 1/1) {
-  .story-merch-hint,
-  .story-merch-flank,
-  .story-merch-frame {
-    display: none;
+/* 8 columns: info 1-4, controls 5-6, buy 7-8 */
+@media (max-width: 1099px) {
+  .merch-ctrl {
+    grid-column: 5 / 7;
   }
 
-  .story-merch-mobile-meta {
-    position: absolute;
-    left: var(--pad-x);
-    right: var(--pad-x);
-    bottom: calc(var(--bottom) + 4.4rem);
-    z-index: 3;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 1rem;
-    pointer-events: none;
+  .merch-buy {
+    grid-column: 7 / 9;
+  }
+}
+
+/* phones (4 columns): what it is on top, then the controls and the price/order on one row */
+@media (max-width: 699px) {
+  .merch-bar {
+    row-gap: calc(var(--unit) * 2);
   }
 
-  .story-merch-mobile-kicker {
-    display: block;
-    font-family: 'Courier New', monospace;
-    font-size: 0.62rem;
-    letter-spacing: 0.18em;
-    color: var(--merch-key);
-    margin-bottom: 0.2rem;
+  .merch-info {
+    grid-column: 1 / -1;
   }
 
-  .story-merch-mobile-title {
-    display: block;
-    font-family: 'Antonio', sans-serif;
-    font-weight: 700;
-    font-size: clamp(1.6rem, 7vw, 2.4rem);
-    line-height: 0.92;
-    color: #f4f9fb;
+  .merch-ctrl {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    justify-self: start;
+    gap: calc(var(--unit) * 2.5);
   }
 
-  .story-merch-mobile-price {
-    font-family: 'Antonio', sans-serif;
-    font-weight: 700;
-    font-size: clamp(1.4rem, 6vw, 2rem);
-    letter-spacing: 0.06em;
-    color: #ffffff;
-    white-space: nowrap;
+  .merch-buy {
+    grid-column: 3 / 5;
+    grid-row: 2;
   }
 
-  .story-merch-dock {
-    left: var(--pad-x);
-    right: var(--pad-x);
-    translate: none;
-    bottom: calc(var(--bottom) + 0.35rem);
-    justify-content: space-between;
-    padding: 0.34rem;
-    gap: 0.25rem;
-  }
-
-  .story-merch-dock-btn {
-    padding: 0.68em 0.72em;
-    font-size: 0.72rem;
-    letter-spacing: 0.12em;
-  }
-
-  .story-merch-dock-sep,
-  .story-merch-cta-line {
-    display: none;
-  }
-
-  .story-merch-dock-cta {
-    flex: 1;
-    padding: 0.72em 0.85em;
-    font-size: 0.76rem;
-    letter-spacing: 0.16em;
+  .merch-price {
+    font-size: clamp(1.8rem, 9vw, 2.6rem);
   }
 }
 
@@ -1533,17 +1355,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
-  font-family: 'Courier New', monospace;
-  font-weight: 700;
-  font-size: clamp(0.66rem, 0.8vw, 0.82rem);
-  letter-spacing: 0.28em;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: #eef5f8;
   text-shadow: 0 0 18px rgba(140, 217, 242, 0.55);
 }
 
 .story-cd-readout-sub {
-  font-family: 'Courier New', monospace;
-  font-size: clamp(0.58rem, 0.68vw, 0.7rem);
-  letter-spacing: 0.24em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: var(--tr-label);
   color: rgba(140, 217, 242, 0.76);
 }

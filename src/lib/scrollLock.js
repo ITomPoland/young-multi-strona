@@ -61,3 +61,9 @@ export function shiftScroll(dy) {
 export function isScrollLocked() {
   return locks > 0;
 }
+
+// Glide (smoothly) to a page position: the S5 discography list takes you to an album
+export function glideTo(y) {
+  if (lenis) lenis.scrollTo(y, { duration: 1.4 });
+  else window.scrollTo({ top: y, behavior: 'smooth' });
+}

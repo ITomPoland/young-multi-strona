@@ -185,7 +185,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       </div>
 
       <div className="album-scene-info">
-        <span className="album-scene-kicker">{album.upcoming ? `PREMIERA ${album.year}` : `ALBUM · ${album.year}`}</span>
+        <span className="album-scene-kicker">{album.upcoming ? `Premiera ${album.year}` : `Album, ${album.year}`}</span>
         <h3 className="album-scene-title">
           <span className="story-sr-only">{album.title}</span>
           <Scramble text={album.title} delay={350} />

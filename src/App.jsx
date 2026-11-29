@@ -11,6 +11,7 @@ import MenuOverlay from './components/MenuOverlay/MenuOverlay';
 import CustomCursor from './components/CustomCursor/CustomCursor';
 import SmoothScroll from './components/SmoothScroll/SmoothScroll';
 import FanBanner from './components/FanBanner/FanBanner';
+import GridOverlay from './components/GridOverlay/GridOverlay';
 // import NoiseOverlay from './components/NoiseOverlay/NoiseOverlay'; // DISABLED
 import useAdaptiveFavicon from './hooks/useAdaptiveFavicon';
 import StorySection from './story/StorySection';
@@ -36,6 +37,7 @@ function App() {
         </Suspense>
       )}
       <FanBanner />
+      <GridOverlay />
     </PerformanceProvider>
   );
 }

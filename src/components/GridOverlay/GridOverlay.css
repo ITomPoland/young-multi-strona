@@ -1,0 +1,128 @@
+/* The layout grid overlay (Shift+G in dev / ?grid). Purely a design aid. */
+
+.grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  pointer-events: none;
+  font: 600 10px/1 ui-monospace, 'Courier New', monospace;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.grid-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(255, 51, 51, 0.16);
+  border-color: rgba(255, 51, 51, 0.7);
+  border-style: solid;
+  border-width: 0;
+}
+
+.grid-zone span,
+.grid-safe-label {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.grid-zone--top {
+  top: 0;
+  height: var(--header-h);
+  border-bottom-width: 1px;
+}
+
+.grid-zone--top span {
+  bottom: 4px;
+}
+
+.grid-zone--bottom {
+  bottom: 0;
+  height: var(--fan-banner-h, 2.4rem);
+  border-top-width: 1px;
+}
+
+.grid-zone--bottom span {
+  top: 4px;
+}
+
+.grid-gap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--zone-gap);
+  background: repeating-linear-gradient(45deg, rgba(255, 51, 51, 0.12) 0 4px, transparent 4px 9px);
+}
+
+.grid-gap--top {
+  top: var(--header-h);
+}
+
+.grid-gap--bottom {
+  bottom: var(--fan-banner-h, 2.4rem);
+}
+
+.grid-safe {
+  position: absolute;
+  top: var(--safe-top);
+  bottom: var(--safe-bottom);
+  left: var(--grid-margin);
+  right: var(--grid-margin);
+  outline: 1px dashed rgba(120, 255, 240, 0.65);
+}
+
+.grid-safe-label {
+  bottom: 4px;
+  color: rgb(120, 255, 240);
+}
+
+.grid-cols {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--grid-cols), 1fr);
+  column-gap: var(--grid-gutter);
+}
+
+.grid-col {
+  position: relative;
+  background: rgba(60, 220, 255, 0.07);
+  border-left: 1px solid rgba(60, 220, 255, 0.28);
+  border-right: 1px solid rgba(60, 220, 255, 0.28);
+}
+
+.grid-col span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  color: rgba(120, 255, 240, 0.8);
+}
+
+.grid-margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--grid-margin);
+  background: rgba(255, 200, 0, 0.05);
+}
+
+.grid-margin--l {
+  left: 0;
+  border-right: 1px solid rgba(255, 200, 0, 0.35);
+}
+
+.grid-margin--r {
+  right: 0;
+  border-left: 1px solid rgba(255, 200, 0, 0.35);
+}
+
+/* the 8px rhythm (Shift+B) */
+.grid-overlay.has-rhythm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.07) 0 1px, transparent 1px var(--unit));
+}

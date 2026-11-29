@@ -9,6 +9,7 @@ import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
 import { createParticleSim, packHeadParticles, packShapeTexture, SHAPE_CENTER } from './particleSim';
 import Atrium from './Atrium';
 import InvertedShowroom from './InvertedShowroom';
+import MerchBackdropType from './MerchBackdropType';
 import { ATRIUM_FLOOR_Y, SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
 import logoUrl from '../../assets/logoyflbiale.avif';
 
@@ -984,7 +985,8 @@ export default function Studio({ state }) {
 
       // Final hero framing: DVD Box stands DEAD CENTER (x = 0) with clean optical balance above the bottom Floating Dock.
       // In inverted showroom space (rotZ = PI): world -X = screen-RIGHT, world -Y = screen-UP.
-      const finalDist = 15.6 * Math.pow(Math.max(1, 0.92 / aspect), 0.72);
+      // (the box fits the safe area under the header, with room for the head row and the dock)
+      const finalDist = 17.8 * Math.pow(Math.max(1, 0.92 / aspect), 0.72);
       const boxWorldY = SHOWROOM_FLOOR_Y - 0.20;
       const dockOffset = 0.24 * wide + 0.52 * (1 - wide); // lifts the centered box slightly above the bottom dock
       const orbX = (-p.sx * (1.05 * wide + 0.35 * (1 - wide)) + Math.sin(time * 0.34) * 0.08) * settleOrb;
@@ -1216,6 +1218,9 @@ export default function Studio({ state }) {
 
       {/* B-Side Archive — Inverted Alabaster Showroom (S7, bolted upside-down below y = -0.68!) */}
       <InvertedShowroom state={state} />
+
+      {/* S7: LOST MEDIA, wall to wall behind the box */}
+      <MerchBackdropType state={state} />
 
       <group ref={headGroup}>
         {asset ? (

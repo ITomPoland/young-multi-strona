@@ -31,7 +31,7 @@ export const TTX_ACTIONS = {
 };
 
 // the page: rows of { r, h (1|2), bg?, cells: [{ c, text, fg, action? }] }
-function layout(narrow, clock, copied) {
+function layout(narrow, clock, copied, pageNo = 'P100') {
   const cols = narrow ? 24 : 40;
   const rows = narrow ? 18 : 22;
   const L = [];
@@ -39,14 +39,13 @@ function layout(narrow, clock, copied) {
   const dots = (label, page, width) => label + ' ' + '.'.repeat(Math.max(1, width - label.length - page.length - 2)) + ' ' + page;
   if (!narrow) {
     L.push({ r: 0, h: 1, cells: [
-      { c: 1, text: 'P100', fg: C.white },
+      { c: 1, text: pageNo, fg: C.white },
       { c: 7, text: 'YFL·TXT', fg: C.cyan },
       { c: 16, text: 'KONTAKT', fg: C.white },
       { c: 31, text: clock, fg: C.yellow }
     ] });
     L.push({ r: 2, h: 2, bg: C.blue, cells: [
-      { c: 2, text: 'KONTAKT', fg: C.yellow },
-      { c: 28, text: 'TRACK 21', fg: C.white }
+      { c: 2, text: 'KONTAKT', fg: C.yellow }
     ] });
     L.push({ r: 5, h: 1, cells: [{ c: 2, text: 'BOOKING · KONCERTY', fg: C.cyan }] });
     L.push({ r: 6, h: 2, cells: [
@@ -69,14 +68,14 @@ function layout(narrow, clock, copied) {
       { c: 20, w: 10, text: 'YT', bg: C.yellow, fg: C.black, action: 'yt' },
       { c: 30, w: 10, text: 'SKLEP', bg: C.cyan, fg: C.black, action: 'shop' }
     ] });
-    L.push({ r: 21, h: 1, cells: [{ c: 2, text: 'STRONA FANOWSKA · SCROLL = DALEJ', fg: C.white }] });
+    L.push({ r: 21, h: 1, cells: [{ c: 2, text: 'STRONA FANOWSKA', fg: C.white }] });
   } else {
     L.push({ r: 0, h: 1, cells: [
-      { c: 1, text: 'P100', fg: C.white },
+      { c: 1, text: pageNo, fg: C.white },
       { c: 6, text: 'YFL', fg: C.cyan },
       { c: 15, text: clock, fg: C.yellow }
     ] });
-    L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: 'KONTAKT', fg: C.yellow }, { c: 15, text: 'TR 21', fg: C.white }] });
+    L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: 'KONTAKT', fg: C.yellow }] });
     L.push({ r: 4, h: 1, cells: [{ c: 1, text: 'BOOKING·KONCERTY', fg: C.cyan }, { c: 18, text: 'KOPIUJ', fg: C.white, action: 'booking' }] });
     L.push({ r: 5, h: 2, cells: [{ c: 1, text: mail('booking', 'booking@yfl.pl'), fg: C.yellow, action: 'booking' }] });
     L.push({ r: 8, h: 1, cells: [{ c: 1, text: 'BIZNES·WSPÓŁPR.', fg: C.cyan }, { c: 18, text: 'KOPIUJ', fg: C.white, action: 'biznes' }] });
@@ -116,15 +115,21 @@ export function createTeletext() {
   let page = layout(false, '--:--:--', null);
   let rects = actionRects(page);
 
-  const draw = ({ narrow, clock, hover, copied }) => {
-    page = layout(narrow, clock, copied);
+  // build (0..1): the page arriving like real teletext. The header searches through the pages
+  // (its number ticking) and the page then fills in row by row from the top; 1 = all there.
+  const draw = ({ narrow, clock, hover, copied, build = 1 }) => {
+    const found = build >= 0.25;
+    const pageNo = found ? 'P100' : `P${String(100 + ((Math.floor(build * 160) * 37) % 899)).padStart(3, '0')}`;
+    page = layout(narrow, clock, copied, pageNo);
     rects = actionRects(page);
+    const shown = found ? ((build - 0.25) / 0.75) * page.rows : 0; // rows below the header
     const cw = TTX_W / page.cols;
     const ch = TTX_H / page.rows;
     ctx.fillStyle = C.black;
     ctx.fillRect(0, 0, TTX_W, TTX_H);
     ctx.textBaseline = 'alphabetic';
     for (const line of page.lines) {
+      if (line.r > 0 && line.r > shown) continue;
       const y0 = line.r * ch;
       const hh = line.h * ch;
       if (line.bg) {

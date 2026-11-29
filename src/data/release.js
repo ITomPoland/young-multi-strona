@@ -9,17 +9,21 @@ export const LATEST_RELEASE = {
   releaseDate: '19.11.2026',
   albumDate: '11.12.2026',
   producers: 'KUBI PRODUCENT & MARCELI',
+  // (as set in the S3 meta, in normal case)
+  artistsLine: 'Young Multi, Jula',
+  albumLine: 'Lost Media',
+  producersLine: 'Kubi Producent, Marceli',
   coverSrc: '/release-cover.jpg',
   youtubeUrl: 'https://www.youtube.com/watch?v=KMQQtlTJvMo',
   smartLink: 'https://yfl.lnk.to/ZAKAZDYMRA2EM',
   platforms: [
-    { id: 'spotify', name: 'SPOTIFY', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' },
+    { id: 'spotify', name: 'Spotify', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' },
     {
       id: 'apple',
-      name: 'APPLE MUSIC',
+      name: 'Apple Music',
       url: 'https://music.apple.com/pl/album/za-ka%C5%BCdym-ra2em-single/1852927950'
     },
-    { id: 'ytmusic', name: 'YOUTUBE MUSIC', url: 'https://music.youtube.com/watch?v=KMQQtlTJvMo' },
-    { id: 'tidal', name: 'TIDAL', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
+    { id: 'ytmusic', name: 'YouTube Music', url: 'https://music.youtube.com/watch?v=KMQQtlTJvMo' },
+    { id: 'tidal', name: 'Tidal', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
   ]
 };

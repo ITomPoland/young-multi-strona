@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { motion, useTransform, useMotionValueEvent } from 'framer-motion';
+import { motion, useTransform } from 'framer-motion';
 import { LATEST_RELEASE } from '../data/release';
-import { CHAPTER_RANGES, BEATS, STORY_SCROLL_VH, FALLBACK_FADE_VH, anchorVh, ABOUT } from './story.config';
+import { CHAPTER_RANGES, BEATS, STORY_SCROLL_VH, FALLBACK_FADE_VH, anchorVh } from './story.config';
 import { createStoryState } from './storyState';
 import { hasWebGL } from './webgl';
 import AlbumsOverlay from './AlbumsOverlay';
@@ -9,6 +9,8 @@ import AboutOverlay from './AboutOverlay';
 import MerchOverlay from './MerchOverlay';
 import EchoOverlay from './EchoOverlay';
 import { usePerformance } from '../context/PerformanceContext';
+import { useDebris, usePixelReveal } from './scrubText';
+import { Chars, PixelFilters } from './TextMask';
 import './StorySection.css';
 
 const StoryCanvas = lazy(() => import('./StoryCanvas'));
@@ -30,28 +32,23 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
   const [inA, inB] = BEATS.textIn;
 
   // --- DOM overlay timing (scroll-scrubbed, reversible): it lands as the camera catches the tile ---
-  const overlayOpacity = useTransform(storyVh, [inA, inB, turnStart - 14, turnStart + 4], [0, 1, 1, 0]);
-  const overlayY = useTransform(storyVh, [inA, inB + 3, turnStart - 14, turnStart + 4], [26, 0, 0, -18]);
+  // (the text itself comes and goes by masks and the letter wave below: the layer only switches)
+  const overlayOpacity = useTransform(storyVh, [inA - 8, inA - 5, turnStart, turnStart + 4], [0, 1, 1, 0]);
+  const titleBackRef = useRef(null);
+  const titleFrontRef = useRef(null);
+  const metaRef = useRef(null);
+  // the title is debris of the wall blowing apart in slow motion: its letters drift in from the
+  // sides and settle into the words as the camera lands on the tile; then blow apart again
+  useDebris(titleBackRef, storyVh, { inRange: [inA - 6, inB + 8], outRange: [turnStart - 18, turnStart + 2], seed: 3 });
+  useDebris(titleFrontRef, storyVh, { inRange: [inA - 2, inB + 12], outRange: [turnStart - 16, turnStart + 3], seed: 7 });
+  // the meta resolves out of big pixels, line by line, like the dithered world it sits in
+  usePixelReveal(metaRef, storyVh, { inRange: [inA + 6, inB + 8], outRange: [turnStart - 16, turnStart], stagger: 0.35 });
   const titleBackX = useTransform(storyVh, [inA - 4, inB + 5, turnStart + 10], ['-4%', '0%', '-8%']);
   const titleFrontX = useTransform(storyVh, [inA + 2, inB + 8, turnStart + 10], ['5%', '0%', '10%']);
   const interactive = useTransform(storyVh, (v) => (v > inA + 10 && v < turnStart + 2 ? 'auto' : 'none'));
 
   // fallback (no WebGL): a plain cover in the slot
   const fallbackOpacity = useTransform(storyVh, [FALLBACK_FADE_VH[0], FALLBACK_FADE_VH[1]], [0, 1]);
-
-  // Mini-player appears once the tile has flown past and stays for the rest of the page
-  const [miniVisible, setMiniVisible] = useState(false);
-  useMotionValueEvent(storyVh, 'change', (v) => {
-    // ...but steps aside on the final screen so it never covers the footer
-    const nearEnd = window.scrollY + window.innerHeight * 1.6 > document.documentElement.scrollHeight;
-    // ...and while the album ring is on screen (it has its own titles bottom-left)
-    const [albumsStart, albumsEnd] = CHAPTER_RANGES.albums;
-    const onRing = v > albumsStart - 40 && v < albumsEnd;
-    // ...and from "o mnie" on (S7 merch, the S8 contact menu)
-    const onAbout = v > ABOUT.intro[0] - 10;
-    const show = v > turnStart + 30 && !nearEnd && !onRing && !onAbout;
-    setMiniVisible((prev) => (prev === show ? prev : show));
-  });
 
   useEffect(() => {
     document.documentElement.style.setProperty('--story-scroll-vh', String(STORY_SCROLL_VH));
@@ -107,14 +104,16 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
             <motion.div className="story-fallback-bg" style={{ opacity: fallbackOpacity }} />
           )}
 
+          <PixelFilters />
+
           {/* === S3: the single (DOM = crisp, clickable, indexable) === */}
           <motion.div
             className="story-single"
             style={{ opacity: overlayOpacity, pointerEvents: interactive }}
           >
             <div className="story-single-grid">
-              <motion.p className="story-title story-title--back" aria-hidden="true" style={{ x: titleBackX, y: overlayY }}>
-                {LATEST_RELEASE.titleLine1}
+              <motion.p ref={titleBackRef} className="story-title story-title--back" aria-hidden="true" style={{ x: titleBackX }}>
+                <Chars text={LATEST_RELEASE.titleLine1} />
               </motion.p>
 
               <a
@@ -130,38 +129,31 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 onBlur={() => (stateRef.current.hover = false)}
               >
                 {!webgl && <img src={LATEST_RELEASE.coverSrc} alt="" className="story-slot-fallback" />}
-                <span className="story-play-cue">
-                  <span className="story-play-line" aria-hidden="true" />
-                  OBEJRZYJ TELEDYSK
-                  <span aria-hidden="true"> ↗</span>
-                </span>
               </a>
 
-              <motion.p className="story-title story-title--front" aria-hidden="true" style={{ x: titleFrontX }}>
-                {LATEST_RELEASE.titleLine2}
+              <motion.p ref={titleFrontRef} className="story-title story-title--front" aria-hidden="true" style={{ x: titleFrontX }}>
+                <Chars text={LATEST_RELEASE.titleLine2} />
               </motion.p>
 
-              <motion.aside className="story-meta" style={{ y: overlayY }}>
+              <aside ref={metaRef} className="story-meta">
                 <h2 className="story-sr-only">
                   {LATEST_RELEASE.artists} — {LATEST_RELEASE.fullTitle}
                 </h2>
                 <div className="story-meta-group">
-                  <span className="story-kicker">NOWY SINGIEL · {LATEST_RELEASE.releaseDate}</span>
-                  <span className="story-artist">{LATEST_RELEASE.artists}</span>
-                  <span className="story-credits">
-                    {LATEST_RELEASE.album} ({LATEST_RELEASE.albumDate})
-                  </span>
-                  <span className="story-credits story-credits--muted">PROD. {LATEST_RELEASE.producers}</span>
+                  <span className="story-kicker" data-px="">Nowy singiel, {LATEST_RELEASE.releaseDate}</span>
+                  <span className="story-artist" data-px="">{LATEST_RELEASE.artistsLine}</span>
+                  <span className="story-credits" data-px="">z albumu {LATEST_RELEASE.albumLine}</span>
+                  <span className="story-credits story-credits--muted" data-px="">prod. {LATEST_RELEASE.producersLine}</span>
                 </div>
                 <nav className="story-streams" aria-label="Platformy streamingowe">
                   {LATEST_RELEASE.platforms.map((p) => (
-                    <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" className="story-stream">
+                    <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" className="story-stream" data-px="">
                       <span>{p.name}</span>
                       <span className="story-stream-arrow" aria-hidden="true">↗</span>
                     </a>
                   ))}
                 </nav>
-              </motion.aside>
+              </aside>
             </div>
           </motion.div>
 
@@ -179,21 +171,6 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
         </div>
       </section>
 
-      {/* Mini-player: the single stays one tap away for the rest of the page */}
-      <a
-        className={`story-mini${miniVisible ? ' is-visible' : ''}`}
-        href={LATEST_RELEASE.smartLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        tabIndex={miniVisible ? 0 : -1}
-        aria-hidden={!miniVisible}
-      >
-        <span className="story-mini-cover" style={{ backgroundImage: `url(${LATEST_RELEASE.coverSrc})` }} />
-        <span className="story-mini-text">
-          <span className="story-mini-label">▶ NOWY SINGIEL</span>
-          <span className="story-mini-title">{LATEST_RELEASE.fullTitle}</span>
-        </span>
-      </a>
     </>
   );
 });

@@ -1,18 +1,117 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ALBUMS } from '../data/albums';
-import { FIRST_ALBUM_VH, REVEAL, albumFocus } from './story.config';
+import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from './story.config';
+import { storyVhToScroll } from './useStoryScroll';
 import { requestOpen, requestClose } from './sceneState';
-import { lockScroll, unlockScroll } from '../lib/scrollLock';
+import { glideTo, lockScroll, unlockScroll } from '../lib/scrollLock';
 import AlbumScene from './AlbumScene';
 import { cssColor } from './world/albumColor';
 
-// S5 overlay: the name of the album in focus (DOM = crisp, indexable). It swaps as the
-// camera flies past one billboard to the next. Clicking the album in focus (anywhere on
-// the frame, or its button) opens its scene: the 3D cover flies onto the view and becomes
-// the backdrop (Tower + sceneState.js), the tracklist barrel comes in (AlbumScene).
+// S5 overlay: the whole discography as a numbered list (bottom left), the album the camera
+// is on grown big, its cover the 3D billboard on the right. A row of another album glides
+// the page to it; the album in focus (its row, its button, or anywhere on the frame) opens
+// its scene: the 3D cover flies onto the view and becomes the backdrop (Tower +
+// sceneState.js), the tracklist barrel comes in (AlbumScene).
+// "TRAP AFTER DEATH" -> "Trap After Death" (the list's quiet rows; the album in focus is set
+// in capitals by CSS)
+const titleCase = (s) => s.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+
+// how much row i is "the album in focus", scrubbed by the scroll: 1 on it, 0 one album away.
+// smoothstep(1-d) of neighbours always adds up to 1, so as one row grows the next shrinks by
+// exactly as much and the list never changes height (it is anchored at the bottom: any change
+// would shove it up and down).
+const growOf = (v, i) => {
+  const f = Math.min(Math.max(albumFocus(v), 0), ALBUMS.length - 1);
+  const t = Math.max(0, 1 - Math.abs(f - i));
+  return t * t * (3 - 2 * t);
+};
+
+// The album in focus is set big like a split-flap departures board: as its row opens, each
+// letter's flap ticks through a few others and lands on its own (one after another, scrubbed
+// by the scroll); as the row closes they tick back to blank. The quiet title slides up out of
+// the way. Nothing is ever half-transparent or scaled, so it stays sharp all the way.
+const FLAP_STEPS = 5; // flaps per letter: 4 others, then its own
+const FLAP_STAGGER = 0.06;
+const FLAP_GLYPHS = 'ABCDEFGHIJKLMNOPRSTUWYZ0123456789';
+const flapGlyph = (i, j, k) => {
+  const x = Math.sin(i * 91.7 + j * 47.3 + k * 13.1) * 43758.5453;
+  return FLAP_GLYPHS[Math.floor((x - Math.floor(x)) * FLAP_GLYPHS.length)];
+};
+
+function setFlaps(cells, i, tRow) {
+  const n = cells.length;
+  const t = Math.min(Math.max((tRow - 0.25) / 0.75, 0), 1); // (after the quiet title has slid away)
+  cells.forEach(({ el, ch }, j) => {
+    if (ch === ' ') return;
+    const lt = Math.min(Math.max(t * (1 + FLAP_STAGGER * (n - 1)) - FLAP_STAGGER * j, 0), 1);
+    let glyph = ch;
+    let fold = 1;
+    if (lt <= 0) glyph = '';
+    else if (lt < 1) {
+      const pos = lt * FLAP_STEPS;
+      const k = Math.floor(pos);
+      glyph = k >= FLAP_STEPS - 1 ? ch : flapGlyph(i, j, k);
+      fold = Math.max(0.12, Math.abs(Math.cos(Math.PI * (pos - k)))); // (the flap turning over)
+    }
+    if (el.textContent !== glyph) el.textContent = glyph;
+    el.style.transform = fold < 1 ? `scaleY(${fold.toFixed(3)})` : '';
+  });
+}
+
+function AlbumRow({ album: a, i, storyVh, on, focused, onPick }) {
+  const t = useTransform(storyVh, (v) => growOf(v, i));
+  const bigRef = useRef(null);
+  const cells = useRef([]);
+  useEffect(() => {
+    cells.current = [...bigRef.current.querySelectorAll('[data-flap]')].map((el) => ({ el, ch: el.dataset.flap }));
+    setFlaps(cells.current, i, t.get());
+  }, [i, t]);
+  useMotionValueEvent(t, 'change', (v) => setFlaps(cells.current, i, v));
+
+  // hover: the row's light comes in from the side the pointer came from (and leaves to the side
+  // it went)
+  const edge = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--hover-o', e.clientY < r.top + r.height / 2 ? 'top' : 'bottom');
+  };
+
+  return (
+    <motion.li
+      className={`story-albums-row${on ? ' is-on' : ''}${focused ? ' is-focus' : ''}`}
+      style={{ '--t': t }}
+    >
+      <button
+        type="button"
+        className="story-albums-row-btn"
+        onClick={onPick}
+        onPointerEnter={edge}
+        onPointerLeave={edge}
+        aria-label={focused ? `${a.title}: otwórz tracklistę` : `Przejdź do albumu ${a.title}`}
+      >
+        <span className="story-albums-idx">({String(i + 1).padStart(2, '0')})</span>
+        <span className="story-albums-row-title">
+          <span className="story-albums-row-smallbox">
+            <span className="story-albums-row-small">{titleCase(a.title)}</span>
+          </span>
+          <span ref={bigRef} className="story-albums-row-big" aria-hidden="true">
+            {[...a.title.toUpperCase()].map((ch, j) => (
+              <span key={j} className="flap">
+                <span className="flap-w">{ch === ' ' ? ' ' : ch}</span>
+                <span className="flap-c" data-flap={ch} />
+              </span>
+            ))}
+          </span>
+        </span>
+        <span className="story-albums-row-year">{a.upcoming ? 'wkrótce' : a.year}</span>
+      </button>
+    </motion.li>
+  );
+}
+
 export default function AlbumsOverlay({ storyVh, state }) {
   const [focus, setFocus] = useState(-1);
+  const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
   const [open, setOpen] = useState(-1);
   const openVh = useRef(0);
 
@@ -24,6 +123,8 @@ export default function AlbumsOverlay({ storyVh, state }) {
     // only name an album while the camera is (almost) on it
     const next = i >= 0 && i < ALBUMS.length && Math.abs(f - i) < 0.28 ? i : -1;
     setFocus((prev) => (prev === next ? prev : next));
+    const n = Math.min(Math.max(i, 0), ALBUMS.length - 1);
+    setNear((prev) => (prev === n ? prev : n));
   });
 
   const opacity = useTransform(
@@ -66,6 +167,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   }, [state]);
 
   const canOpen = album && open < 0;
+  const goTo = (i) => glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH));
   // the album's own colour (read from its cover by the Tower), for its accents
   const tintOf = (i) => {
     const c = state.current.albumColors?.[i];
@@ -81,34 +183,49 @@ export default function AlbumsOverlay({ storyVh, state }) {
         <button type="button" className="story-albums-hit" onClick={openAlbum} tabIndex={-1} aria-hidden="true" />
       )}
 
-      <div className={`story-albums-head${open >= 0 ? ' is-hidden' : ''}`} aria-hidden="true">
-        <span>DYSKOGRAFIA</span>
-        <span className="story-albums-count">
-          {String(Math.max(focus, 0) + 1).padStart(2, '0')} / {String(ALBUMS.length).padStart(2, '0')}
-        </span>
+      <span className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>Dyskografia</span>
+
+      <div
+        className={`story-albums-index${open >= 0 ? ' is-hidden' : ''}`}
+        style={{ '--album-tint': tintOf(near) }}
+      >
+        <ol className="story-albums-list">
+          {ALBUMS.map((a, i) => (
+            <AlbumRow
+              key={a.id}
+              album={a}
+              i={i}
+              storyVh={storyVh}
+              on={i === near}
+              focused={i === focus}
+              onPick={(e) => (i === focus ? openAlbum(e) : goTo(i))}
+            />
+          ))}
+        </ol>
+        {/* always takes its room (two lines), so nothing above it moves when it changes */}
+        <div className="story-albums-detail">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={ALBUMS[near].id}
+              className="story-albums-detail-in"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <p className="story-albums-note">{ALBUMS[near].note}</p>
+              <button
+                type="button"
+                className="story-albums-open"
+                onClick={(e) => (near === focus ? openAlbum(e) : goTo(near))}
+              >
+                {ALBUMS[near].upcoming ? 'Odtwórz taśmę' : 'Tracklista'}
+                <span aria-hidden="true"> ↗</span>
+              </button>
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
-      <AnimatePresence mode="wait">
-        {canOpen && (
-          <motion.div
-            key={album.id}
-            className="story-albums-name"
-            style={{ '--album-tint': tintOf(focus) }}
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -18 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <span className="story-albums-year">{album.upcoming ? `ZAPOWIEDŹ · ${album.year}` : album.year}</span>
-            <h3 className="story-albums-title">{album.title}</h3>
-            <p className="story-albums-note">{album.note}</p>
-            <button type="button" className="story-albums-open" onClick={openAlbum}>
-              <span className="story-albums-open-line" aria-hidden="true" />
-              {album.upcoming ? 'ODTWÓRZ TAŚMĘ' : 'TRACKLISTA'}
-              <span aria-hidden="true"> ↗</span>
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={close} />}</AnimatePresence>
     </motion.div>

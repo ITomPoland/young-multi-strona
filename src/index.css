@@ -22,7 +22,26 @@
   --color-accent-youtube: #FF0000;
   --color-accent-tidal: #00FFFF;
 
-  /* === TYPOGRAPHY === */
+  /* === TYPE SYSTEM (clean, minimal) ===
+     Three families, each with one job: Antonio = titles, Bernoru = the brand accent,
+     Inter = every small piece of UI text (labels, meta, captions; no more Courier).
+     One fluid scale (on top of the fluid root size), one label tracking. */
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-title: 'Antonio', sans-serif;
+  --font-accent: 'Bernoru', 'Antonio', sans-serif;
+  --fs-label: clamp(0.6875rem, 0.62rem + 0.18vw, 0.8125rem);
+  --fs-small: clamp(0.8125rem, 0.74rem + 0.2vw, 0.9375rem);
+  --fs-body: clamp(0.9375rem, 0.86rem + 0.25vw, 1.125rem);
+  --fs-lead: clamp(1.125rem, 0.95rem + 0.6vw, 1.5rem);
+  --fs-h3: clamp(1.5rem, 1.1rem + 1.4vw, 2.5rem);
+  --fs-h2: clamp(2.25rem, 1.4rem + 3vw, 4.5rem);
+  --fs-h1: clamp(3rem, 1.6rem + 5.5vw, 8rem);
+  --tr-label: 0.005em; /* labels are set in normal case, not tracked capitals */
+  --lh-title: 0.9;
+  --lh-ui: 1.35;
+  --lh-body: 1.5;
+
+  /* === TYPOGRAPHY (legacy tokens) === */
   --font-display: 'Anton', sans-serif;
   --font-heading: 'Antonio', sans-serif;
   --font-body: 'Anton', sans-serif;
@@ -35,6 +54,23 @@
   --font-size-2xl: clamp(2rem, 5vw, 3rem);
   --font-size-3xl: clamp(3rem, 8vw, 5rem);
   --font-size-hero: clamp(4rem, 15vw, 12rem);
+
+  /* === LAYOUT GRID (one system for the header and every chapter's UI) ===
+     Columns like a Figma layout grid: 4 on phones, 8 on tablets, 12 on desktops.
+     Zones: the header band on top (--header-h, measured from the real header by
+     components/GridOverlay), the fan banner at the bottom (--fan-banner-h, measured by
+     FanBanner), and the safe area between them: no chapter UI goes outside it.
+     Vertical rhythm: multiples of --unit (8px). Shift+G (dev) or ?grid shows it all. */
+  --grid-cols: 4;
+  --grid-margin: clamp(1.25rem, 3.2vw, 4.5rem);
+  --grid-gutter: clamp(0.75rem, 1.6vw, 2rem);
+  --unit: 0.5rem;
+  --zone-gap: clamp(0.75rem, 2svh, 1.5rem);
+  --header-h: 7rem; /* (fallback until measured) */
+  --safe-top: calc(var(--header-h) + var(--zone-gap));
+  --safe-bottom: calc(var(--fan-banner-h, 2.4rem) + var(--zone-gap));
+  /* one column / n columns + their gutters, for widths: calc(var(--col) * n + var(--grid-gutter) * (n - 1)) */
+  --col: calc((100vw - 2 * var(--grid-margin) - (var(--grid-cols) - 1) * var(--grid-gutter)) / var(--grid-cols));
 
   /* === SPACING SCALE === */
   --space-xs: clamp(0.25rem, 0.5vw, 0.5rem);
@@ -81,6 +117,18 @@
 }
 
 /* Smooth scroll for the entire page */
+@media (min-width: 700px) {
+  :root {
+    --grid-cols: 8;
+  }
+}
+
+@media (min-width: 1100px) {
+  :root {
+    --grid-cols: 12;
+  }
+}
+
 html {
   /* scroll-behavior: smooth; - DISABLED for instant menu teleport */
 

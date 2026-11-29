@@ -79,13 +79,15 @@
 }
 
 /* --- RESPONSIVE DESIGN: fluid, no jumps between breakpoints ---
-   320px phone -> 4K TV. Logo ≈ 80px on a 1440 laptop (as before). */
+   320px phone -> 4K TV. The header is the grid's top zone (--header-h, measured): slim
+   (~92px on a 1600 screen, ~64px on a phone) and on the grid's side margins, so the logo
+   and every chapter's text start on the same line. */
 .header-container {
-  padding: clamp(1rem, 2.6vw, 4.5rem) clamp(1rem, 3.2vw, 5.5rem);
+  padding: clamp(0.875rem, 1.25vw, 2rem) var(--grid-margin);
 }
 
 .header-logo {
-  height: clamp(42px, calc(30px + 3.5vw), 150px);
+  height: clamp(36px, calc(20px + 2vw), 88px);
 }
 
 .header-actions {
@@ -105,4 +107,10 @@
   .header-logo {
     height: 38px;
   }
+}
+
+/* the menu button's tap area follows the logo's height (never under 44px), so the header's
+   height is the logo + padding, not a tall invisible button */
+.header-container .hamburger-menu-icon {
+  height: clamp(44px, calc(20px + 2vw), 88px);
 }

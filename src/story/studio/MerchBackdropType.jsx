@@ -1,0 +1,159 @@
+import { useEffect, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
+import { MERCH } from '../story.config';
+import { SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
+
+// =====================================================================
+// S7: "LOST MEDIA" set wall to wall BEHIND the DVD box, in the scene (so the box really
+// covers it, like Multi covers YOUNG MULTI in the hero). A faint plane a few metres behind
+// the box, sized every frame to span the layout grid's margins at its depth, upright for
+// the studio camera (which is rolled 180° down here). It comes up as the box settles and goes
+// with the merch HUD.
+// =====================================================================
+
+const BEHIND = 2.6; // metres behind the box
+const CANVAS_W = 2048;
+const PAD = 0.06; // room above and below the letters, as a share of their height
+
+const TEXT = 'LOST MEDIA';
+const GHOSTS = 4; // outlined copies trailing each letter while it moves (the VHS smear)
+const LAG = 0.07; // how far each copy lags behind the one before (of a letter's own move)
+const STAGGER = 0.08;
+const KEY = 'rgb(140, 217, 242)';
+const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
+const easeOutQuart = (t) => 1 - (1 - t) ** 4;
+const easeInCubic = (t) => t * t * t;
+
+// LOST MEDIA as wide as the canvas; the canvas as tall as the letters (plus a little room), so
+// nothing is cut at the top or bottom once they have landed. Each letter's x, for drawing them
+// one by one (prefix widths keep the kerning).
+function layoutType(canvas) {
+  const ctx = canvas.getContext('2d');
+  ctx.font = '700 200px "Antonio", sans-serif';
+  const w = ctx.measureText(TEXT).width || 1;
+  const size = Math.floor((CANVAS_W * 0.995 * 200) / w);
+  const font = `700 ${size}px "Antonio", sans-serif`;
+  ctx.font = font;
+  const m = ctx.measureText(TEXT);
+  const asc = m.actualBoundingBoxAscent || size * 0.75;
+  const desc = m.actualBoundingBoxDescent || 0;
+  const glyphH = asc + desc;
+  const h = Math.ceil(glyphH * (1 + 2 * PAD));
+  const x0 = (CANVAS_W - m.width) / 2;
+  const chars = [...TEXT].map((ch, i) => ({ ch, x: x0 + ctx.measureText(TEXT.slice(0, i)).width }));
+  canvas.width = CANVAS_W; // (resizing clears it and resets the context)
+  canvas.height = h;
+  return { font, h, base: (h - glyphH) / 2 + asc, chars, stroke: Math.max(2, size * 0.012) };
+}
+
+// the letters at in-progress pin and out-progress pout: each rises in from under the canvas's
+// bottom edge (which masks it) after the one before, its outlined copies lagging behind it, and
+// leaves upward the same way. Settled, it is just the solid line.
+function drawType(canvas, L, pin, pout) {
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = L.font;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  ctx.lineWidth = L.stroke;
+  const n = L.chars.length;
+  const span = 1 + STAGGER * (n - 1) + LAG * GHOSTS;
+  const local = (p, i, k) => clamp01(p * span - STAGGER * i - LAG * k);
+  const yAt = (i, k) => {
+    const a = easeOutQuart(local(pin, i, k));
+    const b = easeInCubic(local(pout, i, k));
+    return (1 - a) * L.h - b * L.h;
+  };
+  L.chars.forEach(({ ch, x }, i) => {
+    if (ch === ' ') return;
+    const y0 = yAt(i, 0);
+    // the trail: only while the letter moves, fading the further back
+    for (let k = GHOSTS; k >= 1; k--) {
+      const y = yAt(i, k);
+      if (Math.abs(y - y0) < 0.5) continue;
+      ctx.globalAlpha = 0.9 * (1 - k / (GHOSTS + 1));
+      ctx.strokeStyle = KEY;
+      ctx.strokeText(ch, x, L.base + y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(ch, x, L.base + y0);
+  });
+  ctx.globalAlpha = 1;
+}
+
+const _camDir = new THREE.Vector3();
+const _toPlane = new THREE.Vector3();
+
+export default function MerchBackdropType({ state }) {
+  const size = useThree((t) => t.size);
+  const { mesh, tex, mat, canvas } = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = CANVAS_W;
+    canvas.height = 2;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.NoColorSpace;
+    tex.anisotropy = 8;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.rotation.z = Math.PI; // upright for the studio camera, rolled 180° in the showroom
+    mesh.renderOrder = -1;
+    mesh.visible = false;
+    return { mesh, tex, mat, canvas };
+  }, []);
+
+  const cache = useMemo(() => ({ w: 0, margin: 0, aspect: 0.25, L: null, key: '' }), []);
+
+  useEffect(() => {
+    const draw = () => {
+      cache.L = layoutType(canvas);
+      cache.aspect = cache.L.h / CANVAS_W;
+      cache.key = ''; // (redraw on the next frame)
+      tex.dispose(); // (the canvas changed size: let three re-allocate the texture)
+    };
+    draw();
+    document.fonts?.load('700 200px "Antonio"').then(draw).catch(() => {});
+    return () => {
+      tex.dispose();
+      mat.dispose();
+      mesh.geometry.dispose();
+    };
+  }, [canvas, tex, mat, mesh, cache]);
+
+  useFrame(() => {
+    const s = state.current;
+    const cam = s.studio?.camera;
+    const j = s.studioJourney ?? 0;
+    // in as the box settles, out with the merch HUD: the letters (and their trails) carry it
+    const pin = clamp01((j - 0.8) / 0.18);
+    const pout = clamp01(((s.vh ?? 0) - MERCH.uiOut[0]) / (MERCH.uiOut[1] - MERCH.uiOut[0]));
+    mesh.visible = Boolean(s.studioOn && cam && cache.L && pin > 0 && pout < 1);
+    if (!mesh.visible) return;
+    // (a little brighter while it moves, so the trail reads; faint once it stands)
+    mat.opacity = 0.16 + 0.14 * Math.sin(Math.PI * pin) + 0.14 * Math.sin(Math.PI * pout);
+    const key = `${pin.toFixed(3)}|${pout.toFixed(3)}`;
+    if (key !== cache.key) {
+      cache.key = key;
+      drawType(canvas, cache.L, pin, pout);
+      tex.needsUpdate = true;
+    }
+    // behind the box, on the camera's line of sight to it
+    const boxY = SHOWROOM_FLOOR_Y - 0.2;
+    mesh.position.set(0, boxY + 0.1, DVD_CENTER_Z - BEHIND);
+    // width: the view's width at that depth, minus the grid's margins
+    cam.getWorldDirection(_camDir);
+    const depth = Math.max(_toPlane.copy(mesh.position).sub(cam.position).dot(_camDir), 0.1);
+    const viewW = 2 * depth * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
+    // (the grid margin, as index.css computes it: clamp(1.25rem, 3.2vw, 4.5rem))
+    if (cache.w !== size.width) {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      cache.margin = Math.min(Math.max(1.25 * rem, 0.032 * size.width), 4.5 * rem);
+      cache.w = size.width;
+    }
+    const w = viewW * (1 - (2 * cache.margin) / Math.max(size.width, 1));
+    mesh.scale.set(w, w * cache.aspect, 1);
+  });
+
+  return <primitive object={mesh} />;
+}

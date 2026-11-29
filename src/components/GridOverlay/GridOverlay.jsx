@@ -1,0 +1,89 @@
+import React, { useEffect, useState } from 'react';
+import './GridOverlay.css';
+
+// =====================================================================
+// The layout grid, Figma-style, over the whole page (a design tool, not part of the site):
+//  - always: measures the real header into --header-h (the top zone; FanBanner measures the
+//    bottom one into --fan-banner-h), so --safe-top / --safe-bottom follow them on any screen
+//  - on demand: draws the zones (red), the safe area (dashed), the columns (cyan) and,
+//    with Shift+B, the 8px rhythm. Toggle: Shift+G in dev, or ?grid in the address (any build).
+// =====================================================================
+
+function useHeaderZone() {
+  useEffect(() => {
+    const root = document.documentElement;
+    let ro = null;
+    let raf = 0;
+    const attach = () => {
+      const el = document.querySelector('.header-container');
+      if (!el) {
+        raf = requestAnimationFrame(attach);
+        return;
+      }
+      const update = () => root.style.setProperty('--header-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+      update();
+      ro = new ResizeObserver(update);
+      ro.observe(el);
+      window.addEventListener('resize', update);
+      ro.cleanup = () => window.removeEventListener('resize', update);
+    };
+    attach();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.cleanup?.();
+      ro?.disconnect();
+    };
+  }, []);
+}
+
+export default function GridOverlay() {
+  useHeaderZone();
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('grid'));
+  const [rhythm, setRhythm] = useState(false);
+  const [cols, setCols] = useState(4);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.shiftKey || e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+      if ((e.key === 'G' || e.key === 'g') && (import.meta.env.DEV || on)) setOn((v) => !v);
+      if ((e.key === 'B' || e.key === 'b') && on) setRhythm((v) => !v);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [on]);
+
+  // the column count lives in CSS (media queries): read it back for the labels
+  useEffect(() => {
+    if (!on) return undefined;
+    const read = () => setCols(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--grid-cols'), 10) || 4);
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, [on]);
+
+  if (!on) return null;
+  return (
+    <div className={`grid-overlay${rhythm ? ' has-rhythm' : ''}`} aria-hidden="true">
+      <div className="grid-zone grid-zone--top">
+        <span>NAVBAR · --header-h</span>
+      </div>
+      <div className="grid-gap grid-gap--top" />
+      <div className="grid-safe">
+        <div className="grid-cols">
+          {Array.from({ length: cols }, (_, i) => (
+            <div key={i} className="grid-col">
+              <span>{i + 1}</span>
+            </div>
+          ))}
+        </div>
+        <span className="grid-safe-label">SAFE · {cols} COL</span>
+      </div>
+      <div className="grid-gap grid-gap--bottom" />
+      <div className="grid-zone grid-zone--bottom">
+        <span>FAN BANNER · --fan-banner-h</span>
+      </div>
+      <div className="grid-margin grid-margin--l" />
+      <div className="grid-margin grid-margin--r" />
+    </div>
+  );
+}
