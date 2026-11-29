@@ -30,4 +30,6 @@ export const PerformanceProvider = ({ children }) => {
   );
 };
 
+// the hook lives with its provider
+// eslint-disable-next-line react-refresh/only-export-components
 export const usePerformance = () => useContext(PerformanceContext);

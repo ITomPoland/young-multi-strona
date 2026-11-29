@@ -1,6 +1,16 @@
 // YOUNG / MULTI lockup drawn into a canvas, composited by the story's compositor pass.
-// (moved from the old HeroVideoShader, unchanged)
+// The texture covers the screen 1:1, so the lockup is laid out in screen px on the layout
+// grid (index.css; Shift+G / ?grid shows it) and scaled into the canvas:
+//   - each word's ink (not its glyph box) starts and ends on column lines, on spans that
+//     are symmetric about the centre (Multi stands in the middle of the frame)
+//   - MULTI shares YOUNG's span, or is one column narrower each side when that is what
+//     lets the pair fill the height
+//   - between the two words (ink to ink): one gutter
+//   - landscape: the pair is as big as the safe area allows, centred in it
+//   - portrait / phones: full width, low over Multi's body, kept inside the safe area
 
+import { readGrid, colX, spanW } from '../../lib/gridMetrics';
+import { inkBox, fitToWidth } from '../../lib/inkMetrics';
 
 // Portrait / narrow screens put the typography IN FRONT of Multi (he fills the frame there),
 // landscape keeps it sandwiched BEHIND him.
@@ -10,7 +20,10 @@ const PHONE_SHORT_SIDE_PX = 500;
 export const isTextFront = (w, h) =>
   w / Math.max(h, 1) < TEXT_FRONT_MAX_ASPECT || Math.min(w, h) <= PHONE_SHORT_SIDE_PX;
 
-export function renderTypographyCanvas(width, height) {
+const YOUNG_FONT = (px) => `700 ${px}px "Antonio", sans-serif`;
+const MULTI_FONT = (px) => `400 ${px}px "Bernoru", "Antonio", sans-serif`;
+
+export function renderTypographyCanvas(width, height, grid = readGrid()) {
   const canvas = document.createElement('canvas');
   const aspect = Math.max(width / Math.max(height, 1), 0.42);
   const cw = 2048;
@@ -20,80 +33,79 @@ export function renderTypographyCanvas(width, height) {
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
-
   ctx.clearRect(0, 0, cw, ch);
   ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
 
-  const YOUNG_FONT = '700 SIZEpx "Antonio", sans-serif';
-  const MULTI_FONT = '400 SIZEpx "Bernoru", "Antonio", sans-serif';
+  // real ink boxes (pixel-scanned, see lib/inkMetrics), per 1px of font size
+  const ink = (text, font) => {
+    const b = inkBox(text, font);
+    return { left: b.left, w: b.width, asc: b.asc, desc: b.desc };
+  };
+  const Y = ink('YOUNG', YOUNG_FONT);
+  const M = ink('MULTI', MULTI_FONT);
 
-  const fitFontSize = (text, fontDecl, targetWidth, maxHeight) => {
-    ctx.font = fontDecl.replace('SIZE', '200');
-    const measured = Math.max(ctx.measureText(text).width, 1);
-    const byWidth = (targetWidth / measured) * 200;
-    return Math.round(Math.min(byWidth, maxHeight));
+  const n = grid.cols;
+  const g = grid.gutter;
+  const safeH = grid.bottom - grid.top;
+  const pair = (sY, sM) => {
+    const fy = spanW(grid, sY) / Y.w;
+    const fm = spanW(grid, sM) / M.w;
+    return { sY, sM, fy, fm, h: fy * (Y.asc + Y.desc) + g + fm * (M.asc + M.desc) };
   };
 
-  // Real ink bounds (cap height / descent) so lines can be stacked tightly, font-agnostic
-  const inkBox = (text, fontDecl, size) => {
-    ctx.font = fontDecl.replace('SIZE', String(size));
-    const m = ctx.measureText(text);
-    const ascent = m.actualBoundingBoxAscent || size * 0.72;
-    const descent = m.actualBoundingBoxDescent || 0;
-    return { ascent, descent, height: ascent + descent };
-  };
-
+  let lock;
+  let top;
   if (aspect < TEXT_FRONT_MAX_ASPECT) {
-    // === STACKED POSTER LOCKUP (phones, tablets in portrait) ===
-    // Both words share the same optical width, stacked tight, sitting over Multi's body
-    // (his face is in the upper third on portrait crops) and clear of the bottom fan banner.
-    const sideMargin = cw * 0.06;
-    const targetW = cw - sideMargin * 2;
-    const youngSize = fitFontSize('YOUNG', YOUNG_FONT, targetW, ch * 0.2);
-    const multiSize = fitFontSize('MULTI', MULTI_FONT, targetW, ch * 0.09);
-    const young = inkBox('YOUNG', YOUNG_FONT, youngSize);
-    const multi = inkBox('MULTI', MULTI_FONT, multiSize);
-    const gap = young.height * 0.07;
-    const blockH = young.height + gap + multi.height;
-
+    // === STACKED POSTER LOCKUP (phones, tablets in portrait): over Multi's body ===
+    // (his face is in the upper third on portrait crops); never taller than ~30% of the screen
+    lock = pair(n, n);
+    const cap = Math.min(safeH, height * 0.3);
+    if (lock.h > cap) {
+      for (let s = n - 2; s >= 2; s -= 2) {
+        lock = pair(s, s);
+        if (lock.h <= cap) break;
+      }
+    }
     // Fluid anchor: 0.42 aspect (tall phone) -> block centre at 66%; 1.0 (square) -> 58%
     const t = Math.min(Math.max((aspect - 0.42) / 0.58, 0), 1);
-    const centerY = ch * (0.66 - 0.08 * t);
-    const top = centerY - blockH / 2;
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = YOUNG_FONT.replace('SIZE', String(youngSize));
-    ctx.fillText('YOUNG', cw * 0.5, top + young.ascent);
-    ctx.font = MULTI_FONT.replace('SIZE', String(multiSize));
-    ctx.fillText('MULTI', cw * 0.5, top + young.height + gap + multi.ascent);
+    const centerY = height * (0.66 - 0.08 * t);
+    top = Math.min(Math.max(centerY - lock.h / 2, grid.top), grid.bottom - lock.h);
   } else {
-    // === WALL-TO-WALL LANDSCAPE LOCKUP (behind Multi) ===
-    // Fitted from real ink metrics so MULTI never slides under YOUNG or the bottom
-    // fan banner, from 4:3 laptops to 21:9 monitors and landscape phones.
-    let youngSize = fitFontSize('YOUNG', YOUNG_FONT, cw * 0.94, ch * 0.66);
-    let multiSize = fitFontSize('MULTI', MULTI_FONT, cw * 0.9, ch * 0.28);
-    let young = inkBox('YOUNG', YOUNG_FONT, youngSize);
-    let multi = inkBox('MULTI', MULTI_FONT, multiSize);
-    const gap = () => young.height * 0.06;
-    const maxBlock = ch * 0.8; // top ~7% header, bottom ~13% banner
-    const block = young.height + gap() + multi.height;
-    if (block > maxBlock) {
-      const k = maxBlock / block;
-      youngSize = Math.floor(youngSize * k);
-      multiSize = Math.floor(multiSize * k);
-      young = inkBox('YOUNG', YOUNG_FONT, youngSize);
-      multi = inkBox('MULTI', MULTI_FONT, multiSize);
+    // === LANDSCAPE LOCKUP (behind Multi): the biggest pair of spans that fits the height ===
+    for (let sY = n - (n % 2); sY >= 2; sY -= 2) {
+      for (let sM = sY; sM >= Math.max(2, sY - 2); sM -= 2) {
+        const p = pair(sY, sM);
+        if (p.h <= safeH && (!lock || p.h > lock.h)) lock = p;
+      }
     }
-    const blockH = young.height + gap() + multi.height;
-    const top = Math.max(ch * 0.07, ch * 0.47 - blockH / 2);
-
-    ctx.textBaseline = 'alphabetic';
-    ctx.font = YOUNG_FONT.replace('SIZE', String(youngSize));
-    ctx.fillText('YOUNG', cw * 0.5, top + young.ascent);
-    ctx.font = MULTI_FONT.replace('SIZE', String(multiSize));
-    ctx.fillText('MULTI', cw * 0.5, top + young.height + gap() + multi.ascent);
+    if (!lock) {
+      // (a tiny, very wide window: even two columns are too tall)
+      const p = pair(2, 2);
+      const k = (safeH - g) / (p.h - g);
+      lock = { ...p, fy: p.fy * k, fm: p.fm * k, h: safeH, k };
+    }
+    top = grid.top + (safeH - lock.h) / 2;
   }
+
+  // screen px -> canvas px. The words are fitted again at the size they are drawn in the
+  // canvas (glyph advances round to whole pixels), so their ink ends on the column lines
+  const sx = cw / Math.max(width, 1);
+  const sy = ch / Math.max(height, 1);
+  const fyC = lock.k ? lock.fy * sx : fitToWidth('YOUNG', YOUNG_FONT, spanW(grid, lock.sY) * sx);
+  const fmC = lock.k ? lock.fm * sx : fitToWidth('MULTI', MULTI_FONT, spanW(grid, lock.sM) * sx);
+  const y = inkBox('YOUNG', YOUNG_FONT, fyC);
+  const m = inkBox('MULTI', MULTI_FONT, fmC);
+  const youngX = colX(grid, (n - lock.sY) / 2) * sx + y.left * fyC;
+  const multiX = colX(grid, (n - lock.sM) / 2) * sx + m.left * fmC;
+  const youngBase = top * sy + y.asc * fyC;
+  const multiBase = youngBase + y.desc * fyC + g * sy + m.asc * fmC;
+
+  ctx.font = YOUNG_FONT(fyC);
+  ctx.fillText('YOUNG', youngX, youngBase);
+  ctx.font = MULTI_FONT(fmC);
+  ctx.fillText('MULTI', multiX, multiBase);
 
   return canvas;
 }

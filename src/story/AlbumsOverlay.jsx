@@ -5,6 +5,7 @@ import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from './story.confi
 import { storyVhToScroll } from './useStoryScroll';
 import { requestOpen, requestClose } from './sceneState';
 import { glideTo, lockScroll, unlockScroll } from '../lib/scrollLock';
+import { inkLeftEm } from '../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
 import { cssColor } from './world/albumColor';
 
@@ -94,7 +95,12 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick }) {
           <span className="story-albums-row-smallbox">
             <span className="story-albums-row-small">{titleCase(a.title)}</span>
           </span>
-          <span ref={bigRef} className="story-albums-row-big" aria-hidden="true">
+          <span
+            ref={bigRef}
+            className="story-albums-row-big"
+            aria-hidden="true"
+            style={{ marginLeft: `${inkLeftEm(a.title.toUpperCase())}em` }}
+          >
             {[...a.title.toUpperCase()].map((ch, j) => (
               <span key={j} className="flap">
                 <span className="flap-w">{ch === ' ' ? ' ' : ch}</span>
@@ -134,6 +140,9 @@ export default function AlbumsOverlay({ storyVh, state }) {
     [FIRST_ALBUM_VH - 26, FIRST_ALBUM_VH - 8, REVEAL.pull[0] - 6, REVEAL.pull[0] + 6],
     [0, 1, 1, 0]
   );
+  // faded out = gone: the list and the full-frame hit button would still take clicks
+  // (pointer-events: auto on children) all over the page, from the hero onward
+  const visibility = useTransform(opacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const album = focus >= 0 ? ALBUMS[focus] : null;
 
   const openAlbum = (e) => {
@@ -175,7 +184,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   };
 
   return (
-    <motion.div className="story-albums" style={{ opacity }}>
+    <motion.div className="story-albums" style={{ opacity, visibility }}>
       <h2 className="story-sr-only">Dyskografia</h2>
 
       {/* the whole frame is the album while one is in focus */}

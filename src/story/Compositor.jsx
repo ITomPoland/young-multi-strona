@@ -309,6 +309,22 @@ export default function Compositor({ state, glow = true }) {
       old.dispose();
     };
     draw();
+    // the lockup sits on the layout grid: redraw when its safe area moves (the header and
+    // the fan banner publish their measured heights as CSS variables on <html>)
+    let gridKey = '';
+    const keyOf = () => {
+      const s = document.documentElement.style;
+      return `${s.getPropertyValue('--header-h')}|${s.getPropertyValue('--fan-banner-h')}|${s.getPropertyValue('--page-w')}`;
+    };
+    gridKey = keyOf();
+    const mo = new MutationObserver(() => {
+      const k = keyOf();
+      if (k !== gridKey) {
+        gridKey = k;
+        draw();
+      }
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     if (document.fonts) {
       Promise.all([
         document.fonts.load('700 200px "Antonio"'),
@@ -320,6 +336,7 @@ export default function Compositor({ state, glow = true }) {
     }
     return () => {
       disposed = true;
+      mo.disconnect();
     };
   }, [size.width, size.height, media, passes]);
 

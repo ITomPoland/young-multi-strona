@@ -14,12 +14,10 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   box-sizing: border-box;
-  padding: 0.45rem clamp(0.65rem, 2vw, 3rem);
+  padding: 0.45rem var(--grid-margin); /* on the grid's side margins, like the header */
 }
 
 .fan-banner-inner {
-  max-width: min(100%, 120rem);
-  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -70,7 +68,7 @@
 @media (max-width: 768px) {
   .fan-banner {
     font-size: 0.7rem;
-    padding: 0.45rem 0.85rem;
+    padding: 0.45rem var(--grid-margin);
   }
 
   .fan-banner-inner {
@@ -88,7 +86,7 @@
 @media (max-width: 480px) {
   .fan-banner {
     font-size: 0.64rem;
-    padding: 0.4rem 0.65rem;
+    padding: 0.4rem var(--grid-margin);
   }
 
   .fan-banner-sep {

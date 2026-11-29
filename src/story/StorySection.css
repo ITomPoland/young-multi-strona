@@ -607,7 +607,8 @@
   box-sizing: border-box;
   width: 100%;
   display: grid;
-  grid-template-columns: 3em minmax(0, 1fr) auto;
+  /* the page's own columns: the number in the first, the title from the second column line */
+  grid-template-columns: var(--col) minmax(0, 1fr) auto;
   align-items: end;
   column-gap: var(--grid-gutter);
   padding: calc(var(--unit) * 1.1) 0;
@@ -893,9 +894,12 @@
 }
 
 .album-track-inner {
-  display: flex;
+  /* on the page's columns: the number in the barrel's first column, the title from the next
+     column line */
+  display: grid;
+  grid-template-columns: var(--col) minmax(0, 1fr);
   align-items: baseline;
-  gap: 1.1em;
+  column-gap: var(--grid-gutter);
   color: rgba(228, 238, 242, 0.42);
   text-decoration: none;
   transition: color 0.35s ease;
@@ -911,7 +915,6 @@
   font-size: var(--fs-label);
   letter-spacing: var(--tr-label);
   font-variant-numeric: tabular-nums;
-  min-width: 2.2em;
   color: rgba(194, 214, 224, 0.7);
 }
 
@@ -1010,9 +1013,11 @@
   background: var(--album-tint, #c2d6e0);
 }
 
-/* ---------- S6 hold: "o mnie", symmetric round Multi's head ----------
-   The one centred chapter: the head and its shapes are the headline, his real name small
-   above, one sentence at a time under the head. */
+/* ---------- S6 hold: "o mnie", round Multi's head ----------
+   The head and its shapes are the headline. His real name and the story sit in one block of
+   columns centred under the head (12 cols: 4-9; 8 cols: all; phones: all). The story is
+   justified, so every full line runs from the block's first column line to its last; the
+   last line, the label and the name are centred on the head's axis. */
 .story-about {
   position: absolute;
   inset: 0;
@@ -1025,10 +1030,11 @@
 }
 
 .about-realname {
+  --span: 6;
   position: absolute;
   top: var(--top);
-  left: 0;
-  right: 0;
+  left: calc(var(--pad-x) + (var(--col) + var(--grid-gutter)) * (var(--grid-cols) - var(--span)) / 2);
+  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
   margin: 0;
   text-align: center;
   font-family: var(--font-ui);
@@ -1042,20 +1048,17 @@
   display: inline-block;
 }
 
-/* one sentence at a time, centred under the head on the safe area's bottom line */
+/* one sentence at a time, under the head on the safe area's bottom line */
 .about-story {
   --span: 6;
   position: absolute;
-  left: 50%;
+  left: calc(var(--pad-x) + (var(--col) + var(--grid-gutter)) * (var(--grid-cols) - var(--span)) / 2);
   bottom: var(--bottom);
-  translate: -50% 0;
   width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
   min-height: 7.5em;
-  text-align: center;
 }
 
-.about-chapter,
-.about-stats {
+.about-chapter {
   position: absolute;
   left: 0;
   right: 0;
@@ -1086,7 +1089,8 @@
   font-size: var(--fs-lead);
   line-height: 1.4;
   letter-spacing: -0.005em;
-  text-wrap: balance;
+  text-align: justify;
+  text-align-last: center;
 }
 
 .about-word {
@@ -1098,9 +1102,15 @@
 }
 
 .about-stats {
+  /* one row: four stats, one page column each, centred in the block (12 cols: 5-8;
+     8 cols: 3-6; phones: all four) */
+  position: absolute;
+  bottom: 0;
+  left: calc((var(--col) + var(--grid-gutter)) * (var(--span) - 4) / 2);
+  width: calc(var(--col) * 4 + var(--grid-gutter) * 3);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--grid-gutter);
+  column-gap: var(--grid-gutter);
 }
 
 .about-stat {
@@ -1112,7 +1122,7 @@
   display: block;
   font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(2rem, min(3.6vw, 7svh), 4.4rem);
+  font-size: clamp(1.75rem, min(2.6vw, 5.5svh), 3.4rem);
   line-height: 0.9;
 }
 
@@ -1137,7 +1147,8 @@
 }
 
 @media (max-width: 1099px) {
-  .about-story {
+  .about-story,
+  .about-realname {
     --span: var(--grid-cols);
   }
 
@@ -1155,12 +1166,8 @@
   .about-text {
     font-size: var(--fs-body);
   }
-
-  .about-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: calc(var(--unit) * 2);
-  }
 }
+
 
 /* ---------- S7: LOST MEDIA, three small things on the bottom line ----------
    The box and the wall-to-wall LOST MEDIA behind it (3D) do the talking. */

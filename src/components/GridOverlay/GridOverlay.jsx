@@ -4,7 +4,8 @@ import './GridOverlay.css';
 // =====================================================================
 // The layout grid, Figma-style, over the whole page (a design tool, not part of the site):
 //  - always: measures the real header into --header-h (the top zone; FanBanner measures the
-//    bottom one into --fan-banner-h), so --safe-top / --safe-bottom follow them on any screen
+//    bottom one into --fan-banner-h), so --safe-top / --safe-bottom follow them on any screen,
+//    and the page's width without the scrollbar into --page-w (--col is built on it)
 //  - on demand: draws the zones (red), the safe area (dashed), the columns (cyan) and,
 //    with Shift+B, the 8px rhythm. Toggle: Shift+G in dev, or ?grid in the address (any build).
 // =====================================================================
@@ -20,10 +21,15 @@ function useHeaderZone() {
         raf = requestAnimationFrame(attach);
         return;
       }
-      const update = () => root.style.setProperty('--header-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+      const update = () => {
+        root.style.setProperty('--header-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+        // the page's real width (100vw counts the scrollbar too): --col is built on it
+        root.style.setProperty('--page-w', `${root.clientWidth}px`);
+      };
       update();
       ro = new ResizeObserver(update);
       ro.observe(el);
+      ro.observe(root); // (its width changes when the scrollbar comes or goes)
       window.addEventListener('resize', update);
       ro.cleanup = () => window.removeEventListener('resize', update);
     };

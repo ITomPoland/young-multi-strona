@@ -1,0 +1,275 @@
+// The menu: a dithered wave spills out of the hamburger over the whole page (big pixels, an
+// ordered Bayer dither, a band of the hero's teal ahead of the black) and the menu is what
+// it carries. Closing rolls it back into the icon. Picking a chapter moves the page while
+// the wave still covers it, so the wave rolls back onto the place you asked for.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { lockScroll, unlockScroll, jumpTo, glideTo } from '../../lib/scrollLock';
+import { anchorVh } from '../../story/story.config';
+import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
+import { blobPath, drawDither, farthestCorner } from './waveShapes';
+import MenuPoster from './MenuPoster';
+import './WaveMenu.css';
+
+const MENU_ITEMS = [
+  { id: 'nowa-piosenka', label: 'Nowa piosenka', anchor: 'nowa-piosenka' },
+  { id: 'albumy', label: 'Albumy', anchor: 'dyskografia' },
+  { id: 'o-mnie', label: 'O mnie', anchor: 'o-mnie' },
+  { id: 'merch', label: 'Merch', anchor: 'merch' },
+  { id: 'kontakt', label: 'Kontakt', anchor: 'kontakt' }
+];
+
+const BAND = 140; // px: width of the dithered edge
+const OPEN_S = 1.2;
+const CLOSE_S = 1.0;
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+function getOrigin() {
+  const el = document.querySelector('.hamburger-menu-icon');
+  if (!el) return { x: window.innerWidth - 40, y: 40 };
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+// the chapter you are in (the last anchor at or above the scroll position)
+function currentChapter() {
+  const v = scrollToStoryVh(window.scrollY);
+  let id = null;
+  for (const it of MENU_ITEMS) if (anchorVh(it.anchor) <= v + 2) id = it.id;
+  return id;
+}
+
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export default function WaveMenu({ isOpen, onClose }) {
+  const [mounted, setMounted] = useState(false);
+  const [view, setView] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
+  const [currentId, setCurrentId] = useState(null);
+
+  const rootRef = useRef(null);
+  const panelRef = useRef(null);
+  const canvasRef = useRef(null);
+  const st = useRef({ P: 0, phase: 'closed', tween: null, reveals: [], img: null, cols: 0, rows: 0, cell: 7 });
+  const targetRef = useRef(null);
+  const lockedRef = useRef(false);
+
+  // ---------------------------------------------------------------- drawing
+  const measureReveals = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const o = getOrigin();
+    st.current.reveals = [...root.querySelectorAll('[data-reveal]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, d: Math.hypot(r.left + r.width / 2 - o.x, r.top + r.height / 2 - o.y) };
+    });
+  }, []);
+
+  // one canvas pixel per dither cell, scaled up with image-rendering: pixelated
+  const setupCanvas = useCallback(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const s = st.current;
+    s.cell = window.innerWidth < 700 ? 5 : 7;
+    s.cols = Math.ceil(window.innerWidth / s.cell);
+    s.rows = Math.ceil(window.innerHeight / s.cell);
+    c.width = s.cols;
+    c.height = s.rows;
+    s.img = c.getContext('2d').createImageData(s.cols, s.rows);
+  }, []);
+
+  const draw = useCallback(() => {
+    const s = st.current;
+    if (!s.img || !panelRef.current) return;
+    const o = getOrigin();
+    const far = farthestCorner(o.x, o.y, window.innerWidth, window.innerHeight);
+    const t = performance.now() / 1000;
+    // the edge wobbles most mid-way, and is calm when the wave has covered everything
+    const amp = 0.13 * Math.pow(Math.sin(Math.PI * clamp01(s.P)), 0.7);
+    const R = s.P * (far * 1.06 + BAND);
+    drawDither(s.img, s.cols, s.rows, s.cell, o.x, o.y, R, t, amp, BAND);
+    canvasRef.current.getContext('2d').putImageData(s.img, 0, 0);
+    // the words live on the solid black behind the dithered band
+    const inner = Math.max(0, R - BAND * 0.75);
+    panelRef.current.style.clipPath = `path('${blobPath(o.x, o.y, inner, t, amp, 0)}')`;
+    if (s.phase === 'opening') {
+      const front = inner * (1 - amp);
+      for (const r of s.reveals) if (front > r.d + 24) r.el.classList.add('is-in');
+    }
+  }, []);
+
+  // ---------------------------------------------------------------- open / close
+  const finishOpen = useCallback(() => {
+    const s = st.current;
+    s.phase = 'open';
+    gsap.ticker.remove(draw);
+    for (const r of s.reveals) r.el.classList.add('is-in');
+    if (panelRef.current) panelRef.current.style.clipPath = 'none';
+  }, [draw]);
+
+  const runOpen = useCallback(() => {
+    const s = st.current;
+    s.tween?.kill();
+    s.phase = 'opening';
+    measureReveals();
+    setupCanvas();
+    rootRef.current?.focus({ preventScroll: true });
+    if (reducedMotion()) {
+      s.P = 1;
+      rootRef.current.classList.add('is-faded');
+      finishOpen();
+      return;
+    }
+    gsap.ticker.remove(draw);
+    gsap.ticker.add(draw);
+    s.tween = gsap.to(s, {
+      P: 1,
+      duration: OPEN_S * (1 - s.P),
+      ease: s.P > 0 ? 'power2.out' : 'power3.inOut',
+      onComplete: finishOpen
+    });
+  }, [measureReveals, setupCanvas, finishOpen, draw]);
+
+  const releaseScroll = useCallback(() => {
+    if (lockedRef.current) {
+      lockedRef.current = false;
+      unlockScroll();
+    }
+  }, []);
+
+  const runClose = useCallback(() => {
+    const s = st.current;
+    s.tween?.kill();
+    s.phase = 'closing';
+    const target = targetRef.current;
+    targetRef.current = null;
+
+    // the farthest words leave first, then the wave rolls back into the icon
+    [...s.reveals]
+      .sort((a, b) => b.d - a.d)
+      .forEach((r, i) => {
+        r.el.style.setProperty('--wm-out', `${Math.min(i * 0.025, 0.15)}s`);
+        r.el.classList.remove('is-in');
+      });
+
+    const travel = () => {
+      if (!target) {
+        releaseScroll();
+        return;
+      }
+      const y = storyVhToScroll(anchorVh(target.anchor));
+      if (reducedMotion()) {
+        jumpTo(y);
+        releaseScroll();
+        return;
+      }
+      // move while covered, then glide the last stretch as the wave rolls back
+      jumpTo(Math.max(0, y - storyVhToScroll(14)));
+      releaseScroll();
+      requestAnimationFrame(() => glideTo(y));
+    };
+
+    const end = () => {
+      s.phase = 'closed';
+      gsap.ticker.remove(draw);
+      setMounted(false);
+      document.querySelector('.hamburger-menu-icon')?.focus({ preventScroll: true });
+    };
+
+    if (reducedMotion()) {
+      rootRef.current?.classList.remove('is-faded');
+      travel();
+      s.tween = gsap.delayedCall(0.25, end);
+      return;
+    }
+    gsap.ticker.remove(draw);
+    gsap.ticker.add(draw);
+    s.tween = gsap
+      .timeline({ onComplete: end })
+      .add(travel, target ? 0.4 : 0.25)
+      .to(s, { P: 0, duration: CLOSE_S * Math.max(0.35, s.P), ease: 'power3.inOut' }, target ? 0.45 : 0.28);
+  }, [releaseScroll, draw]);
+
+  // isOpen drives everything; a click mid-animation simply turns the move around
+  useEffect(() => {
+    if (isOpen) {
+      if (!lockedRef.current) {
+        lockedRef.current = true;
+        lockScroll();
+      }
+      setView({ vw: window.innerWidth, vh: window.innerHeight });
+      setCurrentId(currentChapter());
+      setMounted(true);
+    } else if (st.current.phase === 'opening' || st.current.phase === 'open') {
+      runClose();
+    }
+  }, [isOpen, runClose]);
+
+  useLayoutEffect(() => {
+    if (mounted && isOpen && st.current.phase !== 'opening' && st.current.phase !== 'open') runOpen();
+  }, [mounted, isOpen, runOpen]);
+
+  // Esc closes; a resize re-fits the block and the canvas
+  useEffect(() => {
+    if (!mounted) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const onResize = () => {
+      setView({ vw: window.innerWidth, vh: window.innerHeight });
+      setupCanvas();
+      if (st.current.phase === 'open') draw();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [mounted, onClose, setupCanvas, draw]);
+
+  // after a re-layout the distances change
+  useLayoutEffect(() => {
+    if (mounted) measureReveals();
+  }, [mounted, view, measureReveals]);
+
+  useEffect(
+    () => () => {
+      st.current.tween?.kill();
+      gsap.ticker.remove(draw);
+      if (lockedRef.current) unlockScroll();
+    },
+    [draw]
+  );
+
+  // the words were (re)placed: new distances; once open they show at once
+  const onLayout = useCallback(() => {
+    measureReveals();
+    if (st.current.phase === 'open') for (const r of st.current.reveals) r.el.classList.add('is-in');
+  }, [measureReveals]);
+
+  const pick = useCallback(
+    (item) => {
+      targetRef.current = item;
+      onClose();
+    },
+    [onClose]
+  );
+
+  if (!mounted) return null;
+  return (
+    <div ref={rootRef} className="wm" role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1}>
+      <canvas className="wm-dither" ref={canvasRef} aria-hidden="true" />
+      <nav className="wm-panel" ref={panelRef} aria-label="Rozdziały">
+        <MenuPoster
+          items={MENU_ITEMS}
+          currentId={currentId}
+          onPick={pick}
+          onLayout={onLayout}
+          vw={view.vw}
+          vh={view.vh}
+        />
+      </nav>
+    </div>
+  );
+}

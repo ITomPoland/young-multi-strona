@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { LATEST_RELEASE } from '../data/release';
+import { inkLeftEm } from '../lib/inkMetrics';
 
 // =====================================================================
 // THE ALBUM SCENE (DOM half). The 3D cover has flown onto the view and dissolved into the
@@ -41,14 +42,17 @@ function useScramble(text, delay = 0, live = false) {
   return out;
 }
 
-function Scramble({ text, delay, live, className }) {
+function Scramble({ text, delay, live, className, style }) {
   const s = useScramble(text, delay, live);
   return (
-    <span className={className} aria-hidden="true">
+    <span className={className} aria-hidden="true" style={style}>
       {s}
     </span>
   );
 }
+
+// a display line's first letter's ink on its column line (see lib/inkMetrics)
+const inkAlign = (text) => ({ marginLeft: `${inkLeftEm(text)}em` });
 
 // distance between two tracks on the barrel: the tallest track (with its feat. line) + air
 function itemStep(items) {
@@ -188,7 +192,7 @@ export default function AlbumScene({ album, tint, onClose }) {
         <span className="album-scene-kicker">{album.upcoming ? `Premiera ${album.year}` : `Album, ${album.year}`}</span>
         <h3 className="album-scene-title">
           <span className="story-sr-only">{album.title}</span>
-          <Scramble text={album.title} delay={350} />
+          <Scramble text={album.title} delay={350} style={inkAlign(album.title)} />
         </h3>
         <p className="album-scene-note">{album.note}</p>
         <span className="album-scene-meta">
@@ -215,14 +219,14 @@ export default function AlbumScene({ album, tint, onClose }) {
                 {track ? (
                   <span className="album-track-name">
                     <span className="story-sr-only">{track}</span>
-                    <Scramble text={name.toUpperCase()} delay={520 + i * 110} />
+                    <Scramble text={name.toUpperCase()} delay={520 + i * 110} style={inkAlign(name.toUpperCase())} />
                     {feat && <span className="album-track-feat" aria-hidden="true">{feat.toUpperCase()}</span>}
                     {isLink && <span className="album-track-cue" aria-hidden="true">POSŁUCHAJ ↗</span>}
                   </span>
                 ) : (
                   <span className="album-track-name">
                     <span className="story-sr-only">Utwór jeszcze nieodsłonięty</span>
-                    <Scramble text={HIDDEN} live />
+                    <Scramble text={HIDDEN} live style={inkAlign(HIDDEN)} />
                     <span className="album-track-feat" aria-hidden="true">11.12.2026</span>
                   </span>
                 )}

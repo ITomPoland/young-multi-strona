@@ -7,16 +7,15 @@ import { AnimatePresence } from 'framer-motion';
 import Hero from './components/Hero/Hero';
 import Preloader from './components/Preloader/Preloader';
 import Header from './components/Header/Header';
-import MenuOverlay from './components/MenuOverlay/MenuOverlay';
-import CustomCursor from './components/CustomCursor/CustomCursor';
+import WaveMenu from './components/WaveMenu/WaveMenu';
+import PixelCursor from './components/PixelCursor/PixelCursor';
 import SmoothScroll from './components/SmoothScroll/SmoothScroll';
 import FanBanner from './components/FanBanner/FanBanner';
 import GridOverlay from './components/GridOverlay/GridOverlay';
 // import NoiseOverlay from './components/NoiseOverlay/NoiseOverlay'; // DISABLED
 import useAdaptiveFavicon from './hooks/useAdaptiveFavicon';
 import StorySection from './story/StorySection';
-import { useStoryVh, storyVhToScroll } from './story/useStoryScroll';
-import { anchorVh } from './story/story.config';
+import { useStoryVh } from './story/useStoryScroll';
 
 // Lazy-loaded components - load when needed (below the fold)
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
@@ -59,50 +58,6 @@ function HomePage() {
   const openMenu = useCallback(() => setIsMenuOpen(true), []);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
-  // === DYNAMIC SCROLL NAVIGATION ===
-  // Uses actual DOM positions and calculates offsets for nested sections
-  const handleSectionClick = useCallback((sectionId) => {
-    // HOME always scrolls to top
-    if (sectionId === 'home') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-      setTimeout(() => setIsMenuOpen(false), 300);
-      return;
-    }
-
-    // KONTAKT: the VCR menu at the end of the story (the page loops on past it)
-    if (sectionId === 'kontakt') {
-      window.scrollTo({ top: storyVhToScroll(anchorVh('kontakt')), behavior: 'auto' });
-      setTimeout(() => setIsMenuOpen(false), 300);
-      return;
-    }
-
-    // Chapters inside the story are addressed by their timeline position (story.config anchors)
-
-    let scrollPosition = 0;
-    switch (sectionId) {
-      case 'nowa-piosenka':
-        scrollPosition = storyVhToScroll(anchorVh('nowa-piosenka'));
-        break;
-      case 'dyskografia':
-        scrollPosition = storyVhToScroll(anchorVh('dyskografia'));
-        break;
-      case 'o-mnie':
-        scrollPosition = storyVhToScroll(anchorVh('o-mnie'));
-        break;
-      case 'merch':
-        scrollPosition = storyVhToScroll(anchorVh('merch'));
-        break;
-      default:
-        scrollPosition = 0;
-    }
-
-    // TELEPORT: instant scroll
-    window.scrollTo({ top: scrollPosition, behavior: 'auto' });
-
-    // Close menu with delay to allow exit animation
-    setTimeout(() => setIsMenuOpen(false), 300);
-  }, []);
-
   // === ASSET PRELOADING ===
   React.useEffect(() => {
     // Code Splitting Preload
@@ -115,8 +70,8 @@ function HomePage() {
 
   return (
     <>
-      {/* CUSTOM CURSOR */}
-      <CustomCursor />
+      {/* bitmap cursor (mouse only) */}
+      <PixelCursor />
       <SmoothScroll />
 
       {/* NOISE OVERLAY - DISABLED
@@ -137,11 +92,8 @@ function HomePage() {
           startAnimation={!isLoading}
         />
 
-        <AnimatePresence mode='wait'>
-          {isMenuOpen && (
-            <MenuOverlay onSectionClick={handleSectionClick} onClose={closeMenu} />
-          )}
-        </AnimatePresence>
+        {/* the menu: a wave out of the hamburger */}
+        <WaveMenu isOpen={isMenuOpen} onClose={closeMenu} />
 
         <main>
           <Hero ref={heroRef} />

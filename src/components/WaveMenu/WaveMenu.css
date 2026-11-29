@@ -1,0 +1,124 @@
+/* The wave menu. Sits under the header (10000: the hamburger stays the close button) and
+   over the fan banner (9990). */
+.wm {
+  position: fixed;
+  inset: 0;
+  z-index: 9995;
+  outline: none;
+  --wm-ink: #0b0b0b;
+  --wm-text: #f1f1ee;
+  --wm-teal: #8fb0ba;
+}
+
+/* the dithered wave (drawn one pixel per cell, scaled up crisp) */
+.wm-dither {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* the solid black behind the dithered band: it carries the words */
+.wm-panel {
+  position: absolute;
+  inset: 0;
+  background: var(--wm-ink);
+  color: var(--wm-text);
+  clip-path: circle(0 at 100% 0); /* until the first frame of the wave */
+  will-change: clip-path;
+}
+
+/* ---------------------------------------------------------------- the poster block
+   The grid's safe area (under the header band, above the bottom zone, on the side margins).
+   MenuPoster places every word in it by the columns: see MenuPoster.jsx. */
+.wm-poster {
+  position: absolute;
+  top: var(--safe-top);
+  bottom: var(--safe-bottom);
+  left: var(--grid-margin);
+  right: var(--grid-margin);
+}
+
+/* a ruler: its width is the gutter in px */
+.wm-poster__gutter {
+  position: absolute;
+  width: var(--grid-gutter);
+  height: 0;
+  visibility: hidden;
+}
+
+.wm-item {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font-family: var(--font-title);
+  font-size: inherit;
+  font-weight: 700;
+  text-transform: uppercase;
+  line-height: 1;
+  position: absolute;
+  white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+  transition: opacity 0.35s var(--ease-smooth), color 0.35s var(--ease-smooth);
+}
+
+/* the mask that the word rises out of: a little taller than the line, so no cap is ever
+   clipped; the negative margin keeps the box (and MenuPoster's maths) at 1em */
+.wm-item__mask {
+  display: block;
+  overflow: hidden;
+  padding-block: 0.14em;
+  margin-block: -0.14em;
+}
+
+.wm-item__text {
+  display: block;
+  transform: translate3d(0, 115%, 0);
+  transition: transform 0.4s cubic-bezier(0.5, 0, 0.75, 0) var(--wm-out, 0s);
+}
+
+.is-in > .wm-item__mask > .wm-item__text {
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.85s var(--ease-smooth);
+}
+
+.wm-item.is-current {
+  color: var(--wm-teal);
+}
+
+/* the one under the pointer stays, the rest step back */
+.wm-poster:has(.wm-item:hover) .wm-item:not(:hover),
+.wm-poster:has(.wm-item:focus-visible) .wm-item:not(:focus-visible) {
+  opacity: 0.3;
+}
+
+.wm-item:focus-visible {
+  outline: 2px solid var(--wm-teal);
+  outline-offset: 0.06em;
+}
+
+/* ---------------------------------------------------------------- reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .wm {
+    opacity: 0;
+    transition: opacity 0.25s linear;
+  }
+  .wm.is-faded {
+    opacity: 1;
+  }
+  .wm-dither {
+    display: none;
+  }
+  .wm-panel {
+    clip-path: none !important;
+  }
+  .wm-item__text,
+  .is-in > .wm-item__mask > .wm-item__text {
+    transition: none !important;
+  }
+}

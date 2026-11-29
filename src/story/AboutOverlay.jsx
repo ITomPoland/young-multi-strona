@@ -3,6 +3,7 @@ import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ABOUT } from './story.config';
 import { useScanReveal } from './scrubText';
 import { ScanLine } from './TextMask';
+import { inkLeftEm } from '../lib/inkMetrics';
 
 // =====================================================================
 // S6 hold: "o mnie", around Multi's head (it stays in the middle of the screen, its dots
@@ -125,7 +126,9 @@ export default function AboutOverlay({ storyVh }) {
         <div ref={statsRef} className="about-stats">
           {STATS.map(([n, label]) => (
             <div className="about-stat" key={label}>
-              <span className="about-stat-n">{n}</span>
+              <span className="about-stat-n" style={{ marginLeft: `${inkLeftEm(n)}em` }}>
+                {n}
+              </span>
               <span className="about-stat-label">{label}</span>
             </div>
           ))}

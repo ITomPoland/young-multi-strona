@@ -1,7 +1,7 @@
 // SystemCheck.jsx - Pre-Preloader System Requirements Check
 // Sprawdza akcelerację sprzętową, rozdzielczość ORAZ wydajność (FPS benchmark)
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import './SystemCheck.css';
 
@@ -11,7 +11,6 @@ function SystemCheck({ onComplete }) {
   const [checkingPhase, setCheckingPhase] = useState('init'); // 'init', 'benchmark', 'done'
   const [screenInfo, setScreenInfo] = useState({ width: 0, height: 0 });
   const [performanceInfo, setPerformanceInfo] = useState({ fps: 0, gpuName: '' });
-  const canvasRef = useRef(null);
 
   useEffect(() => {
     const runChecks = async () => {
@@ -45,7 +44,7 @@ function SystemCheck({ onComplete }) {
             }
           }
           return { hasGPU: true, gpuName };
-        } catch (e) {
+        } catch {
           return { hasGPU: false, gpuName: 'Błąd wykrywania' };
         }
       };
@@ -165,7 +164,6 @@ function SystemCheck({ onComplete }) {
 
           // Mierzenie FPS przez 1.5 sekundy
           const frameTimes = [];
-          let lastTime = performance.now();
           const benchmarkDuration = 1500; // 1.5 sekundy
           const startTime = performance.now();
 

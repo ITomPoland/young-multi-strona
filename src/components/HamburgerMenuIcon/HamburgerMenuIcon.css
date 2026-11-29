@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  align-items: center;
+  align-items: flex-end; /* the bars end on the button's right edge = the grid's right line */
   gap: 10px;
 
   cursor: pointer;
@@ -57,7 +57,12 @@
   }
 }
 /* Big monitors / TVs: scale the whole icon uniformly (the open/close animation
-   uses fixed px offsets, so scaling the box keeps the X perfectly aligned). */
+   uses fixed px offsets, so scaling the box keeps the X perfectly aligned). Scaled from its
+   right edge, so the bars stay on the grid's right line. */
+.hamburger-menu-icon {
+  transform-origin: right center;
+}
+
 @media (min-width: 1800px) {
   .hamburger-menu-icon {
     scale: 1.2;

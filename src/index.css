@@ -70,7 +70,9 @@
   --safe-top: calc(var(--header-h) + var(--zone-gap));
   --safe-bottom: calc(var(--fan-banner-h, 2.4rem) + var(--zone-gap));
   /* one column / n columns + their gutters, for widths: calc(var(--col) * n + var(--grid-gutter) * (n - 1)) */
-  --col: calc((100vw - 2 * var(--grid-margin) - (var(--grid-cols) - 1) * var(--grid-gutter)) / var(--grid-cols));
+  /* (--page-w: the page's width without the scrollbar, measured by GridOverlay; 100vw would
+     count the scrollbar and every span would end a few px past its column line) */
+  --col: calc((var(--page-w, 100vw) - 2 * var(--grid-margin) - (var(--grid-cols) - 1) * var(--grid-gutter)) / var(--grid-cols));
 
   /* === SPACING SCALE === */
   --space-xs: clamp(0.25rem, 0.5vw, 0.5rem);

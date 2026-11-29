@@ -3,6 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MERCH } from '../story.config';
 import { SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
+import { inkBox, fitToWidth } from '../../lib/inkMetrics';
+import { readGrid } from '../../lib/gridMetrics';
 
 // =====================================================================
 // S7: "LOST MEDIA" set wall to wall BEHIND the DVD box, in the scene (so the box really
@@ -25,22 +27,24 @@ const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const easeOutQuart = (t) => 1 - (1 - t) ** 4;
 const easeInCubic = (t) => t * t * t;
 
-// LOST MEDIA as wide as the canvas; the canvas as tall as the letters (plus a little room), so
-// nothing is cut at the top or bottom once they have landed. Each letter's x, for drawing them
-// one by one (prefix widths keep the kerning).
+// LOST MEDIA's INK exactly as wide as the canvas (L's left edge on x = 0, A's right edge on
+// the canvas's right edge: the plane spans the grid's margins, so the letters do too); the
+// canvas as tall as the letters (plus a little room), so nothing is cut at the top or bottom
+// once they have landed. Each letter's x, for drawing them one by one (prefix widths keep the
+// kerning).
+const FONT = (px) => `700 ${px}px "Antonio", sans-serif`;
+
 function layoutType(canvas) {
   const ctx = canvas.getContext('2d');
-  ctx.font = '700 200px "Antonio", sans-serif';
-  const w = ctx.measureText(TEXT).width || 1;
-  const size = Math.floor((CANVAS_W * 0.995 * 200) / w);
-  const font = `700 ${size}px "Antonio", sans-serif`;
+  const size = fitToWidth(TEXT, FONT, CANVAS_W);
+  const ink = inkBox(TEXT, FONT, size);
+  const font = FONT(size);
   ctx.font = font;
-  const m = ctx.measureText(TEXT);
-  const asc = m.actualBoundingBoxAscent || size * 0.75;
-  const desc = m.actualBoundingBoxDescent || 0;
+  const asc = ink.asc * size;
+  const desc = ink.desc * size;
   const glyphH = asc + desc;
   const h = Math.ceil(glyphH * (1 + 2 * PAD));
-  const x0 = (CANVAS_W - m.width) / 2;
+  const x0 = ink.left * size; // the pen, so the ink starts on x = 0
   const chars = [...TEXT].map((ch, i) => ({ ch, x: x0 + ctx.measureText(TEXT.slice(0, i)).width }));
   canvas.width = CANVAS_W; // (resizing clears it and resets the context)
   canvas.height = h;
@@ -103,7 +107,7 @@ export default function MerchBackdropType({ state }) {
     return { mesh, tex, mat, canvas };
   }, []);
 
-  const cache = useMemo(() => ({ w: 0, margin: 0, aspect: 0.25, L: null, key: '' }), []);
+  const cache = useMemo(() => ({ w: 0, share: 0.94, aspect: 0.25, L: null, key: '' }), []);
 
   useEffect(() => {
     const draw = () => {
@@ -145,13 +149,12 @@ export default function MerchBackdropType({ state }) {
     cam.getWorldDirection(_camDir);
     const depth = Math.max(_toPlane.copy(mesh.position).sub(cam.position).dot(_camDir), 0.1);
     const viewW = 2 * depth * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
-    // (the grid margin, as index.css computes it: clamp(1.25rem, 3.2vw, 4.5rem))
+    // the safe area's width as a share of the canvas (read from the page's own grid tokens)
     if (cache.w !== size.width) {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      cache.margin = Math.min(Math.max(1.25 * rem, 0.032 * size.width), 4.5 * rem);
+      cache.share = readGrid().width / Math.max(size.width, 1);
       cache.w = size.width;
     }
-    const w = viewW * (1 - (2 * cache.margin) / Math.max(size.width, 1));
+    const w = viewW * cache.share;
     mesh.scale.set(w, w * cache.aspect, 1);
   });
 

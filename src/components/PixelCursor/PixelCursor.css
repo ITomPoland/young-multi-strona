@@ -1,0 +1,49 @@
+/* The bitmap cursor (see PixelCursor.jsx). The system cursor is hidden only while it runs
+   (html.has-pixel-cursor is set on a real mouse), so touch devices keep theirs. */
+@media (hover: hover) and (pointer: fine) {
+  html.has-pixel-cursor,
+  html.has-pixel-cursor * {
+    cursor: none !important;
+  }
+}
+
+.pixel-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.pixel-cursor canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.pixel-cursor__hand,
+.pixel-cursor.is-hand .pixel-cursor__arrow {
+  visibility: hidden;
+}
+
+.pixel-cursor.is-hand .pixel-cursor__hand {
+  visibility: visible;
+}
+
+/* a press: the sprite drops one art pixel, like an old system's click */
+.pixel-cursor.is-down canvas {
+  translate: 0 2px;
+}
+
+.pixel-cursor.is-hidden {
+  opacity: 0;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .pixel-cursor {
+    display: none;
+  }
+}
