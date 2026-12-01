@@ -24,20 +24,19 @@ Commit, który zmienia canonical, og:url, twitter:url, sitemap.xml i robots.txt 
 
 ## 3. Stary adres na Netlify → stałe przekierowanie 301
 
-1. Netlify → projekt young-multi-strona → **Project configuration** → **Build & deploy** →
-   **Stop builds** (albo Unlink repository), żeby kolejne pushe nie budowały już tam strony.
-2. **Deploys** → przeciągnij folder `deploy/netlify-redirect/` na pole ręcznego deployu
-   („drag and drop your project folder”).
-3. Sprawdź: `https://young-multi-strona.netlify.app/` ma przekierować na nowy adres.
-   Np. w PowerShell: `curl.exe -I https://young-multi-strona.netlify.app/`
-   (powinno być `301` i `location: https://youngmulti.itomdev.com/`).
+Przekierowanie jest w repo: `netlify.toml` (czyta go tylko Netlify) wysyła każdą ścieżkę
+z `young-multi-strona.netlify.app` na tę samą ścieżkę pod `https://youngmulti.itomdev.com` (301).
 
-Taki deploy to dwa małe pliki i same odpowiedzi 301, więc prawie nie zużywa limitu Netlify.
-Zostaw go na stałe, a co najmniej na rok: dzięki 301 Google przenosi pozycje starego adresu na
-nowy.
+Netlify ma „Auto Publishing Locked”: nowa wersja się buduje, ale trzeba ją opublikować ręcznie.
+W Netlify → Deploys kliknij najnowszy deploy (ten z `netlify.toml`) i opublikuj go.
+Potem można zatrzymać buildy, żeby kolejne pushe nie zużywały limitu.
 
-Uwaga: jeśli Netlify wstrzymał już projekt za przekroczenie limitu, przekierowanie też nie
-zadziała, dopóki limit się nie odnowi. Warto zrobić przeprowadzkę wcześniej niż później.
+Sprawdzenie (PowerShell): `curl.exe -I https://young-multi-strona.netlify.app/`
+powinno dać `301` i `location: https://youngmulti.itomdev.com/`.
+
+Jeśli Netlify wstrzymał projekt za przekroczony limit, przekierowanie zacznie działać,
+gdy limit się odnowi (odpowiedzi 301 są malutkie, więc dalej już go nie przekroczą).
+Folder `deploy/netlify-redirect/` to zapasowa wersja do ręcznego wgrania (drag and drop).
 
 ## 4. Google Search Console
 

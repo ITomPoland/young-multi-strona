@@ -1,0 +1,8 @@
+# The old Netlify site (young-multi-strona.netlify.app) only redirects now: the site lives on
+# Cloudflare at youngmulti.itomdev.com (wrangler.jsonc). A permanent 301 for every path keeps the
+# old address's search ranking. Only Netlify reads this file; Cloudflare deploys dist/ alone.
+[[redirects]]
+  from = "/*"
+  to = "https://youngmulti.itomdev.com/:splat"
+  status = 301
+  force = true
