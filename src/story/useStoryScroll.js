@@ -6,7 +6,7 @@ import { useScroll, useTransform } from 'framer-motion';
 // mobile URL bar shows/hides (window.innerHeight does). We measure a real 100vh element
 // so JS and CSS scroll lengths always agree.
 // ---------------------------------------------------------------------
-export const viewportMetrics = { vhPx: typeof window !== 'undefined' ? window.innerHeight / 100 : 9 };
+const viewportMetrics = { vhPx: typeof window !== 'undefined' ? window.innerHeight / 100 : 9 };
 
 let probe = null;
 
@@ -28,7 +28,7 @@ function ensureProbe() {
   window.addEventListener('orientationchange', measure);
 }
 
-export function useViewportProbe() {
+function useViewportProbe() {
   useEffect(() => {
     ensureProbe();
   }, []);

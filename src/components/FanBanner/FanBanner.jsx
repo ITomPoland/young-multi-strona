@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { FaInstagram } from 'react-icons/fa';
 import './FanBanner.css';
 

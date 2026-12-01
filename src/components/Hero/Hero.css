@@ -1,5 +1,3 @@
-/* Plik: /src/components/Hero/Hero.css */
-
 @font-face {
   font-family: "Bernoru";
   src: url("/fonts/bernoru-blackultraexpanded.otf") format("opentype");
@@ -45,14 +43,6 @@
   height: 100%;
   z-index: 0;
   overflow: hidden;
-}
-
-.hero-shader-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 
 /* In-viewport non-zero opacity keeps browser video decoder active at full FPS */

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CHAPTER_RANGES } from './story.config';
+import { CHAPTER_RANGES } from '../story.config';
 
 // =====================================================================
 // ?perf: a small read-out of what the adaptive quality sees, to check a machine section by

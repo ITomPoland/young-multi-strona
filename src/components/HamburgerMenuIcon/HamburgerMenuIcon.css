@@ -1,5 +1,3 @@
-/* Plik: /src/components/HamburgerMenuIcon/HamburgerMenuIcon.css */
-
 /* Sized by three variables (the header sets them from the logo's height, Header.css):
    --bar-w, --bar-h (thickness), --bar-gap (between the bars). The X is built from the same
    numbers: each bar travels half the distance between the bars' centres, then turns 45°. */

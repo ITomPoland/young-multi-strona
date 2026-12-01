@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import LostMediaBox from './LostMediaBox';
@@ -59,7 +59,7 @@ const MOTES_VERT = /* glsl */ `
     p.y += cos(t * 0.7 + p.x * 0.35) * 0.35;
     p.z += sin(t * 0.6 + p.y * 0.35) * 0.35;
 
-    // During CD exit (uExit > 0): motes swirl into a high-speed optical warp tunnel rushing past the lens!
+    // (the old CD exit, uExit > 0: the motes swirl into a warp tunnel; uExit is always 0 now)
     float warp = smoothstep(0.18, 0.92, uExit);
     if (warp > 0.001) {
       float ang = aRnd * 6.2831853 + uTime * (0.65 + 1.8 * warp) * (aRnd > 0.5 ? 1.0 : -1.0);

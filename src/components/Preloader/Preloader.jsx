@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import './Preloader.css';
 import logoWhite from '../../assets/logoyflbiale.avif';
@@ -6,7 +6,6 @@ import { usePerformance } from '../../context/PerformanceContext';
 import useFpsMonitor from '../../hooks/useFpsMonitor';
 import { whenStoryReady, whenStoryWarm } from '../../story/storyReady';
 
-// MINIMALIST LUXURY VARIANT
 const containerVariants = {
   initial: { opacity: 1 },
   exit: {
@@ -44,7 +43,6 @@ const logoExitVariant = {
 function Preloader({ onComplete }) {
   const [progress, setProgress] = useState(0);
 
-  // FPS Monitoring
   const { setFps } = usePerformance();
   const { startMonitoring, stopMonitoring } = useFpsMonitor();
 
@@ -61,7 +59,7 @@ function Preloader({ onComplete }) {
       const preloadMenuImage = new Image();
       preloadMenuImage.src = '/menu-image.avif';
 
-      // Fast, crisp progress tween (~1.1s instead of 4.5s)
+      // a quick progress tween (~1.1 s)
       const duration = 1100;
       const start = Date.now();
 

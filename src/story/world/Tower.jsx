@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ALBUMS } from '../../data/albums';
@@ -243,19 +243,6 @@ const SHELL_FRAG = /* glsl */ `
     // the room's light bleeding out round the wound
     col += vec3(0.55, 0.72, 0.8) * exp(-hd * 0.55) * 0.35;
     gl_FragColor = vec4(col * uOn, 1.0);
-  }
-`;
-
-const BILL_VERT = /* glsl */ `
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying vec3 vNormalW;
-  void main() {
-    vUv = uv;
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    vWorld = w.xyz;
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
 

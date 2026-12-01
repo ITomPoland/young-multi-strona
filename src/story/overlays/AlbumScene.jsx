@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { LATEST_RELEASE } from '../data/release';
-import { inkLeftEm } from '../lib/inkMetrics';
+import { LATEST_RELEASE } from '../../data/release';
+import { inkLeftEm } from '../../lib/inkMetrics';
 
 // =====================================================================
 // THE ALBUM SCENE (DOM half). The 3D cover has flown onto the view and dissolved into the

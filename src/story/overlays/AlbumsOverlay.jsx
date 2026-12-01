@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useTransform } from 'framer-motion';
-import { ALBUMS } from '../data/albums';
-import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from './story.config';
-import { storyVhToScroll } from './useStoryScroll';
-import { requestOpen, requestClose } from './sceneState';
-import { glideTo, lockScroll, unlockScroll } from '../lib/scrollLock';
-import { inkLeftEm } from '../lib/inkMetrics';
+import { ALBUMS } from '../../data/albums';
+import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from '../story.config';
+import { storyVhToScroll } from '../useStoryScroll';
+import { requestOpen, requestClose } from '../sceneState';
+import { glideTo, lockScroll, unlockScroll } from '../../lib/scrollLock';
+import { inkLeftEm } from '../../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
-import { cssColor } from './world/albumColor';
+import { cssColor } from '../world/albumColor';
 
 // S5 overlay: the whole discography as a numbered list (bottom left), the album the camera
 // is on grown big, its cover the 3D billboard on the right. A row of another album glides
