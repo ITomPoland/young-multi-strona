@@ -18,7 +18,7 @@ export const STORY_CHAPTERS = [
   { id: 'turn', vh: 140 }, // S4: speed ramp, through the hole, 180° -> the room seen from behind
   { id: 'albums', vh: 350, anchor: 'dyskografia', anchorAt: 0.2 }, // S5: 4 albums + LOST MEDIA (it ends on LOST MEDIA)
   { id: 'reveal', vh: 440, anchor: 'o-mnie', anchorAt: 0.3 }, // S6: sunglasses reflection -> Multi's head -> "o mnie"
-  { id: 'merch', vh: 460, anchor: 'merch', anchorAt: 0.48 }, // S7: DVD Box reveal + hold + Hidden Track #21 CD VFX exit
+  { id: 'merch', vh: 460, anchor: 'merch', anchorAt: 0.48 }, // S7: DVD Box reveal + hold
   { id: 'echo', vh: 230, anchor: 'kontakt', anchorAt: 0.0 } // S8: the box was on an old TV: pull back into the room, teletext = contact, the TV switches to the hero, fly in -> the page loops
 ];
 
@@ -222,11 +222,8 @@ export const MERCH = (() => {
     start: a,
     journey: [a - 22, a + 193], // ONE continuous 215vh spline: edge-flip -> close over cover -> grand pullback
     plunge: [a - 22, a + 58], // reference beat for ABOUT.out handoff
-    uiIn: [a + 166, a + 196], // Awwwards HUD & floating command dock glide in on arrival
-    uiOut: [a + 282, a + 306], // Merch HUD & dock gracefully retract as CD VFX exit begins
-    cdExit: [a + 295, b], // S7->S8 VFX: case opens -> CD ejects & spins up -> optical laser scan -> warp through center hole
-    portal: [b - 58, b - 4], // Synchronized aperture iris reveal of Contact directly out of the spinning CD center hole
-    black: [b + 20, b + 40], // No black fade between S7 & Contact — the CD center hole IS the live portal!
+    uiIn: [a + 166, a + 196], // the HUD and the floating dock glide in on arrival
+    uiOut: [a + 282, a + 306], // Merch HUD & dock retract before the screen becomes the TV's glass (ECHO.seam)
     end: b
   };
 })();

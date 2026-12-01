@@ -1,5 +1,3 @@
-// Plik: /src/components/Hero/Hero.jsx
-
 import { forwardRef, useState } from 'react';
 import './Hero.css';
 import { hasWebGL } from '../../story/webgl';

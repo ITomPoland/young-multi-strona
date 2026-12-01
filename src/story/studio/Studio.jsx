@@ -953,7 +953,7 @@ export default function Studio({ state }) {
       const jAcc = (targetJourney - F.journey) * WJ * WJ - 2 * 0.96 * WJ * F.journeyV;
       F.journeyV += jAcc * (d / n);
       F.journey += F.journeyV * (d / n);
-      // Smooth spring for S7->S8 Hidden Track #21 CD VFX exit
+      // the old S7 -> S8 CD exit on a spring (its target, cdExit, is always 0 now)
       const eAcc = (targetExit - F.exit) * WE * WE - 2 * 0.94 * WE * F.exitV;
       F.exitV += eAcc * (d / n);
       F.exit += F.exitV * (d / n);
@@ -1074,10 +1074,8 @@ export default function Studio({ state }) {
       _camCurve.getPoint(j, cam.position);
       _lookCurve.getPoint(j, _pivot);
 
-      // === (C) S7 -> S8 HIDDEN TRACK #21: HYPER-ACCELERATED DIVE THROUGH THE SPINNING CD CENTER HOLE! ===
-      // Camera aligns dead-center on the ejected spinning CD (x=0, y=boxWorldY, z=DVD_CENTER_Z+4.80),
-      // builds turbine micro-shake + barrel roll + dolly-zoom FOV (34° -> 66°), and punches straight
-      // through the laser-lit center hole as the Contact iris aperture expands in exact 1:1 sync!
+      // === (C) the old S7 -> S8 dive through the CD's centre hole (shake, barrel roll,
+      // dolly-zoom FOV 34° -> 66°). Idle: ex is always 0 since S8 became the TV ===
       let exitRoll = 0;
       let exitFov = 0;
       if (ex > 0.0005) {
@@ -1239,7 +1237,7 @@ export default function Studio({ state }) {
     const normSpd = Math.min(swipeSpd / 0.9, 1.35);
     F.cursorSpd += (normSpd - F.cursorSpd) * (1 - Math.exp(-d * (normSpd > F.cursorSpd ? 16 : 4)));
 
-    // No reverse box scan in S7 anymore — S7 lives in the Inverted Alabaster Showroom beneath the floor!
+    // no reverse box scan in S7: S7 lives in the dark showroom beneath the floor
     du.uBoxScanY.value = -1;
     du.uBoxScanOn.value = 0;
 
@@ -1285,7 +1283,7 @@ export default function Studio({ state }) {
       {/* Klinika Lost Media — Brutalist Concrete Atrium (S6, above y = -0.68) */}
       <Atrium state={state} studioState={studioState} />
 
-      {/* B-Side Archive — Inverted Alabaster Showroom (S7, bolted upside-down below y = -0.68!) */}
+      {/* S7: the dark LOST MEDIA showroom, upside-down below y = -0.68 */}
       <InvertedShowroom state={state} />
 
       {/* S7: LOST MEDIA, wall to wall behind the box */}

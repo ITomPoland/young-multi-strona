@@ -22,9 +22,12 @@ export function createStoryState() {
     dvdJourney: 0, // S6->S7 ONE single continuous scroll journey 0 -> 1 (zero brake/stop!)
     studioJourney: 0, // spring-smoothed continuous journey shared by Studio camera & LostMediaBox
     dvdPull: 0, // derived 0 -> 1 pullback readiness (loupe, drag, UI)
-    cdExit: 0, // S7->S8 VFX sequence: case opens -> CD ejects -> laser scan -> dive through CD center hole (0 -> 1)
-    studioExit: 0, // spring-smoothed cdExit shared by camera, CD, laser, warp tunnel & compositor VFX
-    warp: 0, // radial zoom-blur + prismatic CD dispersion intensity during CD center-hole breach (0 -> 1)
+    // the old S7 -> S8 exit (the CD ejects, the camera dives through its hole). S8 is the TV
+    // room now, so cdExit stays 0, and so does everything driven by it: the Studio camera dive,
+    // the LostMediaBox eject / laser, the InvertedShowroom warp, the compositor's warp / portal
+    cdExit: 0,
+    studioExit: 0, // cdExit on a spring
+    warp: 0, // the dive's radial zoom-blur
     breach: 0, // subtle edge-pass chromatic accent (0 -> 1 -> 0)
     bside: 0, // kept 0 for consistent dark Lost Media film grade
     dvdFlip: 0, // 0 = front lab cover, 1 = flipped 180° to official back cover (tracklist & warnings)

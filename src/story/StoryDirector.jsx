@@ -314,9 +314,9 @@ export default function StoryDirector({ storyVh, state }) {
     s.breach = Math.sin(breachT * Math.PI);
     s.dvdPull = clamp01((journey - 0.48) / 0.52);
 
-    // --- S7 -> S8: HIDDEN TRACK #21 (CD eject -> optical laser scan -> warp through CD center hole -> Contact!) ---
-    s.cdExit = 0; // (no CD eject any more: the box goes onto the TV, S8)
-    // Keep iconic dark Lost Media film grade all the way through S7!
+    // --- S7 -> S8: no CD eject any more (the box goes onto the TV, see ECHO); the dark
+    // LOST MEDIA film grade stays on all through S7 ---
+    s.cdExit = 0;
     s.bside = 0;
     s.black = 0;
 

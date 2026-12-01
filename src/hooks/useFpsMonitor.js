@@ -29,8 +29,6 @@ const useFpsMonitor = () => {
         const duration = endTime - startTime.current;
         const frames = frameCount.current;
 
-        // Calculate FPS
-        // duration is in ms, so duration / 1000 is seconds
         const seconds = duration / 1000;
         const fps = seconds > 0 ? frames / seconds : 60;
 

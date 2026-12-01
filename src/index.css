@@ -80,7 +80,6 @@
       #888888 100%);
 }
 
-/* Smooth scroll for the entire page */
 @media (min-width: 700px) {
   :root {
     --grid-cols: 8;
@@ -102,7 +101,7 @@
 }
 
 html {
-  /* scroll-behavior: smooth; - DISABLED for instant menu teleport */
+  /* (no scroll-behavior: smooth: the menu jumps to a chapter instantly) */
 
   /* Fluid base size: 16px up to ~1440px wide, then grows gently for big
      monitors and TVs (18px @1920, ~21px @2560, 24px @4K). Everything sized

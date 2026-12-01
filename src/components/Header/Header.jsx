@@ -1,5 +1,3 @@
-// Plik: /src/components/Header/Header.jsx
-
 import { motion, animate } from 'framer-motion';
 import './Header.css';
 import logoYFL from '../../assets/logoyflczarne.avif';
@@ -8,13 +6,13 @@ import HamburgerMenuIcon from '../HamburgerMenuIcon/HamburgerMenuIcon';
 function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false }) {
 
   const handleLogoClick = () => {
-    // "Premium" Scroll: Custom animation with easeOutExpo-ish curve
+    // back to the top on an easeOutExpo-like curve
     const startY = window.scrollY;
     if (startY === 0) return;
 
     animate(startY, 0, {
       duration: 1.5,
-      ease: [0.16, 1, 0.3, 1], // Dreamy, soft landing curve
+      ease: [0.16, 1, 0.3, 1],
       onUpdate: (latest) => window.scrollTo(0, latest)
     });
   };

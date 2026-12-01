@@ -1,5 +1,3 @@
-// Plik: /src/components/NotFound/NotFound.jsx
-
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, useMotionValue, useMotionTemplate, useSpring, useTransform } from 'framer-motion';
 import MagneticButton from '../MagneticButton/MagneticButton';

@@ -1,9 +1,6 @@
-// Plik: /src/App.jsx
-
 import React, { useState, useRef, useCallback, Suspense, lazy } from 'react';
 import { AnimatePresence } from 'framer-motion';
 
-// Critical components - load immediately
 import Hero from './components/Hero/Hero';
 import Preloader from './components/Preloader/Preloader';
 import Header from './components/Header/Header';
@@ -12,12 +9,11 @@ import PixelCursor from './components/PixelCursor/PixelCursor';
 import SmoothScroll from './components/SmoothScroll/SmoothScroll';
 import FanBanner from './components/FanBanner/FanBanner';
 import GridOverlay from './components/GridOverlay/GridOverlay';
-// import NoiseOverlay from './components/NoiseOverlay/NoiseOverlay'; // DISABLED
 import useAdaptiveFavicon from './hooks/useAdaptiveFavicon';
 import StorySection from './story/StorySection';
 import { useStoryVh } from './story/useStoryScroll';
 
-// Lazy-loaded components - load when needed (below the fold)
+// the 404 page is its own chunk
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
 
 import { PerformanceProvider } from './context/PerformanceContext';
@@ -48,19 +44,16 @@ function HomePage() {
   // One scroll clock for the whole story (scroll position in vh)
   const storyVh = useStoryVh();
 
-  // === ADAPTIVE FAVICON ===
   useAdaptiveFavicon();
 
-  // === SECTION REFS FOR DYNAMIC NAVIGATION ===
   const heroRef = useRef(null);
   const storyRef = useRef(null);
 
   const openMenu = useCallback(() => setIsMenuOpen(true), []);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
-  // === ASSET PRELOADING ===
+  // start fetching the story canvas chunk while the preloader runs
   React.useEffect(() => {
-    // Code Splitting Preload
     import('./story/StoryCanvas');
   }, []);
 
@@ -74,16 +67,10 @@ function HomePage() {
       <PixelCursor />
       <SmoothScroll />
 
-      {/* NOISE OVERLAY - DISABLED
-       <NoiseOverlay />
-      */}
-
-      {/* UNIFIED PRELOADER */}
       <AnimatePresence>
         {isLoading && <Preloader onComplete={handlePreloaderComplete} />}
       </AnimatePresence>
 
-      {/* MAIN CONTENT */}
       <>
         <Header
           onMenuClick={openMenu}

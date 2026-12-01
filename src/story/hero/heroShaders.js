@@ -182,12 +182,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uDustOn;
   uniform float uClean;     // 0 = dithered story look, 1 = clean image (album ring)
   uniform float uBreach;    // 0..1 floor-slab cross-section chromatic wipe during S6->S7
-  uniform float uWarp;      // 0..1 radial optical zoom-blur & prismatic CD dispersion during S7->S8 CD breach
-  uniform float uInvert;    // 0 = dark film grade, 1 = infinite alabaster B-Side Construct grade
+  uniform float uWarp;      // the old S7 -> S8 CD dive's zoom-blur (always 0 now)
+  uniform float uInvert;    // 1 = a light "B-side" grade (always 0 now)
   uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
-  uniform float uRewind;    // S8: the contact turning into the type: VHS search noise
+  uniform float uRewind;    // VHS search noise (always 0 now)
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
-  uniform float uPortal;    // S8: the CD hole (studio pixels with alpha 0.75) shows the hero frame
+  uniform float uPortal;    // the CD hole (studio pixels with alpha 0.75) shows the hero frame (always 0 now)
   uniform vec3 uHole;       // S8: hole centre (screen UV) + zoom-out of the hero frame inside it (1 = 1:1)
   varying vec2 vUv;
 
@@ -226,11 +226,11 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
     float aspect = uRes.x / max(uRes.y, 1.0);
 
-    // === SUBTLE ARCHITECTURAL FLOOR-SLAB WIPE ACCENT (S6 -> S7) + OPTICAL CD WARP VFX (S7 -> S8) ===
+    // === FLOOR-SLAB WIPE ACCENT (S6 -> S7) + the old CD warp (S7 -> S8, idle) ===
     vec2 sampleUv = vUv;
     vec4 centerTex = texture2D(tScene, vUv);
     if (uWarp > 0.002) {
-      // Radial hyperspace zoom-blur + prismatic polycarbonate CD RGB dispersion from the center aperture!
+      // radial zoom-blur + RGB dispersion out of the CD's centre
       vec2 toC = vUv - vec2(0.5);
       float radDist = length(toC * vec2(aspect, 1.0));
       float edgeW = smoothstep(0.06, 0.72, radDist);
@@ -415,7 +415,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
       }
     }
     col += vec3(0.68, 0.92, 1.0) * burnGlow * 1.15;
-    // S8: the window fades in out of the black hole as the portal ignites
+    // (the CD hole's window fading in as uPortal rises; idle, uPortal is always 0)
     col *= 1.0 - inHole * (1.0 - clamp(uPortal, 0.0, 1.0));
 
     // Portrait: typography composited ON TOP of Multi
@@ -425,7 +425,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     }
 
     // === GLOW: HDR overflow (grout light, settled dust, light through the hole) ===
-    // Suppressed cleanly inside the bright Alabaster B-Side Showroom so whites stay razor-crisp
+    // (off under the light uInvert grade so its whites stay crisp; uInvert is always 0 now)
     vec3 over = max(centerTex.rgb - 1.0, 0.0);
     // (uGlowTaps: 2 = both rings, 1 = the inner ring only, a little stronger: the adaptive
     // quality's last step on a slow GPU; 0 = none)
@@ -449,7 +449,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     }
 
     // === FILM: scanlines, cursor rim, grain, vignette ===
-    // In B-Side Alabaster Showroom (uInvert -> 1), switch to crisp photographic editorial finish
+    // (uInvert -> 1 would switch to a clean photographic finish; always 0 now)
     float scanRaw = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.4);
     float scan = mix(scanRaw, 1.0, uInvert * 0.92);
     float rim = smoothstep(0.04, 0.20, energy) * (1.0 - smoothstep(0.22, 0.55, energy));
@@ -460,7 +460,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     col = col * mix(mix(0.76, 0.93, uInvert), 1.0, vig) + grain;
     col *= 1.0 - uBlack;
 
-    // === S8 REWIND: a VHS picture in search mode. A noise bar rolls up the frame, a few
+    // === REWIND (idle, uRewind is always 0): a VHS picture in search mode. A noise bar rolls up the frame, a few
     // scanlines tear into white streaks; still the moment the scroll (the tape) stops ===
     if (uRewind > 0.002) {
       float barY = fract(vUv.y * 0.85 - uTime * 0.55);

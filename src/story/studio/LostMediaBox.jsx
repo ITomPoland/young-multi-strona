@@ -228,8 +228,8 @@ const DVD_SLEEVE_FRAG = /* glsl */ `
 `;
 
 // Spinning iridescent grooved LOST MEDIA CD seated inside the hinged DVD Box
-// During S7->S8 exit (uExit: 0 -> 1): ejects forward, spins up like an optical turbine,
-// gets scanned by a crimson/cyan reading laser, and ignites its center hole into the portal!
+// (uExit drove the old S7 -> S8 exit: eject, turbine spin, reading laser, glowing hole;
+// it is always 0 now)
 const CD_FRAG = /* glsl */ `
   uniform sampler2D tCover;
   uniform float uHasCover;
@@ -512,9 +512,8 @@ export default function LostMediaBox({ state }) {
     // 1. Flat floor phase (j <= 0.50): lies strictly flat at rotX = -PI/2 directly under Atrium floor!
     //    Camera sweeps closely OVER the giant front cover at j = 0.50 (100% occluding the clinic behind it!).
     // 2. Continuous lift (j: 0.50 -> 0.97): seamlessly rises upright as camera pulls back to full 3D DVD Box!
-    // 3. Hidden Track #21 Exit (ex: 0 -> 1): case opens wide & drifts back into shadow while the CD
-    //    magnetically ejects forward, spins up like an optical turbine, gets laser-scanned, and centers
-    //    its glowing hole straight onto the oncoming camera lens!
+    // 3. (the old S7 -> S8 exit, ex: 0 -> 1: the case opens, the CD ejects and spins up; ex is
+    //    always 0 now)
     const standT = THREE.MathUtils.smoothstep(j, 0.50, 0.97);
     const holdT = THREE.MathUtils.smoothstep(j, 0.76, 1.0);
     const exitFadeCtrl = 1 - THREE.MathUtils.smoothstep(ex, 0.0, 0.28);
