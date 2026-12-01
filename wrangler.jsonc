@@ -1,0 +1,13 @@
+// Cloudflare Workers (static assets only): the Vite build in dist/, served as it is.
+// Cloudflare's Git integration runs `npm run build`, then `npx wrangler deploy`.
+// public/_headers (cache rules) ships in dist/ and is honoured by Workers static assets.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "young-multi-strona",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    // the site is one page: any unknown path gets index.html (the app shows its own 404, noindex)
+    "not_found_handling": "single-page-application"
+  }
+}
