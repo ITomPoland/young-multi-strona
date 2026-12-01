@@ -1,4 +1,3 @@
-import React from 'react';
 import { PIXEL_STEPS } from './scrubText';
 
 // The markup for scrubText.js.

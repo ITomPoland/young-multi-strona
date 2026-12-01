@@ -1,6 +1,5 @@
 // Plik: /src/components/Header/Header.jsx
 
-import React from 'react';
 import { motion, animate } from 'framer-motion';
 import './Header.css';
 import logoYFL from '../../assets/logoyflczarne.avif';

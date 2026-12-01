@@ -1,6 +1,6 @@
 // Plik: /src/components/MagneticButton/MagneticButton.jsx
 
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import { motion, useMotionValue, useSpring } from 'framer-motion';
 import './MagneticButton.css';
 

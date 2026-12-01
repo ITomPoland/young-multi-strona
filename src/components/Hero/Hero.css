@@ -47,14 +47,6 @@
   overflow: hidden;
 }
 
-.hero-shader-canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
 /* In-viewport non-zero opacity keeps browser video decoder active at full FPS */
 .hero-video-source {
   position: absolute;

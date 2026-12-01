@@ -458,59 +458,6 @@
   pointer-events: none;
 }
 
-.story-albums-head {
-  position: absolute;
-  top: var(--top);
-  left: var(--pad-x);
-  right: var(--pad-x);
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  letter-spacing: var(--tr-label);
-  color: rgba(228, 238, 242, 0.62);
-}
-
-.story-albums-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.story-albums-name {
-  --span: 5;
-  position: absolute;
-  left: var(--pad-x);
-  bottom: var(--bottom);
-  width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
-}
-
-@media (max-width: 1099px) {
-  .story-albums-name {
-    --span: 4;
-  }
-}
-
-.story-albums-year {
-  display: block;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  letter-spacing: var(--tr-label);
-  color: rgba(228, 238, 242, 0.6);
-  margin-bottom: calc(var(--unit) * 1.5);
-}
-
-.story-albums-title {
-  margin: 0;
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: clamp(2.3rem, min(5.8vw, 10svh), 7.5rem);
-  line-height: var(--lh-title);
-  letter-spacing: 0.01em;
-  text-transform: uppercase;
-  color: #f1f5f7;
-}
-
 .story-albums-note {
   margin: calc(var(--unit) * 2) 0 0;
   max-width: 34em;
@@ -518,14 +465,6 @@
   font-size: var(--fs-small);
   line-height: var(--lh-body);
   color: rgba(228, 238, 242, 0.72);
-}
-
-.story-albums-head {
-  transition: opacity 0.4s ease;
-}
-
-.story-albums-head.is-hidden {
-  opacity: 0;
 }
 
 /* the whole frame opens the album in focus */
@@ -537,10 +476,6 @@
   background: transparent;
   pointer-events: auto;
   cursor: pointer;
-}
-
-.story-albums-name {
-  pointer-events: auto;
 }
 
 .story-albums-open {
@@ -560,24 +495,11 @@
   transition: gap 0.3s ease, background 0.3s ease, border-color 0.3s ease;
 }
 
-.story-albums-open-line {
-  display: inline-block;
-  width: 1.6em;
-  height: 1px;
-  background: currentColor;
-  transition: width 0.3s ease;
-}
-
 .story-albums-open:hover,
 .story-albums-open:focus-visible {
   gap: 1em;
   background: rgba(40, 70, 80, 0.75);
   border-color: rgba(194, 214, 224, 0.7);
-}
-
-.story-albums-open:hover .story-albums-open-line,
-.story-albums-open:focus-visible .story-albums-open-line {
-  width: 3em;
 }
 
 /* ---------- S5 as a list: the whole discography, numbered, on hairlines (bottom left, 5 of
@@ -1110,14 +1032,9 @@
 }
 
 /* ---------- the album's own colour (read from its cover) on the accents ---------- */
-.story-albums-name .story-albums-year,
 .album-scene-kicker {
   color: var(--album-tint, rgba(228, 238, 242, 0.6));
   transition: color 0.6s ease;
-}
-
-.story-albums-open-line {
-  background: var(--album-tint, currentColor);
 }
 
 .story-albums-open:hover,
@@ -1579,41 +1496,6 @@
   .merch-buy {
     grid-column: 4 / 5;
   }
-}
-
-/* ---------- S7 -> S8 HIDDEN TRACK #21: Optical CD Laser Readout ---------- */
-.story-cd-readout {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--bottom) + 1.4rem);
-  translate: -50% 0;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  pointer-events: none;
-  text-align: center;
-}
-
-.story-cd-readout-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: var(--fs-label);
-  letter-spacing: var(--tr-label);
-  color: #eef5f8;
-  text-shadow: 0 0 18px rgba(140, 217, 242, 0.55);
-}
-
-.story-cd-readout-sub {
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  letter-spacing: var(--tr-label);
-  color: rgba(140, 217, 242, 0.76);
 }
 
 /* ?perf: the adaptive quality's read-out (dev / testing aid) */

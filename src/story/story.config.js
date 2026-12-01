@@ -124,9 +124,9 @@ export function burstClock(storyVh) {
 // albumFocus: -1 = the hole, i = album i on the spiral, continuing a bit past the last.
 // Between albums the speed eases down to ~55% (a linger) but never to zero.
 // ---------------------------------------------------------------------
-export const ALBUM_COUNT = 5; // the four albums + LOST MEDIA (announced, corrupted)
-// past LOST MEDIA the tower goes on: the covers come round again (only ever seen in the
-// reveal, as the reflection in Multi's sunglasses), so the motion never stops
+// Four albums + LOST MEDIA (announced, corrupted). Past LOST MEDIA the tower goes on:
+// the covers come round again (only ever seen in the reveal, as the reflection in
+// Multi's sunglasses), so the motion never stops
 export const TOWER_PANELS = 14;
 export const ORBIT_START_VH = CHAPTER_RANGES.turn[0] + (CHAPTER_RANGES.turn[1] - CHAPTER_RANGES.turn[0]) * 0.6;
 export const FIRST_ALBUM_VH = CHAPTER_RANGES.albums[0] + 30;

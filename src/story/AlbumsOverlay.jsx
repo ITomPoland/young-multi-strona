@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ALBUMS } from '../data/albums';
 import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from './story.config';

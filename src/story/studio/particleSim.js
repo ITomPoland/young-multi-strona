@@ -378,7 +378,7 @@ function makeDataTexture(data, size) {
   return tex;
 }
 
-export function detectSimFloatType(gl) {
+function detectSimFloatType(gl) {
   const isWebGL2 = gl.capabilities.isWebGL2;
   if (isWebGL2 && gl.extensions.has('EXT_color_buffer_float')) return THREE.FloatType;
   if (gl.extensions.has('EXT_color_buffer_half_float') || isWebGL2) return THREE.HalfFloatType;
@@ -471,7 +471,7 @@ export function packShapeTexture(arr, count, scale = 0.86, wFn = null) {
 
 // Sample the 6 faces + crisp edges of the LOST MEDIA Collector's Box (metres, centered at 0,0,0)
 // Returns RGBA Float32Array: xyz = box local metres, w = edgeMask (1 along edges/artwork frame, 0 interior)
-export function makeBoxParticles(count, seed = 42) {
+function makeBoxParticles(count, seed = 42) {
   let a = seed >>> 0;
   const rand = () => {
     a = (a + 0x6d2b79f5) >>> 0;

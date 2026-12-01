@@ -8,7 +8,7 @@ const TAU = Math.PI * 2;
 
 // Edge offset (-1..1) of the shape at angle a, time t. Frequencies are high enough that
 // the quarter of the shape you see from a corner still has several bumps.
-export function edgeNoise(a, t, seed = 0) {
+function edgeNoise(a, t, seed = 0) {
   return (
     0.5 * Math.sin(5 * a + 1.1 * t + seed) +
     0.3 * Math.sin(9 * a - 0.8 * t + seed * 1.7) +

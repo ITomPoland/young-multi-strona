@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ECHO } from './story.config';
 import { isScrollLocked, shiftScroll } from '../lib/scrollLock';

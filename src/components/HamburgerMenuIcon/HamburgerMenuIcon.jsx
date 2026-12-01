@@ -1,6 +1,5 @@
 // Plik: /src/components/HamburgerMenuIcon/HamburgerMenuIcon.jsx
 
-import React from 'react';
 import './HamburgerMenuIcon.css';
 
 // Two bars that fold into an X. The fold is pure CSS (HamburgerMenuIcon.css): each bar moves
