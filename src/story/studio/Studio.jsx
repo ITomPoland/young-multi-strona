@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { makeHeadGeometry, makeNeckGeometry, makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
 import { loadHeadAsset, HEAD_FIT, PHOTO_FIT } from './headAsset';
-import { gpuClass } from '../gpuInfo';
+import { gpuClass } from '../quality/gpuInfo';
 import { ABOUT } from '../story.config';
 import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
 import { createParticleSim, packHeadParticles, packShapeTexture, SHAPE_CENTER } from './particleSim';

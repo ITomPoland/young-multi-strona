@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
-import { ECHO } from './story.config';
-import { isScrollLocked, shiftScroll } from '../lib/scrollLock';
-import { storyVhToScroll } from './useStoryScroll';
-import { TTX_ACTIONS, tvBarrel } from './tv/teletext';
+import { ECHO } from '../story.config';
+import { isScrollLocked, shiftScroll } from '../../lib/scrollLock';
+import { storyVhToScroll } from '../useStoryScroll';
+import { TTX_ACTIONS, tvBarrel } from '../tv/teletext';
 import './EchoOverlay.css';
 
 // =====================================================================

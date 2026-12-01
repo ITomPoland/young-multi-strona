@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
-import { MERCH, ECHO } from './story.config';
-import { LOST_MEDIA_PRODUCT } from '../data/merch';
+import { MERCH, ECHO } from '../story.config';
+import { LOST_MEDIA_PRODUCT } from '../../data/merch';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
 

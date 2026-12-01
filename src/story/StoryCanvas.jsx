@@ -12,9 +12,9 @@ import Studio from './studio/Studio';
 import TvRoom from './tv/TvRoom';
 import { ensureThreeState } from './storyThree';
 import { markStoryReady } from './storyReady';
-import AdaptiveQuality from './AdaptiveQuality';
-import PerfHud from './PerfHud';
-import { PERF_ON } from './gpuInfo';
+import AdaptiveQuality from './quality/AdaptiveQuality';
+import PerfHud from './quality/PerfHud';
+import { PERF_ON } from './quality/gpuInfo';
 
 function useRawTexture(src) {
   const tex = useLoader(THREE.TextureLoader, src);
