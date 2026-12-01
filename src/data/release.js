@@ -21,7 +21,7 @@ export const LATEST_RELEASE = {
     {
       id: 'apple',
       name: 'Apple Music',
-      url: 'https://music.apple.com/pl/album/za-ka%C5%BCdym-ra2em-single/1852927950'
+      url: 'https://music.apple.com/pl/album/za-ka%C5%BCdym-ra2em-single/6836876495'
     },
     { id: 'ytmusic', name: 'YouTube Music', url: 'https://music.youtube.com/watch?v=KMQQtlTJvMo' },
     { id: 'tidal', name: 'Tidal', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }

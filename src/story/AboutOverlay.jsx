@@ -44,7 +44,7 @@ const CHAPTERS = [
 const STATS = [
   ['4', 'albumy'],
   ['2×', 'pierwsze miejsce OLiS'],
-  ['2×', 'platyna'],
+  ['3×', 'platyna'],
   ['2017', 'debiut']
 ];
 
