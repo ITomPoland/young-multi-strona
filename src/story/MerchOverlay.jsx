@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { MERCH, ECHO } from './story.config';
 import { LOST_MEDIA_PRODUCT } from '../data/merch';
@@ -24,9 +24,48 @@ export default function MerchOverlay({ storyVh, state }) {
   // a tape head runs across each line of the bar and records it in; on the way out it wipes
   // them, leaving an echo for a moment (LOST MEDIA: a tape)
   const barRef = useRef(null);
+  const ctrlRef = useRef(null);
   useTapeReveal(barRef, storyVh, { inRange: MERCH.uiIn, outRange: MERCH.uiOut, stagger: 0.3 });
   const [flipped, setFlipped] = useState(false);
   const [opened, setOpened] = useState(false);
+
+  // Measure the real free vertical zone above the merch UI so Studio centers the 3D DVD box
+  // cleanly without overlapping the description on small phones or short landscape screens.
+  useEffect(() => {
+    const barEl = barRef.current;
+    if (!barEl || !state?.current) return undefined;
+    const frame = barEl.closest('.story-sticky');
+    if (!frame) return undefined;
+
+    const measure = () => {
+      const f = frame.getBoundingClientRect();
+      const W = Math.max(f.width, 1);
+      const H = Math.max(f.height, 1);
+      const stacked = W <= H || W <= 580;
+      const headerEl = document.querySelector('.header-container');
+      const headerBot = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom - f.top) : H * 0.1;
+      const barR = barEl.getBoundingClientRect();
+      const ctrlR = ctrlRef.current?.getBoundingClientRect();
+      // When stacked, the whole bar spans the center; in landscape, only the center controls sit under the box
+      const botPx = stacked ? barR.top - f.top : (ctrlR ? ctrlR.top : barR.top) - f.top;
+      const y0 = Math.min(Math.max((headerBot + 14) / H, 0.09), 0.28);
+      const y1 = Math.min(Math.max((botPx - 14) / H, y0 + 0.26), 0.9);
+      state.current.merchBox = { y0, y1, stacked };
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(frame);
+    ro.observe(barEl);
+    const headerEl = document.querySelector('.header-container');
+    if (headerEl) ro.observe(headerEl);
+    window.addEventListener('resize', measure);
+    document.fonts?.ready.then(measure).catch(() => {});
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [state]);
 
   // leaving S7 (either way, or round the loop): the box goes back to its front, closed
   useMotionValueEvent(storyVh, 'change', (v) => {
@@ -100,7 +139,7 @@ export default function MerchOverlay({ storyVh, state }) {
           </Tape>
         </div>
 
-        <motion.div className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label="Pudełko 3D">
+        <motion.div ref={ctrlRef} className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label="Pudełko 3D">
           <Tape>
             <button type="button" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
               {flipped ? 'Przód' : 'Obróć'}

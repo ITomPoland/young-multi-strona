@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ABOUT } from './story.config';
 import { useScanReveal } from './scrubText';
@@ -93,9 +93,11 @@ function Chapter({ storyVh, chapter, range }) {
   );
 }
 
-export default function AboutOverlay({ storyVh }) {
+export default function AboutOverlay({ storyVh, state }) {
   const rootOpacity = useTransform(storyVh, [ABOUT.intro[0], ABOUT.intro[0] + 8, ABOUT.out[0], ABOUT.out[1]], [0, 1, 1, 0]);
   const nameRef = useRef(null);
+  const realnameRowRef = useRef(null);
+  const storyRef = useRef(null);
   const statsRef = useRef(null);
   useScanReveal(nameRef, storyVh, { inRange: [ABOUT.intro[0], ABOUT.intro[0] + 10], outRange: ABOUT.out });
   // (the numbers after the last sentence has gone)
@@ -106,20 +108,55 @@ export default function AboutOverlay({ storyVh }) {
     setActive((prev) => (prev === c ? prev : c));
   });
 
+  // Measure the real free vertical zone between "Michał Rychlik" (top) and the bio/stats (bottom)
+  // so Studio frames Multi's head and morphing shapes dead-center without overlapping text.
+  useEffect(() => {
+    const storyEl = storyRef.current;
+    if (!storyEl || !state?.current) return undefined;
+    const frame = storyEl.closest('.story-sticky');
+    if (!frame) return undefined;
+
+    const measure = () => {
+      const f = frame.getBoundingClientRect();
+      const H = Math.max(f.height, 1);
+      const rnR = realnameRowRef.current?.getBoundingClientRect();
+      const stR = storyEl.getBoundingClientRect();
+      const statsR = statsRef.current?.getBoundingClientRect();
+      const topPx = rnR ? rnR.bottom - f.top : H * 0.14;
+      const botPx = statsR ? Math.min(stR.top, statsR.top) - f.top : stR.top - f.top;
+      const y0 = Math.min(Math.max((topPx + 14) / H, 0.12), 0.34);
+      const y1 = Math.min(Math.max((botPx - 14) / H, y0 + 0.28), 0.86);
+      state.current.aboutBox = { y0, y1 };
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(frame);
+    ro.observe(storyEl);
+    if (realnameRowRef.current) ro.observe(realnameRowRef.current);
+    if (statsRef.current) ro.observe(statsRef.current);
+    window.addEventListener('resize', measure);
+    document.fonts?.ready.then(measure).catch(() => {});
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [state]);
+
   return (
     <motion.section className="story-about" style={{ opacity: rootOpacity }} aria-labelledby="about-heading">
       <h2 id="about-heading" className="story-sr-only">
         O mnie: Young Multi
       </h2>
 
-      <p className="about-realname">
+      <p ref={realnameRowRef} className="about-realname">
         <span ref={nameRef} className="about-realname-in">
           Michał Rychlik
           <ScanLine />
         </span>
       </p>
 
-      <div className="about-story">
+      <div ref={storyRef} className="about-story">
         {CHAPTERS.map((c, i) => (
           <Chapter key={c.index} storyVh={storyVh} chapter={c} range={ABOUT.chapters[i]} />
         ))}

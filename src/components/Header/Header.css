@@ -83,7 +83,11 @@
    (~92px on a 1600 screen, ~64px on a phone) and on the grid's side margins, so the logo
    and every chapter's text start on the same line. */
 .header-container {
-  padding: clamp(0.875rem, 1.25vw, 2rem) var(--grid-margin);
+  padding:
+    calc(clamp(0.75rem, 1.25vw, 2rem) + env(safe-area-inset-top, 0px))
+    calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+    clamp(0.75rem, 1.25vw, 2rem)
+    calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
 }
 
 /* The logo file has transparent padding round the mark (measured from its alpha: 20.5% left,
@@ -118,10 +122,18 @@
 }
 
 /* short landscape screens (phones sideways): keep the header slim */
-@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .header-container {
-    padding: 0.7rem var(--grid-margin);
-    --logo-h: 38px;
+    padding:
+      calc(0.45rem + env(safe-area-inset-top, 0px))
+      calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+      0.45rem
+      calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
+    --logo-h: 34px;
+  }
+
+  .header-container .hamburger-menu-icon {
+    height: 36px;
   }
 }
 

@@ -120,6 +120,66 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
   const [open, setOpen] = useState(-1);
   const openVh = useRef(0);
+  const indexRef = useRef(null);
+  const labelRef = useRef(null);
+
+  // Measure the real DOM free zone so the 3D Tower camera frames every album cover
+  // dead-center in the available area (above the list in portrait, right of the list in landscape)
+  useEffect(() => {
+    const indexEl = indexRef.current;
+    if (!indexEl) return undefined;
+    const frame = indexEl.closest('.story-sticky');
+    if (!frame) return undefined;
+
+    const measure = () => {
+      const f = frame.getBoundingClientRect();
+      const W = Math.max(f.width, 1);
+      const H = Math.max(f.height, 1);
+      const stacked = W <= H;
+      const headerEl = document.querySelector('.header-container');
+      const bannerEl = document.querySelector('.fan-banner');
+      const headerBot = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom - f.top) : H * 0.1;
+      const bannerTop = bannerEl ? Math.min(H, bannerEl.getBoundingClientRect().top - f.top) : H * 0.92;
+      const idxR = indexEl.getBoundingClientRect();
+      const lblEl = labelRef.current;
+      const lblR = lblEl && getComputedStyle(lblEl).display !== 'none' ? lblEl.getBoundingClientRect() : null;
+
+      let x0;
+      let x1;
+      let y0;
+      let y1;
+      if (stacked) {
+        x0 = 0.06;
+        x1 = 0.94;
+        const topPx = lblR ? Math.max(headerBot, lblR.bottom - f.top) : headerBot;
+        const botPx = idxR.top - f.top;
+        y0 = Math.min(Math.max((topPx + 10) / H, 0.08), 0.35);
+        y1 = Math.min(Math.max((botPx - 10) / H, y0 + 0.18), 0.85);
+      } else {
+        const rightPx = idxR.right - f.left;
+        x0 = Math.min(Math.max((rightPx + 18) / W, 0.38), 0.62);
+        x1 = 0.96;
+        y0 = Math.min(Math.max((headerBot + 10) / H, 0.08), 0.28);
+        y1 = Math.min(Math.max((bannerTop - 10) / H, y0 + 0.35), 0.94);
+      }
+      state.current.albumsBox = { x0, x1, y0, y1, stacked };
+    };
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(frame);
+    ro.observe(indexEl);
+    const headerEl = document.querySelector('.header-container');
+    const bannerEl = document.querySelector('.fan-banner');
+    if (headerEl) ro.observe(headerEl);
+    if (bannerEl) ro.observe(bannerEl);
+    window.addEventListener('resize', measure);
+    document.fonts?.ready.then(measure).catch(() => {});
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [state]);
 
   useMotionValueEvent(storyVh, 'change', (v) => {
     // the page moved anyway while a scene was open (menu jump, focus): let it go
@@ -192,9 +252,10 @@ export default function AlbumsOverlay({ storyVh, state }) {
         <button type="button" className="story-albums-hit" onClick={openAlbum} tabIndex={-1} aria-hidden="true" />
       )}
 
-      <span className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>Dyskografia</span>
+      <span ref={labelRef} className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>Dyskografia</span>
 
       <div
+        ref={indexRef}
         className={`story-albums-index${open >= 0 ? ' is-hidden' : ''}`}
         style={{ '--album-tint': tintOf(near) }}
       >

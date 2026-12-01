@@ -31,7 +31,11 @@ function useHeaderZone() {
       ro.observe(el);
       ro.observe(root); // (its width changes when the scrollbar comes or goes)
       window.addEventListener('resize', update);
-      ro.cleanup = () => window.removeEventListener('resize', update);
+      window.visualViewport?.addEventListener('resize', update);
+      ro.cleanup = () => {
+        window.removeEventListener('resize', update);
+        window.visualViewport?.removeEventListener('resize', update);
+      };
     };
     attach();
     return () => {

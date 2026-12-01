@@ -14,7 +14,11 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   box-sizing: border-box;
-  padding: 0.45rem var(--grid-margin); /* on the grid's side margins, like the header */
+  padding:
+    0.45rem
+    calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+    calc(0.45rem + env(safe-area-inset-bottom, 0px))
+    calc(var(--grid-margin) + env(safe-area-inset-left, 0px)); /* on the grid's side margins, like the header */
 }
 
 .fan-banner-inner {
@@ -67,29 +71,53 @@
 
 @media (max-width: 768px) {
   .fan-banner {
-    font-size: 0.7rem;
-    padding: 0.45rem var(--grid-margin);
+    font-size: 0.66rem;
+    padding:
+      0.35rem
+      calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+      calc(0.35rem + env(safe-area-inset-bottom, 0px))
+      calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
   }
 
   .fan-banner-inner {
     justify-content: center;
     text-align: center;
-    gap: 0.3rem 0.85rem;
+    gap: 0.2rem 0.75rem;
   }
 
   .fan-banner-item {
     justify-content: center;
-    gap: 0.35rem;
+    gap: 0.3rem;
   }
 }
 
 @media (max-width: 480px) {
   .fan-banner {
-    font-size: 0.64rem;
-    padding: 0.4rem var(--grid-margin);
+    font-size: 0.58rem;
+    line-height: 1.25;
+    padding:
+      0.3rem
+      calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+      calc(0.3rem + env(safe-area-inset-bottom, 0px))
+      calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
+  }
+
+  .fan-banner-inner {
+    gap: 0.15rem 0.5rem;
   }
 
   .fan-banner-sep {
     display: none;
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .fan-banner {
+    font-size: 0.58rem;
+    padding:
+      0.28rem
+      calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+      calc(0.28rem + env(safe-area-inset-bottom, 0px))
+      calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
   }
 }

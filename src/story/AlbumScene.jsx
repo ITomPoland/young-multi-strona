@@ -86,7 +86,12 @@ export default function AlbumScene({ album, tint, onClose }) {
     let gap = 2.0; // ...with doubled gaps
     let fade = 0;
     let shownActive = 0;
-    const R = () => Math.max(window.innerHeight * 0.42, 260);
+    const R = () => {
+      const h = rootRef.current?.clientHeight || window.innerHeight;
+      const w = rootRef.current?.clientWidth || window.innerWidth;
+      const compact = w <= h || h <= 520;
+      return Math.max(h * (compact ? 0.32 : 0.42), compact ? 160 : 260);
+    };
     const step = () => itemStep(items);
 
     const loop = (now) => {
@@ -104,6 +109,8 @@ export default function AlbumScene({ album, tint, onClose }) {
       curve += (Math.max(want, 0.04) - curve) * (want > curve ? 1 - Math.exp(-dt * 10) : relax);
       gap += (1 - gap) * relax;
       fade += (1 - fade) * (1 - Math.exp(-dt * 4));
+      const viewH = rootRef.current?.clientHeight || window.innerHeight;
+      const compact = (rootRef.current?.clientWidth || window.innerWidth) <= viewH || viewH <= 520;
       const Rb = R() / Math.max(curve, 1e-3);
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
@@ -113,9 +120,9 @@ export default function AlbumScene({ album, tint, onClose }) {
         const ty = Rb * Math.sin(a);
         const tz = -Rb * (1 - Math.cos(a));
         const vis = Math.abs(a) < Math.PI / 2 ? Math.cos(a) : 0;
-        const band = Math.max(0, 1 - Math.abs(ty) / (window.innerHeight * 0.55));
+        const band = Math.max(0, 1 - Math.abs(ty) / (viewH * (compact ? 0.34 : 0.52)));
         el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
-        el.style.opacity = (fade * vis * (0.25 + 0.75 * band)).toFixed(3);
+        el.style.opacity = (fade * vis * (0.2 + 0.8 * band)).toFixed(3);
       }
       const a = Math.round(pos / H);
       if (a !== shownActive) {

@@ -421,19 +421,24 @@ export default function TvRoom({ state }) {
     document.body.appendChild(probe);
     const measure = () => {
       const r = probe.getBoundingClientRect();
+      const vh = window.visualViewport?.height ?? window.innerHeight;
       zone.top = r.top;
-      zone.bottom = window.innerHeight - r.bottom;
+      zone.bottom = Math.max(0, vh - r.bottom);
       zone.side = r.left;
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(probe);
     const header = document.querySelector('.header-container');
+    const banner = document.querySelector('.fan-banner');
     if (header) ro.observe(header);
+    if (banner) ro.observe(banner);
     window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
       probe.remove();
     };
   }, [zone]);
@@ -452,17 +457,18 @@ export default function TvRoom({ state }) {
     // --- camera: from the glass (the seam) out to the room, and back in for the hero ---
     const d0 = 0.9 * Math.min(GLASS.h / 2 / TAN_H, GLASS.w / 2 / (TAN_H * aspect));
     const dWide = 1.55;
-    // phones: the glass across the grid's full width (margin to margin)
+    // phones: the glass across the grid's full width (margin to margin), never overflowing vertically
     const W = Math.max(size.width, 1);
-    const dNarrow = GLASS.w / Math.max((W - 2 * zone.side) / W, 0.8) / (2 * TAN_H * aspect);
-    const wideK = smooth(0.8, 1.15, aspect);
-    // reading teletext: the glass about half the screen height (wide screens), never taller
-    // than most of the safe area
-    const read = s.tvRead ?? 0;
     const H = Math.max(size.height, 1);
     const safeH = Math.max(H - zone.top - zone.bottom, H * 0.4);
-    const dRead = GLASS.h / (Math.min(0.52, (0.8 * safeH) / H) * 2 * TAN_H);
-    const d1 = THREE.MathUtils.lerp(dNarrow, THREE.MathUtils.lerp(dWide, Math.max(dRead, Math.min(dWide, dRead)), read), wideK);
+    const wideK = smooth(0.8, 1.15, aspect);
+    // reading teletext: keep the full TV chassis (TV_H ~= 2x GLASS.h) inside safeH on every screen,
+    // including short landscape phones (e.g. 844x390) while keeping teletext big and legible
+    const read = s.tvRead ?? 0;
+    const dRead = GLASS.h / (((0.46 * safeH) / H) * 2 * TAN_H);
+    const dNarrowW = GLASS.w / Math.max((W - 2 * zone.side) / W, 0.8) / (2 * TAN_H * aspect);
+    const dNarrow = Math.max(dNarrowW, dRead);
+    const d1 = THREE.MathUtils.lerp(dNarrow, THREE.MathUtils.lerp(Math.max(dWide, dRead), dRead, read), wideK);
     const out = smooth(0, 1, pull) * (1 - smooth(0, 1, dive));
     const d = d0 * Math.pow(d1 / d0, out);
     // the hold framing: the TV and its cabinet (wide) / the glass centred (narrow)

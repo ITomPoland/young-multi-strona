@@ -220,23 +220,41 @@ export default function StoryDirector({ storyVh, state }) {
       const phi = (f + 1) * ALBUM_SPACING;
       const startR = TOWER.z + 7.1; // where the turn left us (z = -7.1), measured from the axis
       const between = f > 0 ? Math.pow(Math.sin(f * Math.PI), 2) : 0; // 0 on each album
-      // portrait: the lens is narrow, so stand further off and keep the album in the upper
-      // half of the frame, clear of its title at the bottom
-      const narrow = clamp01((1 - aspect) / 0.55) * ringIn;
+      // Frame the 3D cover inside the exact free DOM box (above the list in portrait,
+      // to the right of the list in landscape) so it never overlaps rows, header, or banner.
+      const box = s.albumsBox;
+      const stacked = box ? box.stacked : aspect <= 1.0;
+      const x0 = box ? box.x0 : stacked ? 0.06 : 0.46;
+      const x1 = box ? box.x1 : stacked ? 0.94 : 0.96;
+      const y0 = box ? box.y0 : 0.12;
+      const y1 = box ? box.y1 : stacked ? 0.56 : 0.9;
+      const fw = Math.max(x1 - x0, 0.25);
+      const fh = Math.max(y1 - y0, 0.18);
+      const cx = (x0 + x1) * 0.5;
+      const cy = (y0 + y1) * 0.5;
+      const R_COVER = TOWER.radius + 1.0; // BILL_R (TOWER.radius + 0.6) + 0.4 focus forward pull
+      const visWPerM = Math.max(frustum.right - frustum.left, 0.2);
+      const visHPerM = Math.max(frustum.top - frustum.bottom, 0.2);
+      const coverSpan = stacked ? 3.55 : 3.5; // 3m panel + LED glow / bobbing air
+      const distW = coverSpan / (Math.max(fw * 0.84, 0.2) * visWPerM);
+      const distH = coverSpan / (Math.max(fh * 0.84, 0.18) * visHPerM);
+      const targetR = R_COVER + Math.max(distW, distH, 3.8);
+      const pullR = startR + towerPull(vh);
       const r =
-        startR +
-        narrow * 2.8 +
-        towerPull(vh) +
+        THREE.MathUtils.lerp(pullR, Math.max(pullR, targetR), ringIn) +
         between * 1.5 +
         Math.sin(time * 0.21) * 0.06 * ringIn;
       const albumH = (f + 1) * ALBUM_RISE;
-      // rises with the orbit (eased in from the hole's height), floats over each album
-      const y = albumH * ringIn + 0.55 * ringIn + between * 0.5 + Math.sin(time * 0.37) * 0.05 * ringIn;
+      // rises with the orbit (eased in from the hole's height), floats gently over each album
+      const yOff = (stacked ? 0.3 : 0.45) * ringIn;
+      const y = albumH * ringIn + yOff + between * 0.5 + Math.sin(time * 0.37) * 0.05 * ringIn;
       camera.position.set(TOWER.x - Math.sin(phi) * r, y, TOWER.z - Math.cos(phi) * r);
-      const lookY = albumH + 0.12 * ringIn - narrow * 1.1;
-      const pitch = Math.atan2(lookY - y, r);
-      // on wide screens the billboard sits right of centre, leaving room for its title
-      const sideOffset = 0.17 * clamp01((aspect - 0.9) / 0.6) * ringIn;
+      const distToCover = Math.max(r - R_COVER, 2.0);
+      const targetNdcX = cx * 2 - 1;
+      const targetNdcY = 1 - cy * 2;
+      const basePitch = Math.atan2(albumH - y, distToCover);
+      const pitch = basePitch - Math.atan(targetNdcY * visHPerM * 0.5) * ringIn;
+      const sideOffset = Math.atan(targetNdcX * visWPerM * 0.5) * ringIn;
       const lead = THREE.MathUtils.clamp(omega * 0.025, -0.06, 0.06) * ringIn;
       const bank = THREE.MathUtils.clamp(-omega * 0.05, -0.12, 0.12) * ringIn;
       const drift = ringIn * (1 - Math.min(Math.abs(omega) * 0.5, 1));

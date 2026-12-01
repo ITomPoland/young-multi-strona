@@ -19,7 +19,7 @@
   --pad-x: var(--grid-margin);
   --top: var(--safe-top);
   --bottom: var(--safe-bottom);
-  --title-size: clamp(3rem, min(10.5vw, 16svh), 22rem);
+  --title-size: clamp(3rem, min(10.5vw, 15dvh), 22rem);
 }
 
 .story-anchor {
@@ -34,6 +34,7 @@
   position: sticky;
   top: 0;
   height: 100vh;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
 }
@@ -98,10 +99,7 @@
 /* ---------- S3 overlay ---------- */
 .story-single {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 100svh; /* the always-visible area, even with the mobile URL bar shown */
+  inset: 0;
   z-index: 2;
   opacity: 0;
 }
@@ -112,12 +110,12 @@
   display: grid;
 
   /* landscape, on the layout grid: the single's tile over columns 1-6 (narrower if the
-     height is short: the titles above and below must fit), its meta over columns 8-11 */
+     height is short: the titles above and below must fit), its meta over columns 9-12 */
   --slot-span: 6;
   --meta-col: 9 / 13;
   --slot-w: min(
     calc(var(--col) * var(--slot-span) + var(--grid-gutter) * (var(--slot-span) - 1)),
-    calc((100svh - var(--top) - var(--bottom) - var(--title-size) * 1.05) * 2)
+    calc((100dvh - var(--top) - var(--bottom) - var(--title-size) * 1.15) * 2)
   );
   grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
   grid-template-rows: 1fr auto auto auto 1fr;
@@ -126,6 +124,10 @@
 
 /* (tablet landscape: 8 columns) */
 @media (min-width: 700px) and (max-width: 1099px) {
+  .story-section {
+    --title-size: clamp(2.6rem, min(8.2vw, 13dvh), 6rem);
+  }
+
   .story-single-grid {
     --slot-span: 4;
     --meta-col: 6 / 9; /* (one empty column between the tile and the meta) */
@@ -343,40 +345,45 @@
   border: 0;
 }
 
-/* ---------- portrait / narrow: stacked ---------- */
+/* ---------- portrait / narrow: stacked, centered ---------- */
 @media (max-aspect-ratio: 1/1), (max-width: 860px) and (min-height: 521px) {
   .story-section {
-    --title-size: clamp(2.6rem, min(16vw, 9svh), 9rem);
+    --title-size: clamp(2.2rem, min(14vw, 8.2dvh), 7.5rem);
   }
 
   .story-single-grid {
     --meta-col: 1 / -1;
-    --meta-h: clamp(9.5rem, 26svh, 17rem);
+    --meta-h: clamp(9rem, 24dvh, 16rem);
     --slot-w: min(
       100%,
-      calc((100svh - var(--top) - var(--bottom) - var(--meta-h) - var(--title-size) * 1.1) * 2)
+      calc((100dvh - var(--top) - var(--bottom) - var(--meta-h) - var(--title-size) * 1.35) * 2)
     );
     grid-template-rows: 1fr auto auto auto auto 1fr;
+  }
+
+  .story-single-grid .story-title--back,
+  .story-single-grid .story-single-slot,
+  .story-single-grid .story-title--front,
+  .story-single-grid .story-meta {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .story-title--back {
+    width: var(--slot-w);
+    margin-bottom: -0.22em;
+  }
+
+  .story-title--front {
+    margin-top: -0.34em;
   }
 
   .story-meta {
     grid-row: 5;
     align-self: start;
-  }
-
-  .story-single-grid .story-single-slot,
-  .story-single-grid .story-title--front {
-    grid-column: 1 / -1;
-  }
-
-  .story-title--back {
-    justify-self: start;
-    width: var(--slot-w);
-  }
-
-  .story-meta {
     width: var(--slot-w);
     margin-top: calc(var(--unit) * 2);
+    margin-bottom: 0;
     gap: calc(var(--unit) * 2);
   }
 
@@ -392,33 +399,51 @@
 
   .story-stream {
     font-size: var(--fs-body);
-    padding: var(--unit) 0;
+    padding: calc(var(--unit) * 0.75) 0;
   }
 }
 
-/* short landscape screens (phones turned sideways, 740x360 .. 932x430): compact 2 columns */
+/* short landscape screens (phones turned sideways, 568x320 .. 932x430): clean 2-column split */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .story-section {
-    --title-size: clamp(2rem, 12svh, 3.6rem);
+    --title-size: clamp(1.75rem, 10.5dvh, 3.2rem);
   }
   .story-credits {
     display: none;
   }
   .story-single-grid {
-    --slot-w: min(50vw, calc((100svh - var(--top) - var(--bottom) - var(--title-size) * 1.05) * 2));
+    --slot-w: min(46vw, calc((100dvh - var(--top) - var(--bottom) - var(--title-size) * 1.1) * 2));
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto auto 1fr;
     column-gap: clamp(1.2rem, 4vw, 2.5rem);
   }
-  .story-meta {
+  .story-single-grid .story-title--back,
+  .story-single-grid .story-single-slot,
+  .story-single-grid .story-title--front {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .story-single-grid .story-meta {
+    grid-column: 2;
+    grid-row: 2 / 5;
+    align-self: center;
+    justify-self: start;
+    width: auto;
+    margin-top: 0;
+    margin-bottom: 0;
     gap: 0.6rem;
   }
   .story-streams {
-    gap: 0.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
   }
   .story-stream {
-    font-size: clamp(0.9rem, 4.6svh, 1.25rem);
+    font-size: clamp(0.8rem, 4.2dvh, 1.15rem);
+    padding: 0;
   }
   .story-artist {
-    font-size: clamp(1rem, 5.5svh, 1.5rem);
+    font-size: clamp(0.95rem, 5dvh, 1.35rem);
   }
 }
 
@@ -426,7 +451,6 @@
 .story-albums {
   position: absolute;
   inset: 0;
-  height: 100svh;
   z-index: 2;
   opacity: 0;
   pointer-events: none;
@@ -574,11 +598,20 @@
   left: var(--pad-x);
   bottom: var(--bottom);
   width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
+  container-type: inline-size;
   pointer-events: auto;
   transition: opacity 0.4s ease;
 }
 
-@media (max-width: 1099px) {
+/* tablet landscape (8 columns): keep the list in the left half so the 3D cover owns the right */
+@media (min-aspect-ratio: 1/1) and (max-width: 1099px) {
+  .story-albums-index {
+    --span: 4;
+  }
+}
+
+/* portrait / square-tall: stacked layout — full-width list at bottom, 3D cover in upper zone */
+@media (max-aspect-ratio: 1/1) {
   .story-albums-index {
     --span: var(--grid-cols);
   }
@@ -607,10 +640,10 @@
   box-sizing: border-box;
   width: 100%;
   display: grid;
-  /* the page's own columns: the number in the first, the title from the second column line */
-  grid-template-columns: var(--col) minmax(0, 1fr) auto;
+  /* compact tabular index column so long album titles (TRAP AFTER DEATH) never clip */
+  grid-template-columns: clamp(2rem, 2.8vw, 3rem) minmax(0, 1fr) auto;
   align-items: end;
-  column-gap: var(--grid-gutter);
+  column-gap: clamp(0.5rem, 1.2vw, 1.25rem);
   padding: calc(var(--unit) * 1.1) 0;
   cursor: pointer;
   font-family: var(--font-ui);
@@ -638,10 +671,10 @@
 }
 
 /* the title cell grows with --t (0..1, scrubbed by the scroll, see AlbumsOverlay): from one
-   small line to the display size; the small and the big title cross-fade in it */
+   small line to the display size; container-sized so even "TRAP AFTER DEATH" never clips */
 .story-albums-row {
   --t: 0;
-  --big-fs: clamp(2rem, min(4.6vw, 8svh), 5.5rem);
+  --big-fs: clamp(1.2rem, min(calc((100cqi - 7.5rem) / 7.2), 7.2dvh), 5rem);
 }
 
 .story-albums-row-title {
@@ -770,7 +803,50 @@
 
 @media (max-width: 760px) {
   .story-albums-row {
-    --big-fs: clamp(1.8rem, 9vw, 3rem);
+    --big-fs: clamp(1.15rem, min(calc((100cqi - 6.8rem) / 7.2), 6.2dvh), 2.8rem);
+  }
+
+  .story-albums-row-btn {
+    padding: calc(var(--unit) * 0.85) 0;
+  }
+
+  .story-albums-detail {
+    margin-top: calc(var(--unit) * 1.5);
+    min-height: calc(var(--fs-small) * 1.45 * 2);
+  }
+
+  .story-albums-detail-in {
+    gap: var(--unit);
+  }
+}
+
+/* short landscape (phones turned sideways): compact left-half list so 3D cover owns the right */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .story-albums-label {
+    display: none;
+  }
+
+  .story-albums-index {
+    width: min(46%, 24rem);
+  }
+
+  .story-albums-row {
+    --big-fs: clamp(1.1rem, min(calc((100cqi - 6.2rem) / 7.2), 9.5dvh), 2.3rem);
+  }
+
+  .story-albums-row-btn {
+    padding: calc(var(--unit) * 0.5) 0;
+    font-size: var(--fs-label);
+  }
+
+  .story-albums-detail {
+    margin-top: var(--unit);
+    min-height: calc(var(--fs-label) * 1.45 * 2);
+  }
+
+  .story-albums-detail .story-albums-note {
+    font-size: var(--fs-label);
+    line-height: 1.35;
   }
 }
 
@@ -784,7 +860,7 @@
   overflow: hidden;
   touch-action: none;
   overscroll-behavior: contain;
-  background: radial-gradient(ellipse at 70% 50%, rgba(3, 6, 8, 0.15), rgba(3, 6, 8, 0.6) 75%);
+  background: radial-gradient(ellipse at 70% 50%, rgba(3, 6, 8, 0.32), rgba(3, 6, 8, 0.72) 75%);
 }
 
 .album-scene-top {
@@ -855,18 +931,22 @@
   margin: var(--unit) 0 0;
   font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(2.6rem, min(6.5vw, 11svh), 8.5rem);
-  line-height: 0.9;
-  white-space: pre;
+  font-size: clamp(2.2rem, min(6vw, 10dvh), 8rem);
+  line-height: 0.94;
+  white-space: normal;
 }
 
 .album-scene-note {
-  margin: calc(var(--unit) * 2) 0 calc(var(--unit) * 3);
+  margin: calc(var(--unit) * 2) 0 calc(var(--unit) * 2);
   max-width: 34em;
   font-family: var(--font-ui);
   font-size: var(--fs-small);
   line-height: var(--lh-body);
   color: rgba(228, 238, 242, 0.75);
+}
+
+.album-scene-meta {
+  margin-top: calc(var(--unit) * 1.5);
 }
 
 /* the barrel: items sit on the centre line, JS bends them round a horizontal cylinder */
@@ -894,13 +974,12 @@
 }
 
 .album-track-inner {
-  /* on the page's columns: the number in the barrel's first column, the title from the next
-     column line */
+  /* compact tabular track number so long track titles fit cleanly on every screen */
   display: grid;
-  grid-template-columns: var(--col) minmax(0, 1fr);
+  grid-template-columns: clamp(1.8rem, 2.8vw, 3rem) minmax(0, 1fr);
   align-items: baseline;
-  column-gap: var(--grid-gutter);
-  color: rgba(228, 238, 242, 0.42);
+  column-gap: clamp(0.6rem, 1.4vw, 1.5rem);
+  color: rgba(228, 238, 242, 0.5);
   text-decoration: none;
   transition: color 0.35s ease;
 }
@@ -915,7 +994,7 @@
   font-size: var(--fs-label);
   letter-spacing: var(--tr-label);
   font-variant-numeric: tabular-nums;
-  color: rgba(194, 214, 224, 0.7);
+  color: rgba(194, 214, 224, 0.75);
 }
 
 .album-track-name {
@@ -923,9 +1002,10 @@
   flex-direction: column;
   font-family: 'Antonio', sans-serif;
   font-weight: 700;
-  font-size: clamp(1.9rem, min(4.4vw, 8svh), 5.6rem);
-  line-height: 0.95;
-  white-space: pre;
+  font-size: clamp(1.45rem, min(4vw, 7.2dvh), 5.2rem);
+  line-height: 0.98;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .album-track-feat,
@@ -957,10 +1037,23 @@
   color: rgba(228, 238, 242, 0.5);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .album-scene {
+    background: linear-gradient(
+      180deg,
+      rgba(3, 6, 8, 0.74) 0%,
+      rgba(3, 6, 8, 0.56) 44%,
+      rgba(3, 6, 8, 0.86) 100%
+    );
+  }
+
   .album-scene-barrel {
     left: var(--pad-x);
-    top: 33%;
+    top: 44%;
+  }
+
+  .album-track-name {
+    font-size: clamp(1.4rem, min(7vw, 6.2dvh), 3.4rem);
   }
 
   .album-scene-info {
@@ -969,12 +1062,40 @@
   }
 
   .album-scene-title {
-    font-size: clamp(2rem, 11vw, 3.4rem);
+    font-size: clamp(1.75rem, min(9.5vw, 6.5dvh), 3.2rem);
   }
 
   .album-scene-note,
   .album-scene-hint {
     display: none;
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .album-scene {
+    background: radial-gradient(ellipse at 65% 50%, rgba(3, 6, 8, 0.45), rgba(3, 6, 8, 0.82) 75%);
+  }
+
+  .album-scene-info {
+    width: 38%;
+  }
+
+  .album-scene-title {
+    font-size: clamp(1.5rem, 8.5dvh, 2.6rem);
+  }
+
+  .album-scene-note,
+  .album-scene-hint {
+    display: none;
+  }
+
+  .album-scene-barrel {
+    left: 46%;
+    top: 52%;
+  }
+
+  .album-track-name {
+    font-size: clamp(1.25rem, 7.5dvh, 2.2rem);
   }
 }
 
@@ -1021,7 +1142,6 @@
 .story-about {
   position: absolute;
   inset: 0;
-  height: 100svh;
   z-index: 2;
   opacity: 0;
   pointer-events: none;
@@ -1122,7 +1242,7 @@
   display: block;
   font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(1.75rem, min(2.6vw, 5.5svh), 3.4rem);
+  font-size: clamp(1.6rem, min(2.6vw, 5.2dvh), 3.4rem);
   line-height: 0.9;
 }
 
@@ -1160,11 +1280,62 @@
 /* phones / tall screens: the sentence on the bottom line, a size down */
 @media (max-width: 767px), (max-aspect-ratio: 1/1) {
   .about-story {
-    min-height: 9em;
+    min-height: 7.5em;
   }
 
   .about-text {
     font-size: var(--fs-body);
+  }
+}
+
+/* narrow phones: 2x2 stats grid so "pierwsze miejsce OLiS" never wraps into 3 cramped lines */
+@media (max-width: 520px) {
+  .about-stats {
+    left: 0;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: calc(var(--unit) * 1.5);
+  }
+
+  .about-stat {
+    padding-top: var(--unit);
+  }
+
+  .about-stat-n {
+    font-size: clamp(1.5rem, 6.5vw, 2.2rem);
+  }
+
+  .about-stat-label {
+    margin-top: calc(var(--unit) * 0.5);
+  }
+}
+
+/* short landscape (phones sideways): keep bottom copy & stats compact */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .about-story {
+    min-height: 4.5em;
+  }
+
+  .about-chapter-head {
+    margin-bottom: calc(var(--unit) * 0.75);
+  }
+
+  .about-text {
+    font-size: var(--fs-small);
+    line-height: 1.32;
+  }
+
+  .about-stat {
+    padding-top: calc(var(--unit) * 0.75);
+  }
+
+  .about-stat-n {
+    font-size: clamp(1.25rem, 6dvh, 2rem);
+  }
+
+  .about-stat-label {
+    margin-top: calc(var(--unit) * 0.5);
+    font-size: clamp(0.6rem, 2.4dvh, 0.72rem);
   }
 }
 
@@ -1174,7 +1345,6 @@
 .story-merch {
   position: absolute;
   inset: 0;
-  height: 100svh;
   z-index: 2;
   opacity: 0;
   overflow: hidden;
@@ -1299,7 +1469,7 @@
   display: block;
   font-family: var(--font-title);
   font-weight: 700;
-  font-size: clamp(2.2rem, min(3.6vw, 7svh), 4rem);
+  font-size: clamp(2.2rem, min(3.6vw, 7dvh), 4rem);
   line-height: 0.9;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
@@ -1316,14 +1486,20 @@
   }
 }
 
-/* phones (4 columns): what it is on top, then the controls and the price/order on one row */
-@media (max-width: 699px) {
+/* portrait / narrow phones (4 columns): what it is on top, then controls + price/order */
+@media (max-width: 699px) and (max-aspect-ratio: 1/1), (max-width: 580px) {
   .merch-bar {
-    row-gap: calc(var(--unit) * 2);
+    row-gap: calc(var(--unit) * 1.5);
   }
 
   .merch-info {
     grid-column: 1 / -1;
+    gap: calc(var(--unit) * 0.65);
+  }
+
+  .merch-desc {
+    font-size: var(--fs-label);
+    line-height: 1.38;
   }
 
   .merch-ctrl {
@@ -1339,7 +1515,65 @@
   }
 
   .merch-price {
-    font-size: clamp(1.8rem, 9vw, 2.6rem);
+    font-size: clamp(1.7rem, 8.5vw, 2.5rem);
+  }
+}
+
+/* short landscape (phones sideways): keep one sleek bottom row, narrow left flank so DVD box stays clear */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .merch-bar {
+    row-gap: 0;
+    align-items: end;
+  }
+
+  .merch-info {
+    grid-column: 1 / 4;
+    grid-row: 1;
+    gap: calc(var(--unit) * 0.45);
+  }
+
+  .merch-desc {
+    font-size: clamp(0.64rem, 2.5dvh, 0.78rem);
+    line-height: 1.28;
+    max-width: 20em;
+  }
+
+  .merch-link,
+  .merch-order,
+  .merch-btn {
+    font-size: clamp(0.68rem, 2.8dvh, 0.82rem);
+    padding: calc(var(--unit) * 0.4) 0;
+  }
+
+  .merch-ctrl {
+    grid-column: 4 / 6;
+    grid-row: 1;
+    justify-self: center;
+    gap: calc(var(--unit) * 2);
+  }
+
+  .merch-buy {
+    grid-column: 7 / 9;
+    grid-row: 1;
+    gap: calc(var(--unit) * 0.4);
+  }
+
+  .merch-price {
+    font-size: clamp(1.5rem, 8.5dvh, 2.4rem);
+  }
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) and (max-width: 699px) {
+  .merch-info {
+    grid-column: 1 / 3;
+  }
+
+  .merch-ctrl {
+    grid-column: 3 / 4;
+  }
+
+  .merch-buy {
+    grid-column: 4 / 5;
   }
 }
 

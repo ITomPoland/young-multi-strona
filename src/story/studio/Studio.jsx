@@ -958,15 +958,28 @@ export default function Studio({ state }) {
     _dir.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     _right.set(Math.cos(yaw), 0, -Math.sin(yaw));
     const settle = smooth(0.68, 1.0, u);
-    _atriumPivot.copy(_lens).addScaledVector(_right, (0.13 * wide + 0.075 * (1 - wide)) * settle * (1 - hold) + 0.02 * hold);
-    _atriumPivot.y -= (0.03 * wide + 0.11 * (1 - wide)) * settle + 0.07 * (1 - wide) * hold + 0.018 * wide * hold;
-    const d1 = D1 * Math.pow(Math.max(1, 0.9 / aspect), 0.8) * (1 + 0.15 * hold * wide);
+    const atriumFov = THREE.MathUtils.lerp(FOV0, 29, smooth(0.0, 0.9, u)) + 5.0 * hold * wide;
+    const aboutBox = s.aboutBox;
+    const aboutY0 = aboutBox ? aboutBox.y0 : 0.14;
+    const aboutY1 = aboutBox ? aboutBox.y1 : 0.78;
+    const aboutFh = Math.max(aboutY1 - aboutY0, 0.3);
+    const aboutCy = (aboutY0 + aboutY1) * 0.5;
+    const aboutTan = Math.tan((atriumFov * DEG) / 2);
+    // Keep Multi's head and morph shapes (~0.36m tall) centered inside [aboutY0, aboutY1]
+    const dAboutH = 0.37 / (Math.max(aboutFh * 0.78, 0.28) * 2 * aboutTan);
+    const dBase = D1 * Math.pow(Math.max(1, 0.9 / aspect), 0.78) * (1 + 0.15 * hold * wide);
+    const d1 = Math.max(dBase, THREE.MathUtils.lerp(dBase, dAboutH, hold));
     const dist = D0 * Math.pow(d1 / D0, u);
+    const visHAtHold = 2 * d1 * aboutTan;
+    const aboutNdcY = 1 - aboutCy * 2;
+    const holdYShift = 0.03 + aboutNdcY * (visHAtHold * 0.5);
+    const settleYShift = 0.03 * wide + 0.06 * (1 - wide);
+    _atriumPivot.copy(_lens).addScaledVector(_right, (0.13 * wide + 0.075 * (1 - wide)) * settle * (1 - hold) + 0.02 * hold);
+    _atriumPivot.y -= THREE.MathUtils.lerp(settleYShift, holdYShift, hold) * settle;
     _atriumCam.copy(_atriumPivot).addScaledVector(_dir, dist);
     const drift = smooth(0.3, 1.0, u) * (1 - smooth(0.0, 0.16, j));
     _atriumCam.x += Math.sin(time * 0.43) * 0.003 * drift;
     _atriumCam.y += Math.sin(time * 0.37 + 1.2) * 0.0022 * drift;
-    const atriumFov = THREE.MathUtils.lerp(FOV0, 29, smooth(0.0, 0.9, u)) + 5.0 * hold * wide;
 
     if (j <= 0.0004) {
       cam.position.copy(_atriumCam);
@@ -983,12 +996,22 @@ export default function Studio({ state }) {
       const slabMidY = (ATRIUM_FLOOR_Y + SHOWROOM_FLOOR_Y) * 0.5;
       const settleOrb = smooth(0.65, 1.0, j);
 
-      // Final hero framing: DVD Box stands DEAD CENTER (x = 0) with clean optical balance above the bottom Floating Dock.
+      // Final hero framing: DVD Box stands DEAD CENTER (x = 0) and optically centered inside the
+      // real free vertical zone between header and merch UI (measured by MerchOverlay).
       // In inverted showroom space (rotZ = PI): world -X = screen-RIGHT, world -Y = screen-UP.
-      // (the box fits the safe area under the header, with room for the head row and the dock)
-      const finalDist = 17.8 * Math.pow(Math.max(1, 0.92 / aspect), 0.72);
+      const merchBox = s.merchBox;
+      const merchY0 = merchBox ? merchBox.y0 : 0.13;
+      const merchY1 = merchBox ? merchBox.y1 : wide > 0.5 ? 0.82 : 0.62;
+      const merchFh = Math.max(merchY1 - merchY0, 0.24);
+      const merchCy = (merchY0 + merchY1) * 0.5;
+      const merchTan = Math.tan(17 * DEG); // final FOV = 34 deg
+      const distBoxH = 7.35 / (Math.max(merchFh * 0.84, 0.22) * 2 * merchTan);
+      const distBoxW = 5.6 / (0.86 * 2 * merchTan * Math.max(aspect, 0.35));
+      const finalDist = Math.max(17.8, distBoxH, distBoxW);
       const boxWorldY = SHOWROOM_FLOOR_Y - 0.20;
-      const dockOffset = 0.24 * wide + 0.52 * (1 - wide); // lifts the centered box slightly above the bottom dock
+      const merchVisH = finalDist * 2 * merchTan;
+      const merchNdcY = 1 - merchCy * 2;
+      const dockOffset = merchNdcY * (merchVisH * 0.5);
       const orbX = (-p.sx * (1.05 * wide + 0.35 * (1 - wide)) + Math.sin(time * 0.34) * 0.08) * settleOrb;
       const orbY = (-p.sy * 0.52 + Math.sin(time * 0.28 + 1.1) * 0.06) * settleOrb;
 

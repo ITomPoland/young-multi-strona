@@ -65,7 +65,7 @@
   --grid-margin: clamp(1.25rem, 3.2vw, 4.5rem);
   --grid-gutter: clamp(0.75rem, 1.6vw, 2rem);
   --unit: 0.5rem;
-  --zone-gap: clamp(0.75rem, 2svh, 1.5rem);
+  --zone-gap: clamp(0.5rem, 1.8dvh, 1.5rem);
   --header-h: 7rem; /* (fallback until measured) */
   --safe-top: calc(var(--header-h) + var(--zone-gap));
   --safe-bottom: calc(var(--fan-banner-h, 2.4rem) + var(--zone-gap));
