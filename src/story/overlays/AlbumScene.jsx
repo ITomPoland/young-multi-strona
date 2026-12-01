@@ -203,14 +203,14 @@ export default function AlbumScene({ album, tint, onClose }) {
         </h3>
         <p className="album-scene-note">{album.note}</p>
         <span className="album-scene-meta">
-          {album.upcoming ? `${shown} / ${count} UTWORÓW ODSŁONIĘTYCH` : `${count} WYBRANYCH UTWORÓW`}
+          {album.upcoming ? `${shown} / ${count} UTWORÓW ODSŁONIĘTYCH` : `${count} UTWORÓW`}
         </span>
       </div>
 
       <ol className="album-scene-barrel" aria-label="Tracklista">
         {album.tracklist.map((track, i) => {
           const [name, feat] = track ? splitFeat(track) : ['', ''];
-          const isLink = album.upcoming && i === 0;
+          const isLink = album.upcoming && !!track && track.toUpperCase().startsWith(LATEST_RELEASE.fullTitle);
           const Tag = isLink ? 'a' : 'div';
           const linkProps = isLink ? { href: LATEST_RELEASE.smartLink, target: '_blank', rel: 'noopener noreferrer' } : {};
           return (
