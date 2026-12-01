@@ -68,7 +68,7 @@ function layout(narrow, clock, copied, pageNo = 'P100') {
       { c: 20, w: 10, text: 'YT', bg: C.yellow, fg: C.black, action: 'yt' },
       { c: 30, w: 10, text: 'SKLEP', bg: C.cyan, fg: C.black, action: 'shop' }
     ] });
-    L.push({ r: 21, h: 1, cells: [{ c: 2, text: 'STRONA FANOWSKA', fg: C.white }] });
+    L.push({ r: 21, h: 1, cells: [{ c: 2, text: 'OFICJALNA STRONA', fg: C.white }] });
   } else {
     L.push({ r: 0, h: 1, cells: [
       { c: 1, text: pageNo, fg: C.white },

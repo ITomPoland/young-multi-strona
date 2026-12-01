@@ -19,14 +19,14 @@ function FanBanner() {
   }, []);
 
   return (
-    <aside ref={ref} className="fan-banner" aria-label="Informacja o stronie fanowskiej">
+    <aside ref={ref} className="fan-banner" aria-label="Informacje o stronie">
       <div className="fan-banner-inner">
         <span className="fan-banner-item">
-          <span className="fan-banner-badge">FAN SITE</span>
-          <span>To jest nieoficjalna strona fanowska.</span>
+          <span className="fan-banner-badge">OFFICIAL</span>
+          <span>Oficjalna strona Young Multi.</span>
           <span className="fan-banner-sep" aria-hidden="true">•</span>
           <span>
-            Oficjalna strona:{' '}
+            Wytwórnia:{' '}
             <a
               href="https://yfl.pl"
               target="_blank"

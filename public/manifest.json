@@ -1,21 +1,34 @@
 {
-    "name": "YOUNG MULTI | OFFICIAL EXPERIENCE",
-    "short_name": "YFL WORLD",
+    "id": "/",
+    "name": "Young Multi – oficjalna strona",
+    "short_name": "Young Multi",
+    "description": "Oficjalna strona Young Multi: nowa muzyka, dyskografia, merch YFL i kontakt.",
+    "lang": "pl",
+    "dir": "ltr",
     "start_url": "/",
+    "scope": "/",
     "display": "standalone",
     "background_color": "#111111",
     "theme_color": "#111111",
+    "categories": ["music", "entertainment"],
     "icons": [
         {
-            "src": "/favicon.png",
+            "src": "/icon-192.png",
             "sizes": "192x192",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
         },
         {
-            "src": "/favicon.png",
+            "src": "/icon-512.png",
             "sizes": "512x512",
-            "type": "image/png"
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
         }
-    ],
-    "orientation": "portrait-primary"
+    ]
 }

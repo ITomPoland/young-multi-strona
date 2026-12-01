@@ -30,6 +30,16 @@ const NotFound = () => {
     // Text proximity distortion values
     const [textCenter, setTextCenter] = useState({ x: 0, y: 0 });
 
+    // The host serves index.html (HTTP 200) for unknown paths: keep those soft 404s out of the index
+    useEffect(() => {
+        const meta = document.createElement('meta');
+        meta.name = 'robots';
+        meta.content = 'noindex';
+        document.head.appendChild(meta);
+        document.title = '404 – nie ma takiej strony | Young Multi';
+        return () => meta.remove();
+    }, []);
+
     // Generate particles
     const particles = useMemo(() => {
         return Array.from({ length: 30 }, (_, i) => ({

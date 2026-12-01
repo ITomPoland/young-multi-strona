@@ -3,4 +3,4 @@ User-agent: *
 Allow: /
 
 # Sitemap
-Sitemap: https://young-multi-strona.netlify.app/sitemap.xml
+Sitemap: https://youngmulti.itomdev.com/sitemap.xml
