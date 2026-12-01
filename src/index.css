@@ -67,6 +67,12 @@
   --unit: 0.5rem;
   --zone-gap: clamp(0.5rem, 1.8dvh, 1.5rem);
   --header-h: 7rem; /* (fallback until measured) */
+  /* the header's own geometry (Header.css), here so things drawn outside it (the hero's
+     YOUNG MULTI in WebGL) can line up with it: the logo box, its padding, and the top of the
+     logo's MARK (the file has 18.25% transparent padding on top, nudged down 2.5%) */
+  --header-pad-y: clamp(0.75rem, 1.25vw, 2rem);
+  --logo-h: clamp(36px, calc(20px + 2vw), 88px);
+  --logo-ink-top: calc(var(--header-pad-y) + env(safe-area-inset-top, 0px) + var(--logo-h) * 0.2075);
   --safe-top: calc(var(--header-h) + var(--zone-gap));
   --safe-bottom: calc(var(--fan-banner-h, 2.4rem) + var(--zone-gap));
   /* one column / n columns + their gutters, for widths: calc(var(--col) * n + var(--grid-gutter) * (n - 1)) */
@@ -128,6 +134,14 @@
 @media (min-width: 1100px) {
   :root {
     --grid-cols: 12;
+  }
+}
+
+/* short landscape screens (phones sideways): the slim header (Header.css) */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  :root {
+    --header-pad-y: 0.45rem;
+    --logo-h: 34px;
   }
 }
 

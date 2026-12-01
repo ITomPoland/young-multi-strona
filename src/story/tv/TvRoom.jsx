@@ -35,6 +35,7 @@ const TV_H = 0.457; // Television_01 (origin at its base centre, faces +z)
 // its screen, measured on the mesh (4:3): our CRT glass sits just in front of it
 const GLASS = { w: 0.299, h: 0.226, x: -0.0655, y: CAB_TOP + 0.259 };
 const GLASS_Z = 0.187;
+const TV_W = 0.6; // the set's width (measured: x -0.30 .. 0.30, centred on x = 0)
 const BULGE = 0.018;
 const WALL_Z = -0.42;
 const TV_EXPOSURE = 3.4;
@@ -171,6 +172,7 @@ const GLASS_FRAG = /* glsl */ `
   uniform float uAspect; // the viewport's (A and C are rendered at it)
   uniform float uChan;   // 0..2, fractional while switching
   uniform float uMap;    // 0 = screen space (the seams), 1 = the glass's own picture
+  uniform float uFill;   // tall phones: 0 = the whole frame as an upright strip, 1 = it covers the glass
   uniform float uCrt;    // CRT look 0..1 (0 at the seams)
   uniform float uK;      // fisheye
   uniform float uLines;  // scanlines over the glass height
@@ -183,11 +185,28 @@ const GLASS_FRAG = /* glsl */ `
     p *= 1.0 + k * (p.yx * p.yx);
     return p * 0.5 + 0.5;
   }
-  // a viewport-shaped picture laid into the 4:3 glass: wide screens "cover" it (the sides go),
-  // tall phones show the whole frame as an upright strip (nothing important is cropped)
+  // a viewport-shaped picture laid into the 4:3 glass: wide screens "cover" it (the sides go).
+  // Tall phones: at the seams the whole frame as an upright strip (it matches the screen 1:1);
+  // pulled back it grows towards covering the glass (uFill), so the set never shows a thin
+  // strip between black bars
+  const float GA = 4.0 / 3.0;
+  vec2 mapScaled(vec2 g, float sc) {
+    return vec2(0.5 + (g.x - 0.5) * GA / (uAspect * sc), 0.5 + (g.y - 0.5) / sc);
+  }
   vec2 coverMap(vec2 g) {
-    float ga = 4.0 / 3.0;
-    return vec2(0.5 + (g.x - 0.5) * ga / uAspect, g.y);
+    float sc = pow(max(GA / uAspect, 1.0), uFill);
+    return mapScaled(g, sc);
+  }
+  // what is left round it: the same picture covering the glass, soft and dark (like a vertical
+  // video on a TV), never black
+  vec3 sideFill(sampler2D t, vec2 g) {
+    vec2 c = mapScaled(g, max(GA / uAspect, 1.0));
+    vec3 a = vec3(0.0);
+    for (int i = 0; i < 6; i++) {
+      float an = float(i) * 1.0472;
+      a += texture2D(t, clamp(c + vec2(cos(an), sin(an)) * 0.035, 0.0, 1.0)).rgb;
+    }
+    return a / 6.0 * 0.42;
   }
 
   void main() {
@@ -204,12 +223,14 @@ const GLASS_FRAG = /* glsl */ `
 
     vec2 cm = coverMap(gr);
     vec2 uvAC = mix(scr, cm, uMap);
-    // (outside the upright strip: black, fading in with the glass mapping)
-    float strip = mix(1.0, step(0.0, cm.x) * step(cm.x, 1.0), uMap);
+    // (outside the picture: the soft fill, coming in with the glass mapping)
+    float px = fwidth(cm.x) + 1e-4;
+    float inX = smoothstep(-px, px, cm.x) * smoothstep(-px, px, 1.0 - cm.x);
+    float inside = mix(1.0, inX, uMap);
     vec3 col;
-    if (uChan < 0.5) col = texture2D(tA, clamp(uvAC, 0.0, 1.0)).rgb * strip;
+    if (uChan < 0.5) col = mix(sideFill(tA, gr), texture2D(tA, clamp(uvAC, 0.0, 1.0)).rgb, inside);
     else if (uChan < 1.5) col = texture2D(tB, gr).rgb;
-    else col = texture2D(tC, clamp(uvAC, 0.0, 1.0)).rgb * strip;
+    else col = mix(sideFill(tC, gr), texture2D(tC, clamp(uvAC, 0.0, 1.0)).rgb, inside);
 
     float st = h21(floor(gl_FragCoord.xy / 2.0) + floor(uTime * 50.0) * 17.0);
     float band = smoothstep(0.9, 1.0, sin(gr.y * 9.0 + uTime * 11.0));
@@ -301,6 +322,7 @@ export default function TvRoom({ state }) {
           uAspect: { value: 1 },
           uChan: { value: 0 },
           uMap: { value: 0 },
+          uFill: { value: 0 },
           uCrt: { value: 0 },
           uK: { value: FISHEYE },
           uLines: { value: 160 },
@@ -373,10 +395,36 @@ export default function TvRoom({ state }) {
     };
   }, [mats]);
 
-  // compile the room's shaders as soon as it is complete (no hitch when it first shows)
+  // as soon as the room is complete: compile its shaders, then draw it once off screen, the
+  // hidden parts too, so its model and textures are on the GPU before it first shows (a
+  // compile alone leaves the uploads to that first frame: a hitch as S8 comes in)
   useEffect(() => {
-    if (!props) return;
-    requestAnimationFrame(() => gl.compileAsync?.(tv.scene, tv.camera).catch(() => {}));
+    if (!props) return undefined;
+    let live = true;
+    const draw = () => {
+      if (!live) return;
+      const rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+      const shown = [];
+      tv.scene.traverse((o) => {
+        if (!o.visible) {
+          o.visible = true;
+          shown.push(o);
+        }
+      });
+      const prev = gl.getRenderTarget();
+      gl.setRenderTarget(rt);
+      gl.render(tv.scene, tv.camera);
+      gl.setRenderTarget(prev);
+      shown.forEach((o) => (o.visible = false));
+      rt.dispose();
+    };
+    requestAnimationFrame(() => {
+      const c = gl.compileAsync?.(tv.scene, tv.camera);
+      (c ? c.catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(draw));
+    });
+    return () => {
+      live = false;
+    };
   }, [props, gl, tv]);
 
   // hand the scene + camera to the Compositor; the teletext's hit test to the DOM overlay
@@ -465,15 +513,27 @@ export default function TvRoom({ state }) {
     // reading teletext: keep the full TV chassis (TV_H ~= 2x GLASS.h) inside safeH on every screen,
     // including short landscape phones (e.g. 844x390) while keeping teletext big and legible
     const read = s.tvRead ?? 0;
-    const dRead = GLASS.h / (((0.46 * safeH) / H) * 2 * TAN_H);
-    const dNarrowW = GLASS.w / Math.max((W - 2 * zone.side) / W, 0.8) / (2 * TAN_H * aspect);
-    const dNarrow = Math.max(dNarrowW, dRead);
+    // (on a tall desktop screen the page is set bigger: the glass takes ~62% of the safe height
+    // and the chassis may run past the frame; short screens keep the whole set in view)
+    const readK = 0.46 + 0.16 * smooth(540, 780, H) * wideK;
+    const dRead = GLASS.h / (((readK * safeH) / H) * 2 * TAN_H);
+    const gridShare = Math.max((W - 2 * zone.side) / W, 0.8);
+    const dNarrowW = GLASS.w / gridShare / (2 * TAN_H * aspect);
+    // phones: out in the room the WHOLE set across the grid's width (never its sides cut off by
+    // the screen); for the teletext it leans in until the glass spans the width
+    const dNarrowTv = Math.max(TV_W / gridShare / (2 * TAN_H * aspect), dRead);
+    const dNarrow = THREE.MathUtils.lerp(dNarrowTv, Math.max(dNarrowW, dRead), read);
     const d1 = THREE.MathUtils.lerp(dNarrow, THREE.MathUtils.lerp(Math.max(dWide, dRead), dRead, read), wideK);
     const out = smooth(0, 1, pull) * (1 - smooth(0, 1, dive));
     const d = d0 * Math.pow(d1 / d0, out);
     // the hold framing: the TV and its cabinet (wide) / the glass centred (narrow)
-    const holdX = THREE.MathUtils.lerp(GLASS.x, THREE.MathUtils.lerp(0.0, GLASS.x, read), wideK);
-    const holdY = THREE.MathUtils.lerp(GLASS.y, THREE.MathUtils.lerp(CAB_TOP + 0.17, GLASS.y + 0.01, read), wideK);
+    // (narrow: the set centred while we see all of it, the glass centred for reading)
+    const holdX = THREE.MathUtils.lerp(0.0, GLASS.x, read);
+    const holdY = THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(CAB_TOP + TV_H * 0.5, GLASS.y, read),
+      THREE.MathUtils.lerp(CAB_TOP + 0.17, GLASS.y + 0.01, read),
+      wideK
+    );
     // (the cursor sways the camera a little; hardly at all while reading, or the lines would
     // slide out from under the pointer)
     const hold = smooth(0.6, 1, pull) * (1 - smooth(0, 0.4, dive)) * (1 - 0.85 * (s.tvRead ?? 0));
@@ -506,6 +566,9 @@ export default function TvRoom({ state }) {
     const crt = Math.min(smooth(0.02, 0.45, pull), 1 - smooth(0.55, 0.985, dive));
     u.uCrt.value = crt;
     u.uMap.value = Math.min(smooth(0.02, 0.5, pull), 1 - smooth(0.5, 0.99, dive));
+    // tall phones: the picture grows to fill most of the glass while we are out in the room, and
+    // is back to the exact strip before the glass mapping hands over to the screen
+    u.uFill.value = 0.85 * smooth(0.1, 0.65, pull) * (1 - smooth(0.05, 0.48, dive));
     u.uBulge.value = BULGE * Math.min(smooth(0.0, 0.4, pull), 1 - smooth(0.5, 0.99, dive));
     u.uChan.value = chan;
     u.uTime.value = time;

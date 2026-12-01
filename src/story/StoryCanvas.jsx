@@ -12,6 +12,9 @@ import Studio from './studio/Studio';
 import TvRoom from './tv/TvRoom';
 import { ensureThreeState } from './storyThree';
 import { markStoryReady } from './storyReady';
+import AdaptiveQuality from './AdaptiveQuality';
+import PerfHud from './PerfHud';
+import { PERF_ON } from './gpuInfo';
 
 function useRawTexture(src) {
   const tex = useLoader(THREE.TextureLoader, src);
@@ -100,24 +103,28 @@ function StoryCanvas({ storyVh, state, slotRef, tier = 'high' }) {
   }, [state]);
 
   return (
-    <div ref={wrapRef} className="story-canvas-wrap" aria-hidden="true">
-      {/* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
-          scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */}
-      <Canvas
-        resize={{ offsetSize: true }}
-        flat
-        linear
-        dpr={[1, maxDpr]}
-        gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
-        camera={{ position: [0, 0, 0], near: 0.03, far: 60 }}
-      >
-        <StoryDirector storyVh={storyVh} state={state} />
-        <Suspense fallback={null}>
-          <World state={state} />
-        </Suspense>
-        <Compositor state={state} glow={tier !== 'low'} />
-      </Canvas>
-    </div>
+    <>
+      <div ref={wrapRef} className="story-canvas-wrap" aria-hidden="true">
+        {/* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
+            scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */}
+        <Canvas
+          resize={{ offsetSize: true }}
+          flat
+          linear
+          dpr={[1, maxDpr]}
+          gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
+          camera={{ position: [0, 0, 0], near: 0.03, far: 60 }}
+        >
+          <StoryDirector storyVh={storyVh} state={state} />
+          <Suspense fallback={null}>
+            <World state={state} />
+          </Suspense>
+          <Compositor state={state} glow={tier !== 'low'} />
+          <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : 0.6} />
+        </Canvas>
+      </div>
+      {PERF_ON && <PerfHud state={state} />}
+    </>
   );
 }
 

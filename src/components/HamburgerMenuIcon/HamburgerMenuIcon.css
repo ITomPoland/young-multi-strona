@@ -1,6 +1,14 @@
 /* Plik: /src/components/HamburgerMenuIcon/HamburgerMenuIcon.css */
 
+/* Sized by three variables (the header sets them from the logo's height, Header.css):
+   --bar-w, --bar-h (thickness), --bar-gap (between the bars). The X is built from the same
+   numbers: each bar travels half the distance between the bars' centres, then turns 45°. */
 .hamburger-menu-icon {
+  --bar-w: 40px;
+  --bar-h: 3px;
+  --bar-gap: 10px;
+  --bar-shift: calc((var(--bar-gap) + var(--bar-h)) / 2);
+
   width: 60px;
   height: 80px;
 
@@ -8,7 +16,7 @@
   flex-direction: column;
   justify-content: center;
   align-items: flex-end; /* the bars end on the button's right edge = the grid's right line */
-  gap: 10px;
+  gap: var(--bar-gap);
 
   cursor: pointer;
   position: relative;
@@ -18,72 +26,31 @@
   background: none;
   border: none;
   padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hamburger-bar {
-  width: 40px;
-  height: 3px;
-  border-radius: 2px;
+  display: block;
+  flex: none;
+  width: var(--bar-w);
+  height: var(--bar-h);
+  border-radius: calc(var(--bar-h) / 2);
   /* Białe paski dla exclusion blend */
   background-color: #ffffff;
   transform-origin: center;
+  transition: transform 0.32s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
-/* --- RESPONSIVE DESIGN --- */
+.hamburger-menu-icon.is-open .top-bar {
+  transform: translateY(var(--bar-shift)) rotate(45deg);
+}
 
-@media (max-width: 768px) {
-  .hamburger-menu-icon {
-    width: 50px;
-    height: 60px;
-    gap: 8px;
-  }
+.hamburger-menu-icon.is-open .bottom-bar {
+  transform: translateY(calc(-1 * var(--bar-shift))) rotate(-45deg);
+}
 
+@media (prefers-reduced-motion: reduce) {
   .hamburger-bar {
-    width: 35px;
-    height: 2.5px;
-  }
-}
-
-@media (max-width: 480px) {
-  .hamburger-menu-icon {
-    width: 45px;
-    height: 50px;
-    gap: 6px;
-  }
-
-  .hamburger-bar {
-    width: 30px;
-    height: 2px;
-  }
-}
-/* Big monitors / TVs: scale the whole icon uniformly (the open/close animation
-   uses fixed px offsets, so scaling the box keeps the X perfectly aligned). Scaled from its
-   right edge, so the bars stay on the grid's right line. */
-.hamburger-menu-icon {
-  transform-origin: right center;
-}
-
-@media (min-width: 1800px) {
-  .hamburger-menu-icon {
-    scale: 1.2;
-  }
-}
-
-@media (min-width: 2400px) {
-  .hamburger-menu-icon {
-    scale: 1.5;
-  }
-}
-
-@media (min-width: 3200px) {
-  .hamburger-menu-icon {
-    scale: 1.9;
-  }
-}
-
-/* short landscape phones: slim hit box (bars & animation unchanged) */
-@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
-  .hamburger-menu-icon {
-    height: 44px;
+    transition-duration: 0.01s;
   }
 }

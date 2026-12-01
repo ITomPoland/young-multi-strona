@@ -82,21 +82,18 @@
    320px phone -> 4K TV. The header is the grid's top zone (--header-h, measured): slim
    (~92px on a 1600 screen, ~64px on a phone) and on the grid's side margins, so the logo
    and every chapter's text start on the same line. */
+/* (--header-pad-y, --logo-h: index.css, shared with the hero's type) */
 .header-container {
   padding:
-    calc(clamp(0.75rem, 1.25vw, 2rem) + env(safe-area-inset-top, 0px))
+    calc(var(--header-pad-y) + env(safe-area-inset-top, 0px))
     calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
-    clamp(0.75rem, 1.25vw, 2rem)
+    var(--header-pad-y)
     calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
 }
 
 /* The logo file has transparent padding round the mark (measured from its alpha: 20.5% left,
    18.25% top, 23.25% bottom of its height). Pull it back so the MARK starts on the grid's
    first column line and sits on the header's centre line like the other items. */
-.header-container {
-  --logo-h: clamp(36px, calc(20px + 2vw), 88px);
-}
-
 .header-logo {
   height: var(--logo-h);
   margin-left: calc(var(--logo-h) * -0.205);
@@ -123,22 +120,20 @@
 
 /* short landscape screens (phones sideways): keep the header slim */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .header-container {
-    padding:
-      calc(0.45rem + env(safe-area-inset-top, 0px))
-      calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
-      0.45rem
-      calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
-    --logo-h: 34px;
-  }
-
   .header-container .hamburger-menu-icon {
     height: 36px;
   }
 }
 
 /* the menu button's tap area follows the logo's height (never under 44px), so the header's
-   height is the logo + padding, not a tall invisible button */
+   height is the logo + padding, not a tall invisible button. Its bars are sized from the
+   logo's MARK (58.5% of the logo box tall, 60.5% wide): a touch narrower than the mark and a
+   third of its height between the bars, so the icon never looks bigger than the logo next to
+   it, on any screen */
 .header-container .hamburger-menu-icon {
-  height: clamp(44px, calc(20px + 2vw), 88px);
+  height: max(44px, var(--logo-h));
+  width: max(44px, calc(var(--logo-h) * 0.6));
+  --bar-w: calc(var(--logo-h) * 0.52);
+  --bar-h: max(2px, calc(var(--logo-h) * 0.042));
+  --bar-gap: calc(var(--logo-h) * 0.13);
 }

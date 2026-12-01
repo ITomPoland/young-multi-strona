@@ -290,8 +290,10 @@ const PANEL_VERT = /* glsl */ `
   uniform vec4 uFr; // left, right, bottom, top per unit depth
   uniform float uDepth;
   varying vec2 vUv;
+  varying vec2 vCov; // where on the cover this point is once opened (outside 0..1: beyond it)
   void main() {
     vUv = uv;
+    vCov = uv;
     vec3 p = position;
     vec3 n0 = vec3(sin(uThetaC), 0.0, cos(uThetaC)); // outward at the panel's centre
     vec3 t0 = vec3(cos(uThetaC), 0.0, -sin(uThetaC)); // along the arc (+theta)
@@ -302,8 +304,11 @@ const PANEL_VERT = /* glsl */ `
     // this vertex's own progress: delayed by its distance from the click point
     float dn = clamp(distance(uv, uClick) / 1.15, 0.0, 1.0);
     float lagD = mix(1.0 - dn, dn, uDir);
-    float ov = clamp(uOpen * 1.9 - 0.9 * lagD, 0.0, 1.08);
-    ov = ov < 1.0 ? ov * ov * (3.0 - 2.0 * ov) : ov; // eased per vertex, the overshoot kept
+    // eased per vertex; landed = exactly 1. The spring's overshoot is NOT passed on: the sheet
+    // flies metres to land just in front of the lens, so even 3% past the target threw it far
+    // towards the camera and back (a second zoom after the first)
+    float ov = clamp(uOpen * 1.9 - 0.9 * lagD, 0.0, 1.0);
+    ov = ov * ov * (3.0 - 2.0 * ov);
     float flight = sin(3.14159 * clamp(ov, 0.0, 1.0)); // 0 at rest and landed, 1 mid-air
     float flatK = max(uFlat, min(ov, 1.0));
     p = mix(p, flatP, flatK);
@@ -326,19 +331,31 @@ const PANEL_VERT = /* glsl */ `
 
     vec4 world = modelMatrix * vec4(p, 1.0);
     if (abs(uOpen) > 0.0001 || abs(uPull) > 0.0001) {
-      // the quad that covers the view at uDepth (square cover, so it covers the long side)
+      // the quad it lands on: the whole view (a hair over), centred at uDepth, so nothing of
+      // the tower shows round it. The cover itself is NOT blown up to it (a square cover filling
+      // a phone's height is a few pixels of it): it sits in the middle at ~62% of the long side,
+      // never less than the short side, and beyond it the sheet carries on as a darker, mirrored
+      // continuation of it (the fragment, through vCov)
       vec2 c = vec2(uFr.x + uFr.y, uFr.z + uFr.w) * 0.5 * uDepth;
-      float hs = max(uFr.y - uFr.x, uFr.w - uFr.z) * 0.5 * uDepth * 1.04;
-      vec4 coverW = uCamM * vec4(c + vec2(x, y) * hs, -uDepth, 1.0);
+      vec2 halfV = vec2(uFr.y - uFr.x, uFr.w - uFr.z) * 0.5;
+      float longH = max(halfV.x, halfV.y);
+      float shortH = min(halfV.x, halfV.y);
+      float hs = clamp(longH * 0.62, shortH * 1.02, longH * 1.04);
+      vec2 hq = halfV * 1.04;
+      vec4 coverW = uCamM * vec4(c + vec2(x, y) * hq * uDepth, -uDepth, 1.0);
+      vCov = 0.5 + (uv - 0.5) * mix(vec2(1.0), hq / hs, clamp(ov, 0.0, 1.0));
       world.xyz = mix(world.xyz, coverW.xyz, ov);
       // the pull: a bump round the click point, towards the camera
       float dc = distance(uv, uClick);
       float bump = exp(-dc * dc * 7.0);
       vec3 toCam = normalize(cameraPosition - world.xyz);
-      world.xyz += toCam * uPull * bump * mix(0.9, 0.12, clamp(uOpen, 0.0, 1.0));
+      // every bulge and arc below shrinks with how far this point still has to go: a fixed
+      // offset right in front of the lens looks huge (a point that had already landed swelled
+      // on towards the camera and back, like a second zoom after the first)
+      float travel = clamp((distance(cameraPosition, world.xyz) - uDepth) / 2.5, 0.0, 1.0);
+      world.xyz += toCam * uPull * bump * 0.9 * travel;
       // the paper: picked up by one point, the rest hangs (sags) and trails in an arc,
       // a soft wave runs through the sheet; all of it gone once it has landed
-      float travel = mix(1.0, 0.3, clamp(uOpen, 0.0, 1.0)); // smaller as it nears the lens
       world.xyz += toCam * flight * (0.1 + 0.5 * lagD) * travel;
       world.y -= flight * lagD * lagD * 0.55 * travel;
       world.xyz += toCam * flight * sin(dn * 7.0 - uTime * 7.5) * 0.09 * travel;
@@ -368,6 +385,7 @@ const PANEL_FRAG = /* glsl */ `
   uniform float uReveal;
   uniform vec2 uCrackC;
   varying vec2 vUv;
+  varying vec2 vCov;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   // 4x4 Bayer from two 2x2 levels: M2(x, y) = (2x + 3y) mod 4
@@ -404,7 +422,10 @@ const PANEL_FRAG = /* glsl */ `
     float edge = min(e.x, e.y);
     float frame = (1.0 - smoothstep(0.006, 0.012, edge)) * (1.0 - uOpen);
     float inner = mix(smoothstep(0.016, 0.02, edge), 1.0, uOpen);
-    vec2 cuv = mix((vUv - 0.02) / 0.96, vUv, uOpen);
+    // (opened, the sheet spans the view and the cover sits in its middle: beyond the cover's
+    // edge it is mirrored, so the backdrop runs on seamlessly to the screen's edges)
+    vec2 cuv = mix((vCov - 0.02) / 0.96, vCov, uOpen);
+    cuv = 1.0 - abs(1.0 - mod(cuv + 2.0, 2.0));
 
     // --- glitch: rows jump sideways (speed, the lock-on burst, the damaged tape) ---
     float tick = floor(uTime * 22.0);
@@ -461,6 +482,13 @@ const PANEL_FRAG = /* glsl */ `
     // opened: the cover dissolves into a darker dither (the album's colour), the backdrop
     vec3 back = dither3t(lum * 0.62, gl_FragCoord.xy, 0.6) * 0.8;
     col = mix(col, back, smoothstep(0.25, 0.9, uOpen));
+    // ...the cover itself bright, its mirrored continuation round it much darker, sinking
+    // further towards the screen's edges
+    vec2 ec = min(vCov, 1.0 - vCov);
+    float inCover = smoothstep(-0.06, 0.14, min(ec.x, ec.y));
+    float beyond = length(max(-ec, 0.0));
+    float around = mix(0.24, 1.0, inCover) * (1.0 - 0.6 * smoothstep(0.0, 0.4, beyond));
+    col *= mix(1.0, around, clamp(uOpen, 0.0, 1.0));
 
     col += mix(vec3(0.85, 0.95, 1.05), uCol * 1.15, 0.45 * uFocus) * frame * (0.5 + uBright * 0.9);
     // scanlines on the damaged tape
@@ -711,7 +739,7 @@ export default function Tower({ state }) {
         u.uOpen.value = mine ? sc.open : 0;
         u.uPull.value = mine ? sc.pull : 0;
         u.uDir.value = sc.dir;
-        u.uDim.value = !mine && sc.index >= 0 ? Math.min(Math.max(sc.open, 0), 1) * 0.9 : 0;
+        u.uDim.value = !mine && sc.index >= 0 ? Math.min(Math.max(sc.open, 0), 1) * 0.97 : 0;
         if (mine) {
           if (sc.uv) u.uClick.value.copy(sc.uv);
           u.uCamM.value.copy(camera.matrixWorld);

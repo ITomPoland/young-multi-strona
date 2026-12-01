@@ -1,7 +1,8 @@
 // The layout grid (index.css tokens) in px, for things drawn outside CSS (canvas, WebGL):
 // a hidden fixed probe resolves the clamp() tokens exactly as the page does.
-//   { cols, margin, gutter, col, left, right, top, bottom, width }
+//   { cols, margin, gutter, col, left, right, top, bottom, width, inkTop }
 //   left/right/top/bottom: the safe area's edges in viewport px; col: one column's width
+//   inkTop: the top of the header logo's mark (the header row's top line)
 export function readGrid() {
   const probe = document.createElement('div');
   probe.setAttribute('aria-hidden', 'true');
@@ -11,10 +12,16 @@ export function readGrid() {
   const gut = document.createElement('div');
   gut.style.cssText = 'width:var(--grid-gutter);height:0;';
   probe.appendChild(gut);
+  const ink = document.createElement('div');
+  ink.setAttribute('aria-hidden', 'true');
+  ink.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;left:0;width:0;height:0;top:var(--logo-ink-top);';
   document.body.appendChild(probe);
+  document.body.appendChild(ink);
   const r = probe.getBoundingClientRect();
   const gutter = gut.getBoundingClientRect().width;
+  const inkTop = ink.getBoundingClientRect().top;
   probe.remove();
+  ink.remove();
   const cols = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--grid-cols'), 10) || 4;
   const width = r.right - r.left;
   return {
@@ -26,7 +33,8 @@ export function readGrid() {
     right: r.right,
     top: r.top,
     bottom: r.bottom,
-    width
+    width,
+    inkTop: Number.isFinite(inkTop) && inkTop > 0 && inkTop < r.top ? inkTop : r.top
   };
 }
 

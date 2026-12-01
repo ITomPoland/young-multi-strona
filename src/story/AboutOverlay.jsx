@@ -65,14 +65,19 @@ function Chapter({ storyVh, chapter, range }) {
   // on down and takes it away
   useScanReveal(ref, storyVh, { inRange: [a - 2, a + 12], outRange: [b - 13, b - 2] });
   const opacity = useTransform(storyVh, (v) => (v > a - 3 && v < b - 1 ? 1 : 0));
-  // the words: split, each with its slot in the sweep (keys a little slower)
+  // the words: split, each with its slot in the sweep. The sweep starts once the scan has laid
+  // the text bare and its LAST word is fully lit a good beat (READ vh) before the scan takes the
+  // chapter away: a sentence never leaves half-read
   const tokens = [];
   chapter.words.forEach((part) => {
     const key = Array.isArray(part);
     (key ? part[0] : part).split(' ').forEach((w) => w && tokens.push({ w, key }));
   });
-  const sweep = [a + 4, a + 40];
-  const step = (sweep[1] - sweep[0]) / tokens.length;
+  const READ = 18;
+  const LIGHT = 4; // a word lights over this many word-steps
+  const sweep0 = a + 8;
+  const litBy = b - 13 - READ;
+  const step = (litBy - sweep0) / (tokens.length - 1 + LIGHT);
   return (
     <motion.article ref={ref} className="about-chapter" style={{ opacity }}>
       <ScanLine />
@@ -83,7 +88,7 @@ function Chapter({ storyVh, chapter, range }) {
       <p className="about-text">
         {tokens.map((t, i) => (
           <React.Fragment key={i}>
-            <Word storyVh={storyVh} a={sweep[0] + i * step} b={sweep[0] + i * step + step * 5} hl={t.key}>
+            <Word storyVh={storyVh} a={sweep0 + i * step} b={sweep0 + (i + LIGHT) * step} hl={t.key}>
               {t.w}
             </Word>{' '}
           </React.Fragment>

@@ -6,7 +6,9 @@
 //   - MULTI shares YOUNG's span, or is one column narrower each side when that is what
 //     lets the pair fill the height
 //   - between the two words (ink to ink): one gutter
-//   - landscape: the pair is as big as the safe area allows, centred in it
+//   - landscape: the pair is as big as the frame allows from the header row down: YOUNG's
+//     top is level with the header's logo mark (and SHOP / the menu), the pair ends above
+//     the fan banner
 //   - portrait / phones: full width, low over Multi's body, kept inside the safe area
 
 import { readGrid, colX, spanW } from '../../lib/gridMetrics';
@@ -73,20 +75,24 @@ export function renderTypographyCanvas(width, height, grid = readGrid()) {
     const centerY = height * (0.66 - 0.08 * t);
     top = Math.min(Math.max(centerY - lock.h / 2, grid.top), grid.bottom - lock.h);
   } else {
-    // === LANDSCAPE LOCKUP (behind Multi): the biggest pair of spans that fits the height ===
+    // === LANDSCAPE LOCKUP (behind Multi): the biggest pair of spans that fits between the
+    //     header row's top line (the logo mark's top) and the bottom of the safe area ===
+    const top0 = grid.inkTop ?? grid.top;
+    const roomH = grid.bottom - top0;
     for (let sY = n - (n % 2); sY >= 2; sY -= 2) {
       for (let sM = sY; sM >= Math.max(2, sY - 2); sM -= 2) {
         const p = pair(sY, sM);
-        if (p.h <= safeH && (!lock || p.h > lock.h)) lock = p;
+        if (p.h <= roomH && (!lock || p.h > lock.h)) lock = p;
       }
     }
     if (!lock) {
       // (a tiny, very wide window: even two columns are too tall)
       const p = pair(2, 2);
-      const k = (safeH - g) / (p.h - g);
-      lock = { ...p, fy: p.fy * k, fm: p.fm * k, h: safeH, k };
+      const k = (roomH - g) / (p.h - g);
+      lock = { ...p, fy: p.fy * k, fm: p.fm * k, h: roomH, k };
     }
-    top = grid.top + (safeH - lock.h) / 2;
+    // YOUNG's cap line on the header row; what is left over goes below MULTI
+    top = top0;
   }
 
   // screen px -> canvas px. The words are fitted again at the size they are drawn in the

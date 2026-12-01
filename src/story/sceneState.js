@@ -22,8 +22,13 @@ export function ensureScene(s) {
   return s.scene;
 }
 
+// From rest the lead (dir) flips at once: every vertex is landed (or home), so nothing jumps,
+// and the move back is the open played in reverse instead of a cross-fade between two leads
+const atRest = (sc) => Math.abs(sc.open - sc.target) < 0.002 && Math.abs(sc.vel) < 0.01;
+
 export function requestOpen(s, index, ndcX = 0, ndcY = 0) {
   const sc = ensureScene(s);
+  if (atRest(sc)) sc.dir = 1;
   sc.index = index;
   sc.target = 1;
   sc.ndc = [ndcX, ndcY];
@@ -31,15 +36,19 @@ export function requestOpen(s, index, ndcX = 0, ndcY = 0) {
 }
 
 export function requestClose(s) {
-  ensureScene(s).target = 0;
+  const sc = ensureScene(s);
+  if (atRest(sc)) sc.dir = 0;
+  sc.target = 0;
 }
 
 export function stepScene(sc, dt) {
   // a few sub-steps keep the spring stable at low frame rates
   const n = 4;
   const h = dt / n;
+  // the way back is critically damped: it settles home without bouncing past it
+  const zeta = sc.target ? ZETA : 1;
   for (let k = 0; k < n; k++) {
-    const acc = (sc.target - sc.open) * W * W - 2 * ZETA * W * sc.vel;
+    const acc = (sc.target - sc.open) * W * W - 2 * zeta * W * sc.vel;
     sc.vel += acc * h;
     sc.open += sc.vel * h;
   }

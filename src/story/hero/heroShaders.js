@@ -427,13 +427,17 @@ export const COMPOSITE_FRAG = /* glsl */ `
     // === GLOW: HDR overflow (grout light, settled dust, light through the hole) ===
     // Suppressed cleanly inside the bright Alabaster B-Side Showroom so whites stay razor-crisp
     vec3 over = max(centerTex.rgb - 1.0, 0.0);
+    // (uGlowTaps: 2 = both rings, 1 = the inner ring only, a little stronger: the adaptive
+    // quality's last step on a slow GPU; 0 = none)
     if (uGlowTaps > 0.5 && uInvert < 0.98) {
       vec2 px = 1.0 / uRes;
+      bool outer = uGlowTaps > 1.5;
+      float wIn = outer ? 0.32 : 0.44;
       for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.785398;
         vec2 o = vec2(cos(a), sin(a));
-        over += max(texture2D(tScene, sampleUv + o * px * 9.0 * uDpr).rgb - 1.0, 0.0) * 0.32;
-        over += max(texture2D(tScene, sampleUv + o * px * 22.0 * uDpr).rgb - 1.0, 0.0) * 0.16;
+        over += max(texture2D(tScene, sampleUv + o * px * 9.0 * uDpr).rgb - 1.0, 0.0) * wIn;
+        if (outer) over += max(texture2D(tScene, sampleUv + o * px * 22.0 * uDpr).rgb - 1.0, 0.0) * 0.16;
       }
     }
     col += over * mix(vec3(0.72, 0.92, 1.0), vec3(0.95, 0.97, 0.98), uInvert) * 0.55 * (1.0 - uInvert * 0.65);

@@ -131,20 +131,31 @@ export default function PixelCursor() {
     const html = document.documentElement;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    // one art pixel = a whole number of device pixels (2 css px on a 1x screen)
-    const scale = { dpr: 1, px: 2 };
+    // one art pixel = a whole number of device pixels. How many follows the screen: ~1 css px
+    // on a small laptop / tablet (the system cursor's size), 2 on a desktop, 3 on a big
+    // monitor or TV (the frame measured like a 16:9 picture, so ultrawide does not count)
+    const scale = { dpr: 1, px: 0 };
     let hot = { arrow: ARROW.hot, hand: HAND.hot };
+    const cssPerArt = () => {
+      const frame = Math.min(window.innerWidth, (window.innerHeight * 16) / 9);
+      return Math.min(Math.max(frame / 900, 1), 3);
+    };
     const repaint = () => {
-      scale.dpr = window.devicePixelRatio || 1;
-      scale.px = Math.max(1, Math.round(2 * scale.dpr));
+      const dpr = window.devicePixelRatio || 1;
+      const px = Math.max(1, Math.round(cssPerArt() * dpr));
+      if (px === scale.px && dpr === scale.dpr) return;
+      scale.dpr = dpr;
+      scale.px = px;
       paint(arrowRef.current, ARROW, scale);
       paint(handRef.current, HAND, scale);
       const u = scale.px / scale.dpr;
+      root.style.setProperty('--art-px', `${u}px`);
       hot = { arrow: [ARROW.hot[0] * u, ARROW.hot[1] * u], hand: [HAND.hot[0] * u, HAND.hot[1] * u] };
     };
     repaint();
     const dprMq = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
     dprMq.addEventListener('change', repaint);
+    window.addEventListener('resize', repaint, { passive: true });
 
     let clickable = BASE_CLICKABLE;
     let sheetCount = -1;
@@ -226,6 +237,7 @@ export default function PixelCursor() {
       cancelAnimationFrame(raf);
       html.classList.remove('has-pixel-cursor');
       dprMq.removeEventListener('change', repaint);
+      window.removeEventListener('resize', repaint);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);

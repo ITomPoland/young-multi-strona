@@ -31,8 +31,10 @@ const smin = (a, b, k) => {
   return Math.min(a, b) - h * h * k * 0.25;
 };
 
-// a 2D outline (sdf < 0 inside) extruded to a slab: points on its front and back faces and
-// round its rim; `bump(x, y)` raises details on the front face
+// a 2D outline (sdf < 0 inside) extruded to a slab: points on its front face and round its
+// rim; `bump(x, y)` raises details on the front face. No back face: the dots are see-through,
+// so a back face showed as a second copy of the outline sliding behind the first as the shape
+// swayed (two layers); the rim alone carries the thickness
 function slab(count, sdf, bounds, thick, bump, rand) {
   const out = new Float32Array(count * 3);
   const [x0, x1, y0, y1] = bounds;
@@ -48,10 +50,8 @@ function slab(count, sdf, bounds, thick, bump, rand) {
     let z;
     if (d > -0.004 && r < 0.3) {
       z = (rand() - 0.5) * thick; // the rim
-    } else if (r < 0.82) {
-      z = thick / 2 + bump(x, y); // the front face
     } else {
-      z = -thick / 2; // the back
+      z = thick / 2 + bump(x, y); // the front face
     }
     out[k * 3] = x;
     out[k * 3 + 1] = y;
@@ -156,10 +156,11 @@ function logo(count, rand, image) {
     const x = box[0] + (box[1] - box[0]) * rand();
     const y = box[2] + (box[3] - box[2]) * rand();
     if (!at(x, y)) continue;
-    // near an edge of the mark: some dots on its sides (the extrusion)
+    // near an edge of the mark: some dots on its sides (the extrusion); the rest on its front
+    // (no back face: see slab)
     const edge = !at(x + 2, y) || !at(x - 2, y) || !at(x, y + 2) || !at(x, y - 2);
     const r = rand();
-    const z = edge && r < 0.35 ? (rand() - 0.5) * T : r < 0.85 ? T / 2 : -T / 2;
+    const z = edge && r < 0.35 ? (rand() - 0.5) * T : T / 2;
     out[k * 3] = (x - cx) * sx;
     out[k * 3 + 1] = -(y - cy) * sx;
     out[k * 3 + 2] = z;

@@ -292,7 +292,9 @@ export default function StoryDirector({ storyVh, state }) {
     // from rest (no kick), fastest a third of the way, then a long brake: 1 - (1-t)^3 (1+3t)
     s.revPull = 1 - Math.pow(1 - pullT, 3) * (1 + 3 * pullT);
     s.revScan = smooth(REVEAL.scan[0], REVEAL.scan[1], vhReal);
-    s.revHold = smooth(REVEAL.hold[0] - 10, REVEAL.hold[0] + 10, vhReal);
+    // the hold's framing comes in WHILE the laser runs down (from half-way through the scan to
+    // well into the hold), not as a separate pull-back once it has finished
+    s.revHold = smooth((REVEAL.scan[0] + REVEAL.scan[1]) / 2, REVEAL.hold[0] + 30, vhReal);
     s.portal = 0;
     // S8: the studio keeps its clean look round the hole (the hole itself is the dithered hero);
     // once we have landed the hero frame is the world's, dithered as on the first screen

@@ -227,6 +227,8 @@
      box (0.82) ends 0.047em above its baseline, the platforms' line box ends ~0.26em below
      theirs (measured), so it hangs that much past the row */
   margin-bottom: calc(-1 * (var(--title-size) * 0.047 + var(--fs-small) * 0.26));
+  /* ...and the exact rest, measured (StorySection.jsx: the two baselines) */
+  translate: 0 var(--meta-nudge, 0px);
   display: flex;
   flex-direction: column;
   gap: calc(var(--unit) * 4);
@@ -589,7 +591,8 @@
   font-weight: 500;
   font-size: var(--fs-label);
   color: rgba(228, 238, 242, 0.6);
-  transition: opacity 0.4s ease;
+  /* (back in only once the scene's own title has gone: no cross-fade on the same spot) */
+  transition: opacity 0.5s ease 0.35s;
 }
 
 .story-albums-index {
@@ -600,7 +603,7 @@
   width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
   container-type: inline-size;
   pointer-events: auto;
-  transition: opacity 0.4s ease;
+  transition: opacity 0.5s ease 0.35s;
 }
 
 /* tablet landscape (8 columns): keep the list in the left half so the 3D cover owns the right */
@@ -621,6 +624,7 @@
 .story-albums-index.is-hidden {
   opacity: 0;
   pointer-events: none;
+  transition: opacity 0.35s ease;
 }
 
 .story-albums-list {
@@ -1428,12 +1432,13 @@
   outline: none;
 }
 
-/* the box's controls: the middle columns */
+/* the box's controls: the two middle columns, one button on each column's left line
+   (a subgrid of the bar's own columns) */
 .merch-ctrl {
   grid-column: 6 / 8;
-  justify-self: center;
-  display: flex;
-  gap: calc(var(--unit) * 3);
+  display: grid;
+  grid-template-columns: subgrid;
+  justify-items: start;
 }
 
 .merch-btn {
@@ -1505,8 +1510,6 @@
   .merch-ctrl {
     grid-column: 1 / 3;
     grid-row: 2;
-    justify-self: start;
-    gap: calc(var(--unit) * 2.5);
   }
 
   .merch-buy {
@@ -1548,8 +1551,6 @@
   .merch-ctrl {
     grid-column: 4 / 6;
     grid-row: 1;
-    justify-self: center;
-    gap: calc(var(--unit) * 2);
   }
 
   .merch-buy {
@@ -1568,8 +1569,11 @@
     grid-column: 1 / 3;
   }
 
+  /* (one column only: the two buttons share it) */
   .merch-ctrl {
     grid-column: 3 / 4;
+    display: flex;
+    gap: calc(var(--unit) * 2);
   }
 
   .merch-buy {
@@ -1610,4 +1614,19 @@
   font-size: var(--fs-label);
   letter-spacing: var(--tr-label);
   color: rgba(140, 217, 242, 0.76);
+}
+
+/* ?perf: the adaptive quality's read-out (dev / testing aid) */
+.perf-hud {
+  position: fixed;
+  left: 8px;
+  bottom: 48px;
+  z-index: 10000;
+  margin: 0;
+  padding: 6px 8px;
+  font: 11px/1.35 ui-monospace, Consolas, monospace;
+  color: #8ff0ff;
+  background: rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  white-space: pre;
 }

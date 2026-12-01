@@ -17,7 +17,7 @@ export const STORY_CHAPTERS = [
   { id: 'single', vh: 145, anchor: 'nowa-piosenka', anchorAt: 0.15 }, // S3: bullet time + the single
   { id: 'turn', vh: 140 }, // S4: speed ramp, through the hole, 180° -> the room seen from behind
   { id: 'albums', vh: 350, anchor: 'dyskografia', anchorAt: 0.2 }, // S5: 4 albums + LOST MEDIA (it ends on LOST MEDIA)
-  { id: 'reveal', vh: 330, anchor: 'o-mnie', anchorAt: 0.36 }, // S6: sunglasses reflection -> Multi's head -> "o mnie"
+  { id: 'reveal', vh: 440, anchor: 'o-mnie', anchorAt: 0.3 }, // S6: sunglasses reflection -> Multi's head -> "o mnie"
   { id: 'merch', vh: 460, anchor: 'merch', anchorAt: 0.48 }, // S7: DVD Box reveal + hold + Hidden Track #21 CD VFX exit
   { id: 'echo', vh: 230, anchor: 'kontakt', anchorAt: 0.0 } // S8: the box was on an old TV: pull back into the room, teletext = contact, the TV switches to the hero, fly in -> the page loops
 ];
@@ -208,7 +208,8 @@ export function albumFocus(storyVh) {
 export const REVEAL = (() => {
   const [a, b] = CHAPTER_RANGES.reveal;
   // the albums chapter ends exactly on LOST MEDIA: the screen turns into the glass right there
-  return { switch: a + 4, pull: [a + 14, a + 88], scan: [a + 80, a + 116], hold: [a + 116, b - 14], end: b };
+  // (the scan takes its time: ~50 vh, and the hold is long enough to read every chapter)
+  return { switch: a + 4, pull: [a + 14, a + 88], scan: [a + 80, a + 130], hold: [a + 130, b - 14], end: b };
 })();
 
 // S7: LOST MEDIA CD (DVD BOX REVEAL) — THE FLOOR ITSELF IS THE DVD BOX!
@@ -265,14 +266,18 @@ export function echoWorldVh(vh) {
 // ABOUT.morph(vh): 0 head, 1 pad, 2 vinyl, 3 YFL logo (stays YFL as camera dives into floor portal!).
 export const ABOUT = (() => {
   const h = REVEAL.hold[0];
+  // each chapter: scanned in, its words light up, a beat with all of it lit (time to read
+  // the end of the sentence), then scanned out (see AboutOverlay: the timings inside a chapter
+  // are proportional to its length)
+  const L = 80;
   const chapters = [
-    [h + 14, h + 62],
-    [h + 62, h + 110],
-    [h + 110, h + 160]
+    [h + 14, h + 14 + L],
+    [h + 14 + L, h + 14 + 2 * L],
+    [h + 14 + 2 * L, h + 14 + 3 * L + 6]
   ];
-  const stats = [h + 156, h + 176];
-  // 0->1 pad, 1->2 vinyl, 2->3 YFL logo
-  const steps = chapters.map((c) => c[0]).map((v) => [v - 7, v + 11]);
+  const stats = [h + 14 + 3 * L + 2, h + 14 + 3 * L + 28];
+  // 0->1 pad, 1->2 vinyl, 2->3 YFL logo (a slower pour, over the old sentence's exit)
+  const steps = chapters.map((c) => c[0]).map((v) => [v - 10, v + 16]);
   return {
     intro: [h - 12, h + 8], // "scan complete", the name decodes
     chapters,

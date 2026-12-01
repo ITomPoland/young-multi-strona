@@ -35,7 +35,7 @@
 
 /* a press: the sprite drops one art pixel, like an old system's click */
 .pixel-cursor.is-down canvas {
-  translate: 0 2px;
+  translate: 0 var(--art-px, 2px);
 }
 
 .pixel-cursor.is-hidden {

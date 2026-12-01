@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { makeHeadGeometry, makeNeckGeometry, makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
 import { loadHeadAsset, HEAD_FIT, PHOTO_FIT } from './headAsset';
+import { gpuClass } from '../gpuInfo';
 import { ABOUT } from '../story.config';
 import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
 import { createParticleSim, packHeadParticles, packShapeTexture, SHAPE_CENTER } from './particleSim';
@@ -53,8 +54,12 @@ const RIM = new THREE.Color(0.55, 0.85, 0.95); // the studio's turquoise rim lig
 const HY_END = 0.056; // the reflection's final scale: metres of glass per unit of the world's NDC (vertical)
 const POINTS = 90000;
 const VISOR_POINTS = 10000;
-const SIM_SIZE_DESKTOP = 352; // 123,904 living GPGPU particles
-const SIM_SIZE_MOBILE = 224;  // 50,176 living GPGPU particles on touch/mobile
+// living GPGPU particles, by GPU (the dots file has 260k: no duplicates). The sim and the dots
+// cost per particle, every frame: a laptop's integrated chip gets fewer, a bit bigger
+const SIM_SIZE_DESKTOP = 480; // 230,400 on a discrete GPU
+const SIM_SIZE_INTEGRATED = 352; // 123,904 on an integrated one (Intel UHD / Iris, AMD APU)
+const SIM_SIZE_MOBILE = 288; // 82,944 on touch / mobile
+const DOT_PX = { [SIM_SIZE_DESKTOP]: 3.0, [SIM_SIZE_INTEGRATED]: 3.4, [SIM_SIZE_MOBILE]: 3.8 };
 
 // ---------------- shaders ----------------
 const HEAD_VERT = /* glsl */ `
@@ -137,6 +142,33 @@ const HEAD_FRAG = /* glsl */ `
     vec2 puv = photoUv(vHead);
     float pw = photoW(normalize(vHeadN), puv);
     vec3 photo = texture2D(tPhoto, clamp(puv, 0.0, 1.0)).rgb;
+    // THE FRINGE. The model's dreads don't fall exactly where the photo's do, so a strand in
+    // front of the glasses could pick up the black glass (or a gap) between the photo's white
+    // dreads: striped black and white. There it takes the brightest dread nearby on the photo,
+    // and never less than a lit white strand. Only in front: up top the roots stay dark
+    vec2 ppx = vec2(puv.x, 1.0 - puv.y) * uPhotoFit.w; // photo px
+    // over the glass: from just above it to the tips; beside it (the dreads framing the face,
+    // past the glass's ends) further down, but not into the fur collar
+    float overGlass = smoothstep(380.0, 600.0, ppx.y) * (1.0 - smoothstep(960.0, 1040.0, ppx.y))
+      * smoothstep(400.0, 480.0, ppx.x) * (1.0 - smoothstep(1450.0, 1530.0, ppx.x));
+    float side = max(1.0 - smoothstep(470.0, 540.0, ppx.x), smoothstep(1380.0, 1450.0, ppx.x))
+      * smoothstep(380.0, 600.0, ppx.y) * (1.0 - smoothstep(1080.0, 1160.0, ppx.y))
+      * smoothstep(220.0, 300.0, ppx.x) * (1.0 - smoothstep(1700.0, 1780.0, ppx.x));
+    float fringe = max(overGlass, side);
+    if (fringe > 0.001) {
+      vec3 best = photo;
+      float bestL = dot(photo, vec3(0.299, 0.587, 0.114));
+      for (int i = -4; i <= 4; i++) {
+        for (int j = -1; j <= 1; j++) {
+          vec2 o = vec2(float(i) * 13.0, float(j) * 18.0) / uPhotoFit.w;
+          vec3 c = texture2D(tPhoto, clamp(puv + o, 0.0, 1.0)).rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          if (l > bestL) { best = c; bestL = l; }
+        }
+      }
+      vec3 strand = vec3(0.62, 0.68, 0.7) * (0.3 + 0.8 * key + 0.15 * fill);
+      photo = mix(photo, max(best * 0.88, strand), fringe);
+    }
     vec3 unseen = vec3(0.008, 0.01, 0.012) + uRim * rim * 0.55;
     vec3 col = mix(plain, mix(unseen, photo * 1.3 + uRim * rim * 0.22, pw), uHasPhoto);
     col *= spotK(vHead);
@@ -561,15 +593,19 @@ export default function Studio({ state }) {
   const headGroup = useRef();
   const studioState = useRef({ cloudEnergy: 0 });
   const follow = useRef({
-    u: 0, v: 0, journey: 0, journeyV: 0, exit: 0, exitV: 0, yaw: 0, pitch: 0, m: 0, mv: 0,
+    u: 0, v: 0, h: 0, hv: 0, journey: 0, journeyV: 0, exit: 0, exitV: 0, yaw: 0, pitch: 0, m: 0, mv: 0,
     cx: 0, cy: 0, pointerSeen: false, cursorOn: 0, cursorSpd: 0,
     hasHit: false, prevHit: new THREE.Vector3(), swipeVel: new THREE.Vector3()
   });
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
 
-  // GPGPU ping-pong particle physics engine (desktop: 352^2 = 123,904 particles; touch: 224^2 = 50,176)
+  // GPGPU ping-pong particle physics engine (sized by the GPU: see SIM_SIZE_*)
   const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-  const sim = useMemo(() => createParticleSim(gl, isTouch ? SIM_SIZE_MOBILE : SIM_SIZE_DESKTOP), [gl, isTouch]);
+  const simSize = isTouch ? SIM_SIZE_MOBILE : gpuClass(gl).integrated ? SIM_SIZE_INTEGRATED : SIM_SIZE_DESKTOP;
+  const sim = useMemo(() => createParticleSim(gl, simSize), [gl, simSize]);
+  useEffect(() => {
+    state.current.simCount = simSize * simSize; // (for the ?perf read-out)
+  }, [state, simSize]);
   const simNeedsReset = useRef(true);
   useEffect(() => () => sim?.dispose(), [sim]);
 
@@ -674,7 +710,7 @@ export default function Studio({ state }) {
           uBoxScanOn: { value: 0 },
           uTime: { value: 0 },
           uDpr: { value: 1 },
-          uPx: { value: isTouch ? 4.3 : 3.4 },
+          uPx: { value: DOT_PX[simSize] }, // (smaller dots, many more of them: the face reads)
           uMorph: { value: 0 },
           uShapeC: { value: SHAPE_CENTER.clone() },
           uSpin: { value: 0 },
@@ -689,7 +725,7 @@ export default function Studio({ state }) {
         uniforms: { uRim: rim }
       })
     };
-  }, [sim, isTouch]);
+  }, [sim, simSize]);
 
   const glasses = useMemo(
     () =>
@@ -888,6 +924,8 @@ export default function Studio({ state }) {
       F.pitch = 0;
       F.m = ABOUT.morph(s.vh ?? 0);
       F.mv = 0;
+      F.h = s.revHold ?? 0;
+      F.hv = 0;
       F.cx = s.pointer.x;
       F.cy = s.pointer.y;
       F.hasHit = false;
@@ -906,6 +944,11 @@ export default function Studio({ state }) {
       const acc = (s.revPull - F.u) * W * W - 2 * 0.9 * W * F.v;
       F.v += acc * (d / n);
       F.u += F.v * (d / n);
+      // the hold's framing (the camera eases back so the head and the text fit): critically
+      // damped and slower, so the move after the scan is a long glide, never a jerk
+      const hAcc = ((s.revHold ?? 0) - F.h) * 3.2 * 3.2 - 2 * 3.2 * F.hv;
+      F.hv += hAcc * (d / n);
+      F.h += F.hv * (d / n);
       // ONE critically damped spring for the entire S6->S7 journey = zero mid-flight hitch or stop!
       const jAcc = (targetJourney - F.journey) * WJ * WJ - 2 * 0.96 * WJ * F.journeyV;
       F.journeyV += jAcc * (d / n);
@@ -927,7 +970,7 @@ export default function Studio({ state }) {
     // the head: looks off to its right, turns to the camera as it arrives; in the hold it
     // follows the cursor; settles quietly as camera dives beneath the floor
     const p = s.pointer;
-    const hold = s.revHold ?? 0;
+    const hold = clamp01(F.h ?? s.revHold ?? 0);
     const headFollow = hold * (1 - smooth(0.0, 0.14, j));
     const k = 1 - Math.exp(-d * 3);
     F.yaw += (-0.24 * (1 - smooth(0.55, 1.0, u)) + p.sx * 0.28 * headFollow - F.yaw) * k;
@@ -1006,10 +1049,13 @@ export default function Studio({ state }) {
       const merchCy = (merchY0 + merchY1) * 0.5;
       const merchTan = Math.tan(17 * DEG); // final FOV = 34 deg
       const distBoxH = 7.35 / (Math.max(merchFh * 0.84, 0.22) * 2 * merchTan);
-      const distBoxW = 5.6 / (0.86 * 2 * merchTan * Math.max(aspect, 0.35));
+      // (portrait: the box a little narrower, so LOST / MEDIA behind it show above and below it)
+      const boxWFrac = aspect < 1.15 ? 0.68 : 0.86;
+      const distBoxW = 5.6 / (boxWFrac * 2 * merchTan * Math.max(aspect, 0.35));
       const finalDist = Math.max(17.8, distBoxH, distBoxW);
       const boxWorldY = SHOWROOM_FLOOR_Y - 0.20;
       const merchVisH = finalDist * 2 * merchTan;
+      s.merchBoxFrac = 7.35 / merchVisH; // the box's height as a share of the view (MerchBackdropType)
       const merchNdcY = 1 - merchCy * 2;
       const dockOffset = merchNdcY * (merchVisH * 0.5);
       const orbX = (-p.sx * (1.05 * wide + 0.35 * (1 - wide)) + Math.sin(time * 0.34) * 0.08) * settleOrb;

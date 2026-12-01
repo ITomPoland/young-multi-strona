@@ -27,37 +27,60 @@ const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const easeOutQuart = (t) => 1 - (1 - t) ** 4;
 const easeInCubic = (t) => t * t * t;
 
-// LOST MEDIA's INK exactly as wide as the canvas (L's left edge on x = 0, A's right edge on
-// the canvas's right edge: the plane spans the grid's margins, so the letters do too); the
-// canvas as tall as the letters (plus a little room), so nothing is cut at the top or bottom
-// once they have landed. Each letter's x, for drawing them one by one (prefix widths keep the
-// kerning).
+// Each line's INK exactly as wide as the canvas (its first letter's left edge on x = 0, its
+// last letter's right edge on the canvas's right edge: the plane spans the grid's margins, so
+// the letters do too); the canvas as tall as the letters (plus a little room), so nothing is
+// cut at the top or bottom once they have landed. Each letter's x, for drawing them one by one
+// (prefix widths keep the kerning).
+// Wide screens: one line, wall to wall. Portrait / narrow screens: one line there would be a
+// thin strip the box hides completely, so it is stacked, LOST over MEDIA, each line wall to
+// wall: LOST rises above the box, MEDIA runs out below it.
 const FONT = (px) => `700 ${px}px "Antonio", sans-serif`;
+const STACK_MAX_ASPECT = 1.15;
 
-function layoutType(canvas) {
+// centerGap (stacked only, canvas px): the distance between the two lines' centres; the
+// lines are set so the box covers the lower half of LOST and the upper half of MEDIA
+function layoutType(canvas, stacked, centerGap = 0) {
   const ctx = canvas.getContext('2d');
-  const size = fitToWidth(TEXT, FONT, CANVAS_W);
-  const ink = inkBox(TEXT, FONT, size);
-  const font = FONT(size);
-  ctx.font = font;
-  const asc = ink.asc * size;
-  const desc = ink.desc * size;
-  const glyphH = asc + desc;
-  const h = Math.ceil(glyphH * (1 + 2 * PAD));
-  const x0 = ink.left * size; // the pen, so the ink starts on x = 0
-  const chars = [...TEXT].map((ch, i) => ({ ch, x: x0 + ctx.measureText(TEXT.slice(0, i)).width }));
+  const lines = (stacked ? ['LOST', 'MEDIA'] : [TEXT]).map((text) => {
+    const size = fitToWidth(text, FONT, CANVAS_W);
+    const ink = inkBox(text, FONT, size);
+    ctx.font = FONT(size);
+    const x0 = ink.left * size; // the pen, so the ink starts on x = 0
+    return {
+      text,
+      size,
+      font: FONT(size),
+      asc: ink.asc * size,
+      desc: ink.desc * size,
+      xs: [...text].map((_, i) => x0 + ctx.measureText(text.slice(0, i)).width)
+    };
+  });
+  // between the lines (ink to ink): a sliver at least, like the hero's YOUNG / MULTI; stacked
+  // round the box, as far apart as its height
+  const halves = stacked ? (lines[0].asc + lines[0].desc + lines[1].asc + lines[1].desc) / 2 : 0;
+  const gap = stacked ? Math.max(lines[0].size * 0.06, centerGap - halves) : 0;
+  const glyphH = lines.reduce((sum, l) => sum + l.asc + l.desc, 0) + gap * (lines.length - 1);
+  const pad = glyphH * PAD;
+  const h = Math.ceil(glyphH + 2 * pad);
+  const chars = [];
+  let y = pad;
+  lines.forEach((l) => {
+    const base = y + l.asc;
+    [...l.text].forEach((ch, i) => chars.push({ ch, x: l.xs[i], base, font: l.font, top: y, bottom: base + l.desc }));
+    y = base + l.desc + gap;
+  });
   canvas.width = CANVAS_W; // (resizing clears it and resets the context)
   canvas.height = h;
-  return { font, h, base: (h - glyphH) / 2 + asc, chars, stroke: Math.max(2, size * 0.012) };
+  return { h, chars, centerGap, stroke: Math.max(2, lines[0].size * 0.012) };
 }
 
-// the letters at in-progress pin and out-progress pout: each rises in from under the canvas's
+// the letters at in-progress pin and out-progress pout: each rises in from under its line's
 // bottom edge (which masks it) after the one before, its outlined copies lagging behind it, and
-// leaves upward the same way. Settled, it is just the solid line.
+// leaves upward the same way. Settled, it is just the solid line(s).
 function drawType(canvas, L, pin, pout) {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = L.font;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
   ctx.lineWidth = L.stroke;
@@ -69,8 +92,14 @@ function drawType(canvas, L, pin, pout) {
     const b = easeInCubic(local(pout, i, k));
     return (1 - a) * L.h - b * L.h;
   };
-  L.chars.forEach(({ ch, x }, i) => {
+  L.chars.forEach(({ ch, x, base, font, top, bottom }, i) => {
     if (ch === ' ') return;
+    ctx.save();
+    // each line is its own window: a letter rising in is masked by its line's bottom edge
+    ctx.beginPath();
+    ctx.rect(0, top - L.h * 0.02, canvas.width, bottom - top + L.h * 0.04);
+    ctx.clip();
+    ctx.font = font;
     const y0 = yAt(i, 0);
     // the trail: only while the letter moves, fading the further back
     for (let k = GHOSTS; k >= 1; k--) {
@@ -78,11 +107,12 @@ function drawType(canvas, L, pin, pout) {
       if (Math.abs(y - y0) < 0.5) continue;
       ctx.globalAlpha = 0.9 * (1 - k / (GHOSTS + 1));
       ctx.strokeStyle = KEY;
-      ctx.strokeText(ch, x, L.base + y);
+      ctx.strokeText(ch, x, base + y);
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(ch, x, L.base + y0);
+    ctx.fillText(ch, x, base + y0);
+    ctx.restore();
   });
   ctx.globalAlpha = 1;
 }
@@ -108,22 +138,34 @@ export default function MerchBackdropType({ state }) {
   }, []);
 
   const cache = useMemo(() => ({ w: 0, share: 0.94, aspect: 0.25, L: null, key: '' }), []);
+  const stacked = size.width / Math.max(size.height, 1) < STACK_MAX_ASPECT;
 
   useEffect(() => {
     const draw = () => {
-      cache.L = layoutType(canvas);
+      cache.L = layoutType(canvas, stacked);
       cache.aspect = cache.L.h / CANVAS_W;
       cache.key = ''; // (redraw on the next frame)
       tex.dispose(); // (the canvas changed size: let three re-allocate the texture)
     };
     draw();
-    document.fonts?.load('700 200px "Antonio"').then(draw).catch(() => {});
+    let live = true;
+    document.fonts
+      ?.load('700 200px "Antonio"')
+      .then(() => live && draw())
+      .catch(() => {});
     return () => {
+      live = false;
+    };
+  }, [canvas, tex, cache, stacked]);
+
+  useEffect(
+    () => () => {
       tex.dispose();
       mat.dispose();
       mesh.geometry.dispose();
-    };
-  }, [canvas, tex, mat, mesh, cache]);
+    },
+    [tex, mat, mesh]
+  );
 
   useFrame(() => {
     const s = state.current;
@@ -135,7 +177,9 @@ export default function MerchBackdropType({ state }) {
     mesh.visible = Boolean(s.studioOn && cam && cache.L && pin > 0 && pout < 1);
     if (!mesh.visible) return;
     // (a little brighter while it moves, so the trail reads; faint once it stands)
-    mat.opacity = 0.16 + 0.14 * Math.sin(Math.PI * pin) + 0.14 * Math.sin(Math.PI * pout);
+    // (stacked, most of it is behind the box: what shows round it is a little brighter)
+    const rest = stacked ? 0.3 : 0.22;
+    mat.opacity = rest + 0.14 * Math.sin(Math.PI * pin) + 0.14 * Math.sin(Math.PI * pout);
     const key = `${pin.toFixed(3)}|${pout.toFixed(3)}`;
     if (key !== cache.key) {
       cache.key = key;
@@ -153,6 +197,17 @@ export default function MerchBackdropType({ state }) {
     if (cache.w !== size.width) {
       cache.share = readGrid().width / Math.max(size.width, 1);
       cache.w = size.width;
+    }
+    // stacked: LOST and MEDIA as far apart as the box is tall (on screen -> canvas px)
+    if (stacked && s.merchBoxFrac) {
+      const canvasPerPx = CANVAS_W / Math.max(cache.share * size.width, 1);
+      const want = s.merchBoxFrac * size.height * 0.9 * canvasPerPx;
+      if (Math.abs(want - (cache.L.centerGap || 0)) > 6) {
+        cache.L = layoutType(canvas, true, want);
+        cache.aspect = cache.L.h / CANVAS_W;
+        cache.key = '';
+        tex.dispose();
+      }
     }
     const w = viewW * cache.share;
     mesh.scale.set(w, w * cache.aspect, 1);

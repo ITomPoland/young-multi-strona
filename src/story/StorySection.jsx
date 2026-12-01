@@ -54,6 +54,41 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
     document.documentElement.style.setProperty('--story-scroll-vh', String(STORY_SCROLL_VH));
   }, []);
 
+  // The meta's last line (the platforms) ends on RA2EM's baseline. CSS can only guess where
+  // two fonts' baselines fall inside their line boxes, so measure both (a zero-size inline
+  // box sits exactly on its line's baseline) and nudge the meta by the difference.
+  useEffect(() => {
+    const front = titleFrontRef.current;
+    const meta = metaRef.current;
+    if (!front || !meta) return undefined;
+    const grid = meta.parentElement;
+    const baseline = (el) => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+      el.appendChild(probe);
+      const y = probe.getBoundingClientRect().top;
+      probe.remove();
+      return y;
+    };
+    const measure = () => {
+      const stream = meta.querySelector('.story-stream:last-child');
+      // side by side only: stacked (portrait) the meta sits under the title, not beside it
+      const beside = getComputedStyle(meta).alignSelf === 'end';
+      if (!stream || !beside) {
+        grid.style.removeProperty('--meta-nudge');
+        return;
+      }
+      const current = parseFloat(grid.style.getPropertyValue('--meta-nudge')) || 0;
+      const d = baseline(front) - (baseline(stream) - current);
+      grid.style.setProperty('--meta-nudge', `${Math.round(d * 10) / 10}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(grid);
+    document.fonts?.ready.then(measure).catch(() => {});
+    return () => ro.disconnect();
+  }, []);
+
   return (
     <>
       <section
