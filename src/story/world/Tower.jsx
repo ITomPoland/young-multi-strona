@@ -43,11 +43,23 @@ const TICKERS = [
   { twist: 1, h: 0.36, speed: 0.018, ph: [0.0, 1.7, 4.1, 0.6, 2.3, 0.9, 3.3] },
   { twist: -1, h: 0.5, speed: -0.012, ph: [2.9, 0.4, 1.2, 3.8, 5.1, 2.2, 0.3] }
 ];
-const RIBBON_Q = [-1.9, TOWER_PANELS - 1 + 0.95]; // from before the wound to past the last panel
+// they grow out of the wound (above and below it) and run on past the last panel. They used to
+// start further round, behind the tower: that tail, seen edge-on at the tower's silhouette next
+// to the wound, was a thin bright line hanging by the hole
+const RIBBON_Q = [-1.3, TOWER_PANELS - 1 + 0.95];
 const RIBBON_SEGS_PER_Q = 120;
 const R_BEHIND = BILL_R - 0.4; // behind a cover (the skin is 0.15 further in)
-const R_FRONT = BILL_R + 0.75; // in front of a cover (clear of it coming forward in focus)
-const COVER_CLEAR = [BILL_H / 2 + 0.05, BILL_H / 2 + 0.45]; // height off a cover's centre: behind -> may come in front
+const R_FRONT = BILL_R + 0.95; // in front of a cover (clear of it coming forward in focus + the speed bulge)
+// height off a cover's centre: behind -> may come in front. Measured to the ribbon's CENTRE, so
+// it allows for the ribbon's own half width, its bank and the cover's bob: the edge never cuts it
+const COVER_CLEAR = [BILL_H / 2 + 0.42, BILL_H / 2 + 0.8];
+// round a cover the ribbon keeps its cover radius until it is clear of the cover's EDGE
+// (half the panel's arc in album steps, plus a margin for the flattened / swaying panel)
+const COVER_HALF_Q = BILL_W / 2 / BILL_R / ALBUM_SPACING;
+const ZONE_Q = [COVER_HALF_Q + 0.05, COVER_HALF_Q + 0.2];
+// the wound (q = -1): the ribbons go round it, above and below, never across it (they used to
+// be cut off at its outline). Its ragged edge reaches ~1.6 m from its centre.
+const WOUND_CLEAR = 7.4 * PITCH_X * TOWER_HOLE_SCALE + 0.55;
 
 const RIBBON_VERT = /* glsl */ `
   attribute float aQ;
@@ -68,12 +80,17 @@ const RIBBON_VERT = /* glsl */ `
   float swingW(float q) { return 0.5 + 0.5 * sin(1.3 * q + uPh[3]) + 0.3 * sin(2.9 * q + uPh[4]); }
   float bankW(float q) { return 0.42 * sin(1.7 * q + uPh[5]) + 0.18 * sin(4.1 * q + uPh[6]); }
   // 1 round a cover (or the wound), 0 in the gap between two
-  float coverZone(float q) { return 1.0 - smoothstep(0.2, 0.4, abs(q - floor(q + 0.5))); }
+  float coverZone(float q) { return 1.0 - smoothstep(${ZONE_Q[0].toFixed(3)}, ${ZONE_Q[1].toFixed(3)}, abs(q - floor(q + 0.5))); }
 
   vec3 center(float q) {
     float drift = sin(uTime * 0.37 + q * 1.9 + uPh[2]);
     float v = wave(q) + drift * 0.12;
     float yOff = v * uH;
+    // round the wound: pushed out above / below it
+    float wk = 1.0 - smoothstep(0.3, 0.75, abs(q + 1.0));
+    // one ribbon always above it, the other below (a fixed side: no jump across the hole)
+    float sy = uTwist;
+    yOff = mix(yOff, sy * max(sy * yOff, ${WOUND_CLEAR.toFixed(3)}), wk);
     // at a cover's height it goes behind the album; clear of the edge it may come in front
     float front = smoothstep(${COVER_CLEAR[0].toFixed(3)}, ${COVER_CLEAR[1].toFixed(3)}, abs(yOff));
     float rCover = mix(${R_BEHIND.toFixed(3)}, ${R_FRONT.toFixed(3)}, front);
@@ -114,8 +131,11 @@ function ribbonCenter(q, t, out) {
   const uH = BILL_H / 2 + RIBBON_GAP + t.h / 2;
   const v = 0.62 * Math.sin(2.2 * q + P[0]) + 0.38 * Math.sin(3.7 * q + P[1]) + 0.28 * Math.sin(0.9 * q + P[2]);
   const swing = 0.5 + 0.5 * Math.sin(1.3 * q + P[3]) + 0.3 * Math.sin(2.9 * q + P[4]);
-  const zone = 1 - smooth01(0.2, 0.4, Math.abs(q - Math.floor(q + 0.5)));
-  const yOff = v * uH;
+  const zone = 1 - smooth01(ZONE_Q[0], ZONE_Q[1], Math.abs(q - Math.floor(q + 0.5)));
+  const wk = 1 - smooth01(0.3, 0.75, Math.abs(q + 1));
+  const y0 = v * uH;
+  const sy = t.twist;
+  const yOff = y0 + (sy * Math.max(sy * y0, WOUND_CLEAR) - y0) * wk;
   const rCover = R_BEHIND + (R_FRONT - R_BEHIND) * smooth01(COVER_CLEAR[0], COVER_CLEAR[1], Math.abs(yOff));
   const rGap = TICKER_R + swing * 0.9;
   const r = rGap + (rCover - rGap) * zone;
@@ -412,7 +432,15 @@ const PANEL_FRAG = /* glsl */ `
     // (opened, the sheet spans the view and the cover sits in its middle: beyond the cover's
     // edge it is mirrored, so the backdrop runs on seamlessly to the screen's edges)
     vec2 cuv = mix((vCov - 0.02) / 0.96, vCov, uOpen);
-    cuv = 1.0 - abs(1.0 - mod(cuv + 2.0, 2.0));
+    // texture footprint from the smooth coordinate: the mirror fold and the glitch's row jumps
+    // below are discontinuities, and the GPU's own derivatives across them picked the
+    // smallest mip for a column/row of pixels (a flickering line at the cover's left edge)
+    vec2 gdx = dFdx(cuv);
+    vec2 gdy = dFdy(cuv);
+    // mirror beyond the edges. abs() first: mod() must not wrap AT the cover's edge (cuv = 0),
+    // its jump there made the GPU pick the smallest mip for one column of pixels: the left
+    // (and bottom) edge of every cover flickered
+    cuv = 1.0 - abs(1.0 - mod(abs(cuv), 2.0));
 
     // --- glitch: rows jump sideways (speed, the lock-on burst, the damaged tape) ---
     float tick = floor(uTime * 22.0);
@@ -428,9 +456,9 @@ const PANEL_FRAG = /* glsl */ `
 
     float shift = uVel * 0.014 + jump * g * 0.012 + band * 0.01;
     vec3 cover = vec3(
-      texture2D(uMap, clamp(cuv + vec2(shift, 0.0), 0.0, 1.0)).r,
-      texture2D(uMap, clamp(cuv, 0.0, 1.0)).g,
-      texture2D(uMap, clamp(cuv - vec2(shift, 0.0), 0.0, 1.0)).b
+      textureGrad(uMap, clamp(cuv + vec2(shift, 0.0), 0.0, 1.0), gdx, gdy).r,
+      textureGrad(uMap, clamp(cuv, 0.0, 1.0), gdx, gdy).g,
+      textureGrad(uMap, clamp(cuv - vec2(shift, 0.0), 0.0, 1.0), gdx, gdy).b
     );
     float lum = dot(cover, vec3(0.299, 0.587, 0.114));
 
@@ -496,12 +524,14 @@ const TICKER_FRAG = /* glsl */ `
   varying vec3 vWorld;
   ${GLSL_SKIN_HOLE}
   void main() {
-    if (skinHoleDist(vWorld) < 0.3) discard;
+    // (the ribbons go round the wound; this only guards its very outline)
+    if (skinHoleDist(vWorld) < 0.0) discard;
     float rule = 1.0 - smoothstep(0.0, 0.05, min(vUv.y, 1.0 - vUv.y));
     // the back of the ribbon (seen where it wraps round the far side) carries the same
     // text, un-mirrored, so the whole ribbon reads as one continuous ticker
     vec2 tuv = gl_FrontFacing ? vUv : vec2(-vUv.x, vUv.y);
-    float a = texture2D(uMap, vec2(fract(tuv.x * uRepeat + uOffset * (gl_FrontFacing ? 1.0 : -1.0)), tuv.y)).a;
+    // (no fract: the texture repeats by itself, and fract's wrap made a mip seam that shimmered)
+    float a = texture2D(uMap, vec2(tuv.x * uRepeat + uOffset * (gl_FrontFacing ? 1.0 : -1.0), tuv.y)).a;
     vec3 ink = mix(vec3(0.95, 1.0, 1.05), mix(vec3(1.0), uTint, 0.45), uTintAmt) * 1.15;
     vec3 col = mix(vec3(0.015, 0.017, 0.02) + uTint * 0.025 * uTintAmt, ink, a);
     col += mix(vec3(0.5, 0.62, 0.68), uTint * 0.9, uTintAmt) * rule * 0.5;

@@ -16,6 +16,7 @@ const blockKeys = (e) => {
 
 export function registerLenis(instance) {
   lenis = instance;
+  if (import.meta.env.DEV) window.__lenis = instance;
 }
 
 export function lockScroll() {
@@ -63,7 +64,14 @@ export function isScrollLocked() {
 }
 
 // Glide (smoothly) to a page position: the S5 discography list takes you to an album
-export function glideTo(y) {
-  if (lenis) lenis.scrollTo(y, { duration: 1.4 });
-  else window.scrollTo({ top: y, behavior: 'smooth' });
+export function glideTo(y, { duration = 1.4, onComplete } = {}) {
+  if (lenis) lenis.scrollTo(y, { duration, force: true, onComplete });
+  else {
+    window.scrollTo({ top: y, behavior: 'smooth' });
+    if (onComplete) setTimeout(onComplete, duration * 1000);
+  }
+}
+
+export function getLenis() {
+  return lenis;
 }

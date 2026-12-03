@@ -189,6 +189,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
   uniform float uPortal;    // the CD hole (studio pixels with alpha 0.75) shows the hero frame (always 0 now)
   uniform vec3 uHole;       // S8: hole centre (screen UV) + zoom-out of the hero frame inside it (1 = 1:1)
+  uniform float uTileFx;    // S3: the hero's brush paints the single's cover clean (pixels marked alpha 0.9)
   varying vec2 vUv;
 
   const float ZERO = 128.0 / 255.0;
@@ -220,7 +221,33 @@ export const COMPOSITE_FRAG = /* glsl */ `
     return mix(live, scene, emptyMix);
   }
 
+  // THE MENU'S WAVE (lib/waveState): just ahead of its dithered edge the picture is bent like
+  // water ahead of a breaking wave: pulled back towards the crest, with a ripple behind it.
+  // Viewport-height units, y down (as the DOM). The edge is the same shape WaveMenu draws.
+  uniform vec4 uWave;  // x, y origin, R, amp
+  uniform vec3 uWave2; // on, time, band
+  float waveEdgeNoise(float a, float t) {
+    return 0.5 * sin(5.0 * a + 1.1 * t) + 0.3 * sin(9.0 * a - 0.8 * t) + 0.2 * sin(14.0 * a + 1.9 * t);
+  }
+  vec2 menuWaveWarp(vec2 uv, float aspect) {
+    if (uWave2.x < 0.5) return uv;
+    vec2 q = vec2(uv.x * aspect, 1.0 - uv.y);
+    vec2 dq = q - uWave.xy;
+    float d = length(dq);
+    vec2 dir = dq / max(d, 1e-4);
+    float edge = uWave.z * (1.0 + uWave.w * waveEdgeNoise(atan(dq.y, dq.x), uWave2.y));
+    float s = (d - edge) / max(uWave2.z, 1e-4); // 0 at the ink's edge, + ahead of it
+    float crest = exp(-pow((s - 1.05) / 0.55, 2.0));
+    float ripple = sin(s * 11.0 - uWave2.y * 7.0) * exp(-pow((s - 1.9) / 0.9, 2.0)) * step(0.6, s);
+    vec2 off = -dir * (crest * 0.022 + ripple * 0.0035);
+    return uv + vec2(off.x / aspect, -off.y);
+  }
+  vec2 gWaveUv;
+  #define vUv gWaveUv
   void main() {
+    #undef vUv
+    gWaveUv = menuWaveWarp(vUv, uRes.x / max(uRes.y, 1.0));
+    #define vUv gWaveUv
     float cellPx = max(2.2, 2.7 * uDpr);
     vec2 cellCoord = floor(gl_FragCoord.xy / cellPx);
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
@@ -309,6 +336,27 @@ export const COMPOSITE_FRAG = /* glsl */ `
     // alpha < 1 marks pixels that must show raw colour (the hovered cover)
     vec3 raw = min(centerTex.rgb, vec3(1.0));
     vec3 col = mix(raw, dithered, max(step(0.5, centerTex.a) * (1.0 - uClean), inHole));
+
+    // S3: the single's cover. The same brush as on the hero: where it passes, the dither gives
+    // way to the clean, smeared, chromatic cover (a stain that follows the hand and fades)
+    if (uTileFx > 0.001 && abs(centerTex.a - 0.9) < 0.05) {
+      vec4 tt = texture2D(tTrail, vUv);
+      vec2 tv = (tt.rg - ZERO) * 2.0;
+      float te = clamp(tt.b, 0.0, 1.0);
+      float m = smoothstep(0.04, 0.42, te) * uTileFx;
+      if (m > 0.001) {
+        vec2 off = -tv * (0.06 * te + 0.03 * te * te);
+        vec2 ch = (length(tv) > 0.001 ? normalize(tv) : vec2(1.0, 0.0)) * 0.007 * te;
+        vec3 rs = vec3(
+          texture2D(tScene, clamp(vUv + off + ch, vec2(0.001), vec2(0.999))).r,
+          texture2D(tScene, clamp(vUv + off, vec2(0.001), vec2(0.999))).g,
+          texture2D(tScene, clamp(vUv + off - ch, vec2(0.001), vec2(0.999))).b
+        );
+        // the stain's rim catches a little light (the grout's glow)
+        float rim = smoothstep(0.04, 0.16, te) * (1.0 - smoothstep(0.16, 0.36, te));
+        col = mix(col, min(rs, vec3(1.0)) + vec3(0.55, 0.75, 0.85) * rim * 0.18, m);
+      }
+    }
 
     // mouse smear reveals the raw, chromatic room under the cursor
     if (revealMask > 0.001) {

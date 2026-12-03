@@ -1,6 +1,7 @@
 // The layout grid (index.css tokens) in px, for things drawn outside CSS (canvas, WebGL):
 // a hidden fixed probe resolves the clamp() tokens exactly as the page does.
-//   { cols, margin, gutter, col, left, right, top, bottom, width, inkTop }
+//   { cols, rows, margin, gutter, col, row, left, right, top, bottom, width, height,
+//     rowTop(i), rowBottom(i), inkTop }
 //   left/right/top/bottom: the safe area's edges in viewport px; col: one column's width
 //   inkTop: the top of the header logo's mark (the header row's top line)
 export function readGrid() {
@@ -22,10 +23,20 @@ export function readGrid() {
   const inkTop = ink.getBoundingClientRect().top;
   probe.remove();
   ink.remove();
-  const cols = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--grid-cols'), 10) || 4;
+  const cs = getComputedStyle(document.documentElement);
+  const cols = parseInt(cs.getPropertyValue('--grid-cols'), 10) || 4;
+  const rows = parseInt(cs.getPropertyValue('--grid-rows'), 10) || 8;
   const width = r.right - r.left;
+  const height = r.bottom - r.top;
+  const row = (height - (rows - 1) * gutter) / rows;
   return {
     cols,
+    rows,
+    row,
+    height,
+    // the top / bottom edge of row i (0-based), viewport px
+    rowTop: (i) => r.top + i * (row + gutter),
+    rowBottom: (i) => r.top + i * (row + gutter) + row,
     margin: r.left,
     gutter,
     col: (width - (cols - 1) * gutter) / cols,

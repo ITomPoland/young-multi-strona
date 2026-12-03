@@ -168,8 +168,12 @@ const GLASS_FRAG = /* glsl */ `
   uniform sampler2D tA; // channel 0: the studio frame (the LOST MEDIA box)
   uniform sampler2D tB; // channel 1: teletext
   uniform sampler2D tC; // channel 2: the hero frame
+  uniform sampler2D tCW; // narrow screens: the same hero, landscape 4:3, without the type
+  uniform float uWide;   // 1: tCW is there (and shown); fades to the upright frame on the dive
+  uniform float uWideK;  // how much of the upright frame (with its type) is in the middle strip
   uniform vec2 uRes;
-  uniform float uAspect; // the viewport's (A and C are rendered at it)
+  uniform float uAspect; // the viewport's (C is rendered at it)
+  uniform float uAspectA; // channel A's own (phones: widened towards 4:3 off the seam)
   uniform float uChan;   // 0..2, fractional while switching
   uniform float uMap;    // 0 = screen space (the seams), 1 = the glass's own picture
   uniform float uFill;   // tall phones: 0 = the whole frame as an upright strip, 1 = it covers the glass
@@ -190,17 +194,17 @@ const GLASS_FRAG = /* glsl */ `
   // pulled back it grows towards covering the glass (uFill), so the set never shows a thin
   // strip between black bars
   const float GA = 4.0 / 3.0;
-  vec2 mapScaled(vec2 g, float sc) {
-    return vec2(0.5 + (g.x - 0.5) * GA / (uAspect * sc), 0.5 + (g.y - 0.5) / sc);
+  vec2 mapScaled(vec2 g, float sc, float a) {
+    return vec2(0.5 + (g.x - 0.5) * GA / (a * sc), 0.5 + (g.y - 0.5) / sc);
   }
-  vec2 coverMap(vec2 g) {
-    float sc = pow(max(GA / uAspect, 1.0), uFill);
-    return mapScaled(g, sc);
+  vec2 coverMap(vec2 g, float a) {
+    float sc = pow(max(GA / a, 1.0), uFill);
+    return mapScaled(g, sc, a);
   }
   // what is left round it: the same picture covering the glass, soft and dark (like a vertical
   // video on a TV), never black
-  vec3 sideFill(sampler2D t, vec2 g) {
-    vec2 c = mapScaled(g, max(GA / uAspect, 1.0));
+  vec3 sideFill(sampler2D t, vec2 g, float asp) {
+    vec2 c = mapScaled(g, max(GA / asp, 1.0), asp);
     vec3 a = vec3(0.0);
     for (int i = 0; i < 6; i++) {
       float an = float(i) * 1.0472;
@@ -221,16 +225,25 @@ const GLASS_FRAG = /* glsl */ `
     gr.y = fract(gr.y + nz * nz * 0.45 * sin(uTime * 5.3));
     gr.x += nz * 0.03 * sin(gr.y * 40.0 + uTime * 30.0);
 
-    vec2 cm = coverMap(gr);
+    float aCh = uChan < 0.5 ? uAspectA : uAspect;
+    vec2 cm = coverMap(gr, aCh);
     vec2 uvAC = mix(scr, cm, uMap);
     // (outside the picture: the soft fill, coming in with the glass mapping)
     float px = fwidth(cm.x) + 1e-4;
     float inX = smoothstep(-px, px, cm.x) * smoothstep(-px, px, 1.0 - cm.x);
     float inside = mix(1.0, inX, uMap);
     vec3 col;
-    if (uChan < 0.5) col = mix(sideFill(tA, gr), texture2D(tA, clamp(uvAC, 0.0, 1.0)).rgb, inside);
+    if (uChan < 0.5) col = mix(sideFill(tA, gr, aCh), texture2D(tA, clamp(uvAC, 0.0, 1.0)).rgb, inside);
     else if (uChan < 1.5) col = texture2D(tB, gr).rgb;
-    else col = mix(sideFill(tC, gr), texture2D(tC, clamp(uvAC, 0.0, 1.0)).rgb, inside);
+    else if (uWide > 0.5) {
+      // narrow screens: the whole film fills the glass (4:3, no type); while diving in, the
+      // middle strip turns into the real upright hero frame (same scale, so only the type
+      // comes in), and the glass mapping hands it to the screen as before
+      vec3 wide = texture2D(tCW, clamp(mix(scr, gr, uMap), 0.0, 1.0)).rgb;
+      vec3 tall = texture2D(tC, clamp(uvAC, 0.0, 1.0)).rgb;
+      col = mix(wide, tall, inside * uWideK);
+      col = mix(tall, col, uMap);
+    } else col = mix(sideFill(tC, gr, aCh), texture2D(tC, clamp(uvAC, 0.0, 1.0)).rgb, inside);
 
     float st = h21(floor(gl_FragCoord.xy / 2.0) + floor(uTime * 50.0) * 17.0);
     float band = smoothstep(0.9, 1.0, sin(gr.y * 9.0 + uTime * 11.0));
@@ -320,6 +333,10 @@ export default function TvRoom({ state }) {
           tC: { value: null },
           uRes: { value: new THREE.Vector2(1, 1) },
           uAspect: { value: 1 },
+          uAspectA: { value: 1 },
+          tCW: { value: null },
+          uWide: { value: 0 },
+          uWideK: { value: 1 },
           uChan: { value: 0 },
           uMap: { value: 0 },
           uFill: { value: 0 },
@@ -574,8 +591,16 @@ export default function TvRoom({ state }) {
     u.uTime.value = time;
     u.uRes.value.copy(buf);
     u.uAspect.value = aspect;
+    u.uAspectA.value = s.tvAspectA ?? aspect;
     u.tA.value = s.worldTex ?? null;
     u.tC.value = s.heroTex ?? null;
+    const wide = !!s.heroWideTex;
+    u.tCW.value = s.heroWideTex ?? null;
+    u.uWide.value = wide ? 1 : 0;
+    u.uWideK.value = smooth(0.15, 0.6, dive);
+    // (narrow screens: the box's channel is landscape already and the hero's is the whole film:
+    // nothing is blown up to cover the glass any more)
+    if (wide || (s.tvAspectA ?? aspect) >= 4 / 3 - 0.01) u.uFill.value = 0;
 
     // where the glass is on screen (CSS px), for the teletext's clicks; scanlines to suit
     const pts = [];

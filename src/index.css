@@ -43,6 +43,7 @@
      Zones: the header band on top (--header-h, measured from the real header by
      components/GridOverlay), the fan banner at the bottom (--fan-banner-h, measured by
      FanBanner), and the safe area between them: no chapter UI goes outside it.
+     Rows: the safe area is cut into --grid-rows rows too (see --row below).
      Vertical rhythm: multiples of --unit (8px). Shift+G (dev) or ?grid shows it all. */
   --grid-cols: 4;
   --grid-margin: clamp(1.25rem, 3.2vw, 4.5rem);
@@ -62,6 +63,13 @@
   /* (--page-w: the page's width without the scrollbar, measured by GridOverlay; 100vw would
      count the scrollbar and every span would end a few px past its column line) */
   --col: calc((var(--page-w, 100vw) - 2 * var(--grid-margin) - (var(--grid-cols) - 1) * var(--grid-gutter)) / var(--grid-cols));
+  /* ROWS: every chapter is one full screen, so the safe area is also cut into rows (a modular
+     grid: columns x rows, the same gutter both ways). 8 on tall screens, 6 on wide ones.
+     Heights: calc(var(--row) * n + var(--grid-gutter) * (n - 1)); a row's top from the safe
+     top: calc(var(--safe-top) + (var(--row) + var(--grid-gutter)) * i) */
+  --grid-rows: 8;
+  --safe-h: calc(100vh - var(--safe-top) - var(--safe-bottom));
+  --row: calc((var(--safe-h) - (var(--grid-rows) - 1) * var(--grid-gutter)) / var(--grid-rows));
 
   /* === SPACING SCALE === */
   --space-md: clamp(1rem, 2vw, 1.5rem);
@@ -89,6 +97,12 @@
 @media (min-width: 1100px) {
   :root {
     --grid-cols: 12;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) {
+  :root {
+    --grid-rows: 6;
   }
 }
 

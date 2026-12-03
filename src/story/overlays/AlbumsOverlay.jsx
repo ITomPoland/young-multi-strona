@@ -120,6 +120,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
   const [open, setOpen] = useState(-1);
   const openVh = useRef(0);
+  const openSlack = useRef(12);
   const indexRef = useRef(null);
   const labelRef = useRef(null);
 
@@ -183,7 +184,8 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
   useMotionValueEvent(storyVh, 'change', (v) => {
     // the page moved anyway while a scene was open (menu jump, focus): let it go
-    if (open >= 0 && Math.abs(v - openVh.current) > 12) close();
+    // (measured from the album it settles on, with room for the distance it was off at the click)
+    if (open >= 0 && Math.abs(v - openVh.current) > openSlack.current) close();
     const f = albumFocus(v);
     const i = Math.round(f);
     // only name an album while the camera is (almost) on it
@@ -215,10 +217,18 @@ export default function AlbumsOverlay({ storyVh, state }) {
       x = ((e.clientX - frame.left) / frame.width) * 2 - 1;
       y = -(((e.clientY - frame.top) / frame.height) * 2 - 1);
     }
-    requestOpen(state.current, focus, x, y);
-    openVh.current = storyVh.get();
+    const i = focus;
+    const at = FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
+    // the panel sets off at once; if the camera is a little off the album (stopped half-way,
+    // or LOST MEDIA already turning into the glass) it settles onto it during the flight
+    // instead of first: no wait between the click and the move
+    requestOpen(state.current, i, x, y);
+    openVh.current = at;
+    openSlack.current = 12 + Math.abs(storyVh.get() - at);
     lockScroll();
-    setOpen(focus);
+    // (after the lock: stopping Lenis cancels a glide in progress; a forced one still runs)
+    if (Math.abs(storyVh.get() - at) > 1) glideTo(storyVhToScroll(at), { duration: 0.9 });
+    setOpen(i);
   };
 
   const close = useCallback(() => {
@@ -244,6 +254,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   };
 
   return (
+    <>
     <motion.div className="story-albums" style={{ opacity, visibility }}>
       <h2 className="story-sr-only">Dyskografia</h2>
 
@@ -297,7 +308,9 @@ export default function AlbumsOverlay({ storyVh, state }) {
         </div>
       </div>
 
-      <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={close} />}</AnimatePresence>
     </motion.div>
+    {/* outside the list's layer: it must never inherit the list's fade (opened as it fades) */}
+    <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={close} />}</AnimatePresence>
+    </>
   );
 }

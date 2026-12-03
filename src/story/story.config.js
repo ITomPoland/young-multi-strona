@@ -300,10 +300,62 @@ export function chapterProgress(id, storyVh) {
   return clamp01((storyVh - a) / (b - a));
 }
 
-// Scroll position (in vh) of a menu anchor that lives inside the story
+// Scroll position (in vh) of a menu anchor that lives inside the story.
+// Some anchors are a precise beat, not a share of their chapter: "Albumy" lands ON the first
+// album (not between it and the second), "O mnie" on the first sentence with the pad formed.
+const ANCHOR_BEATS = {
+  dyskografia: () => FIRST_ALBUM_VH,
+  'o-mnie': () => ABOUT.chapters[0][0] + 20
+};
 export function anchorVh(anchorId) {
+  if (ANCHOR_BEATS[anchorId]) return ANCHOR_BEATS[anchorId]();
   const chapter = STORY_CHAPTERS.find((c) => c.anchor === anchorId);
   if (!chapter) return null;
   const [a, b] = CHAPTER_RANGES[chapter.id];
   return a + (b - a) * (chapter.anchorAt ?? 0);
+}
+
+// ---------------------------------------------------------------------
+// REST ZONES: the stretches of the story you can stop in (something to read, look at, click).
+// Everything between two of them is a transition: stopping half-way through one makes the
+// page finish the move by itself, forward or back depending on which way you were scrolling
+// (SmoothScroll: story snap). Absolute story-vh, [from, to].
+// ---------------------------------------------------------------------
+export const REST_ZONES = (() => {
+  const zones = [[0, 6]]; // the hero
+  const [turnStart] = CHAPTER_RANGES.turn;
+  zones.push([BEATS.textIn[1] - 2, turnStart - 20]); // the single
+  for (let i = 0; i < 5; i++) {
+    const at = FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
+    zones.push([at, at]); // each album: exactly on it (see ALBUM_MAGNETS)
+  }
+  ABOUT.chapters.forEach(([a, b]) => zones.push([a + 14, b - 14])); // each sentence of "o mnie"
+  zones.push([ABOUT.stats[0] + 14, ABOUT.out[0]]); // the numbers
+  zones.push([MERCH.uiIn[1], MERCH.uiOut[0] - 2]); // the DVD box
+  zones.push([ECHO.hold[0] + 2, ECHO.hold[1] - 6]); // teletext: kontakt
+  zones.push([ECHO.loop, ECHO.end + 100]); // the hero again (the tape wraps round)
+  return zones;
+})();
+
+// Near an album the camera is not done until the panel faces it squarely and the ribbons
+// have stopped turning: stop anywhere within reach and it settles exactly onto the album
+// (LOST MEDIA: only up to where the screen starts turning into the glass).
+const ALBUM_MAGNETS = Array.from({ length: 5 }, (_, i) => {
+  const at = FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
+  return [at, at - 16, at + (i === 4 ? 6 : 16)];
+});
+
+// Where an unfinished transition at `vh` settles: null if `vh` is at rest.
+// dir > 0: on to the next zone's start, dir < 0: back to the previous zone's end.
+export function snapTarget(vh, dir) {
+  for (const [at, lo, hi] of ALBUM_MAGNETS) {
+    if (vh >= lo && vh <= hi) return Math.abs(vh - at) < 0.6 ? null : at;
+  }
+  for (let k = 0; k < REST_ZONES.length; k++) {
+    const [a, b] = REST_ZONES[k];
+    if (vh >= a && vh <= b) return null;
+    const next = REST_ZONES[k + 1];
+    if (next && vh > b && vh < next[0]) return dir > 0 ? next[0] : b;
+  }
+  return null;
 }

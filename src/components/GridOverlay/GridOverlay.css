@@ -101,6 +101,29 @@
   color: rgba(120, 255, 240, 0.8);
 }
 
+/* rows (Shift+R): the same gutter as the columns, a modular grid */
+.grid-rows {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--grid-rows), 1fr);
+  row-gap: var(--grid-gutter);
+}
+
+.grid-row {
+  position: relative;
+  background: rgba(255, 60, 200, 0.05);
+  border-top: 1px solid rgba(255, 90, 210, 0.45);
+  border-bottom: 1px solid rgba(255, 90, 210, 0.45);
+}
+
+.grid-row span {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: rgba(255, 140, 225, 0.9);
+}
+
 .grid-margin {
   position: absolute;
   top: 0;

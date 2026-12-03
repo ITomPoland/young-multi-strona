@@ -6,8 +6,9 @@ import './GridOverlay.css';
 //  - always: measures the real header into --header-h (the top zone; FanBanner measures the
 //    bottom one into --fan-banner-h), so --safe-top / --safe-bottom follow them on any screen,
 //    and the page's width without the scrollbar into --page-w (--col is built on it)
-//  - on demand: draws the zones (red), the safe area (dashed), the columns (cyan) and,
-//    with Shift+B, the 8px rhythm. Toggle: Shift+G in dev, or ?grid in the address (any build).
+//  - on demand: draws the zones (red), the safe area (dashed), the columns (cyan), the rows
+//    (magenta, Shift+R hides them) and, with Shift+B, the 8px rhythm.
+//    Toggle: Shift+G in dev, or ?grid in the address (any build).
 // =====================================================================
 
 function useHeaderZone() {
@@ -51,12 +52,15 @@ export default function GridOverlay() {
   const [on, setOn] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('grid'));
   const [rhythm, setRhythm] = useState(false);
   const [cols, setCols] = useState(4);
+  const [rows, setRows] = useState(8);
+  const [showRows, setShowRows] = useState(true);
 
   useEffect(() => {
     const onKey = (e) => {
       if (!e.shiftKey || e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
       if ((e.key === 'G' || e.key === 'g') && (import.meta.env.DEV || on)) setOn((v) => !v);
       if ((e.key === 'B' || e.key === 'b') && on) setRhythm((v) => !v);
+      if ((e.key === 'R' || e.key === 'r') && on) setShowRows((v) => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -65,7 +69,11 @@ export default function GridOverlay() {
   // the column count lives in CSS (media queries): read it back for the labels
   useEffect(() => {
     if (!on) return undefined;
-    const read = () => setCols(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--grid-cols'), 10) || 4);
+    const read = () => {
+      const cs = getComputedStyle(document.documentElement);
+      setCols(parseInt(cs.getPropertyValue('--grid-cols'), 10) || 4);
+      setRows(parseInt(cs.getPropertyValue('--grid-rows'), 10) || 8);
+    };
     read();
     window.addEventListener('resize', read);
     return () => window.removeEventListener('resize', read);
@@ -86,7 +94,18 @@ export default function GridOverlay() {
             </div>
           ))}
         </div>
-        <span className="grid-safe-label">SAFE · {cols} COL</span>
+        {showRows && (
+          <div className="grid-rows">
+            {Array.from({ length: rows }, (_, i) => (
+              <div key={i} className="grid-row">
+                <span>{String.fromCharCode(65 + i)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        <span className="grid-safe-label">
+          SAFE · {cols} COL × {rows} ROW
+        </span>
       </div>
       <div className="grid-gap grid-gap--bottom" />
       <div className="grid-zone grid-zone--bottom">

@@ -133,6 +133,11 @@ const SLAB_FRAG = /* glsl */ `
   void main() {
     // the front cap is covered by the wall-front plane
     if (vNormalW.z > 0.5) discard;
+    // in the discography the camera looks along the wall: the whole slab (back side, ends,
+    // broken edge) is seen edge-on and drew a long thin line beside the tower. A face that
+    // turned away that far is only ever a sliver: drop it.
+    float facing = abs(dot(normalize(vNormalW), normalize(cameraPosition - vWorld)));
+    if (facing < 0.3) discard;
 
     vec2 d = (vWorld.xy - vec2(${HOLE_CENTER.x.toFixed(3)}, ${HOLE_CENTER.y.toFixed(3)})) / ${PITCH_X.toFixed(4)};
     float dist = length(d);
@@ -147,6 +152,9 @@ const SLAB_FRAG = /* glsl */ `
       float bleed = exp(-max(dist - outline, 0.0) * 1.1);
       col += vec3(0.32, 0.42, 0.46) * bleed * (0.55 + n * 0.45);
     } else {
+      // the slab's outer ends (left/right/top/bottom of the wall) are not a broken edge: seen
+      // almost edge-on from behind they drew a thin vertical line next to the tower
+      if (dist > outline + 1.5) discard;
       // broken edge: chunky plaster + brick, lit by the room on the front half
       float depth01 = clamp((vWorld.z - ${SLAB_BACK_Z.toFixed(4)}) / ${WALL_THICKNESS.toFixed(3)}, 0.0, 1.0);
       vec3 plaster = vec3(0.46, 0.45, 0.43) * (0.65 + n * 0.55);
@@ -233,7 +241,9 @@ export default function Room({ photo, state }) {
       u.uTime.value += dt;
       u.uPulse.value = s.pulse;
     }
-    if (slabRef.current) slabRef.current.uniforms.uBurst.value = s.burst;
+    if (slabRef.current) {
+      slabRef.current.uniforms.uBurst.value = s.burst;
+    }
     // exposure stays exactly 1 while the photo must match the hero, rises after the turn
     const exposure = 1 + 0.7 * THREE.MathUtils.smoothstep(s.turn, 0.2, 0.55);
     // (r3f copies `uniforms` into each material: update the live ones)

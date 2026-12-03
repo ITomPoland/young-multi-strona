@@ -66,8 +66,11 @@ const FRAG = /* glsl */ `
       float n = vn(vUv * 40.0);
       col = vec3(0.26, 0.26, 0.25) * (0.75 + n * 0.5) * vShade;
     }
-    // alpha < 1 tells the post pass to show raw colour (hover = clean, un-dithered cover)
-    gl_FragColor = vec4(col, 1.0 - uHover * coverMask * 0.96);
+    // alpha tells the post pass what this pixel is: 0.9 = the cover (dithered, but the brush
+    // smears it clean where it passes: Compositor uTileFx), < 0.5 = show raw (phones: the cover
+    // clears by itself, there is no cursor to paint with)
+    float a = mix(1.0, 0.9, coverMask);
+    gl_FragColor = vec4(col, mix(a, 0.04, uHover * coverMask));
   }
 `;
 
@@ -100,7 +103,7 @@ export default function HeroTile({ photo, cover, state }) {
     mat.uniforms.uReveal.value = t.reveal;
     const st = state.current;
     const autoClean = st.touch && st.vh > BEATS.textIn[1] + 8 && st.turn < 0.1;
-    const target = st.hover || autoClean ? 1 : 0;
+    const target = autoClean ? 1 : 0;
     mat.uniforms.uHover.value += (target - mat.uniforms.uHover.value) * Math.min(1, dt * (autoClean ? 2.5 : 6));
     mat.uniforms.uTime.value += dt;
     mat.uniforms.uRestCenter.value.copy(t.restCenter);

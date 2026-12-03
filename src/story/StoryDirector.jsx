@@ -61,19 +61,19 @@ const _endPos = new THREE.Vector3();
 const _endQuat = new THREE.Quaternion();
 
 export default function StoryDirector({ storyVh, state }) {
-  const { camera, size, scene } = useThree();
+  const { camera, size, scene, gl } = useThree();
 
   useEffect(() => {
     camera.near = 0.03;
     camera.far = 60;
-    if (import.meta.env.DEV) window.__story = { state: state.current, camera, scene };
+    if (import.meta.env.DEV) window.__story = { state: state.current, camera, scene, gl };
     const onMove = (e) => {
       state.current.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
       state.current.pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     return () => window.removeEventListener('mousemove', onMove);
-  }, [camera, scene, state]);
+  }, [camera, scene, state, gl]);
 
   useFrame((frame, dt) => {
     const s = state.current;
@@ -107,7 +107,9 @@ export default function StoryDirector({ storyVh, state }) {
     // album tower: focus (-1 = the hole, i = album i), how far out we are, dither -> clean
     const ringIn = smooth(ORBIT_START_VH, ORBIT_START_VH + 95, vh);
     s.albumFocus = albumFocus(vh);
-    s.ring = vh > turnStart ? 1 : 0;
+    // the tower is out there from the moment the wall gives: whatever floats past the hole is
+    // already there while the single is up (it used to pop in as the camera let go of the tile)
+    s.ring = vh > B + 2 ? 1 : 0;
     s.clean = smooth(ORBIT_START_VH + 12, ORBIT_START_VH + 80, vh);
     // S8: the hero type is down while the VCR menu is up, and rises as the menu scrambles into it
     s.echoText = 0; // (the hero type is on the TV's hero channel already)
@@ -139,6 +141,12 @@ export default function StoryDirector({ storyVh, state }) {
     const zoom = (1 - punchPeak * 0.12 - arc * 0.18) * (1 + ringIn * 0.12) * (1 - speedWide);
     const frustum = applyLens(camera, aspect, lensOff, zoom);
     s.frustum = frustum; // per unit depth: the opened album covers exactly this view
+    // S6 on narrow screens: the reflection in the (wide, short) visor is rendered as if the
+    // screen were landscape (Compositor widens the world's frustum, Studio maps the glass with
+    // the same aspect): exactly the screen's at the seam (pixel for pixel), widening after it
+    const LENS_MIN_ASPECT = 1.3;
+    const reflK = aspect < LENS_MIN_ASPECT ? smooth(REVEAL.switch + 4, REVEAL.pull[0] + 46, vh) : 0;
+    s.lensAspect = THREE.MathUtils.lerp(aspect, Math.max(aspect, LENS_MIN_ASPECT), reflK);
 
     // (A) base path: creeps in while the charge builds, punches in on the burst
     const creep = smooth(BEATS.charge[0], B, vh) * 0.35;
@@ -215,6 +223,19 @@ export default function StoryDirector({ storyVh, state }) {
     // rest. Out here the camera is a drone, not a rail: it breathes out between albums and
     // in on each one, banks into the turn and widens the lens with the scroll speed, looks
     // a touch ahead of where it is going, and never quite holds still.
+    // The free box comes from the DOM (AlbumsOverlay). It changes when the list does: the
+    // first time the big album title shows, its font only then arrives, the list widens and
+    // the box moved in one frame (the camera jumped on the first visit). Chase it instead.
+    if (s.albumsBox) {
+      const raw = s.albumsBox;
+      const sb = s.albumsBoxSmooth ?? (s.albumsBoxSmooth = { ...raw });
+      const k = 1 - Math.exp(-dt * 3.5);
+      sb.x0 += (raw.x0 - sb.x0) * k;
+      sb.x1 += (raw.x1 - sb.x1) * k;
+      sb.y0 += (raw.y0 - sb.y0) * k;
+      sb.y1 += (raw.y1 - sb.y1) * k;
+      sb.stacked = raw.stacked;
+    }
     if (vh > ORBIT_START_VH) {
       const f = s.albumFocus;
       const phi = (f + 1) * ALBUM_SPACING;
@@ -222,16 +243,21 @@ export default function StoryDirector({ storyVh, state }) {
       const between = f > 0 ? Math.pow(Math.sin(f * Math.PI), 2) : 0; // 0 on each album
       // Frame the 3D cover inside the exact free DOM box (above the list in portrait,
       // to the right of the list in landscape) so it never overlaps rows, header, or banner.
-      const box = s.albumsBox;
+      const box = s.albumsBoxSmooth;
       const stacked = box ? box.stacked : aspect <= 1.0;
       const x0 = box ? box.x0 : stacked ? 0.06 : 0.46;
       const x1 = box ? box.x1 : stacked ? 0.94 : 0.96;
       const y0 = box ? box.y0 : 0.12;
       const y1 = box ? box.y1 : stacked ? 0.56 : 0.9;
-      const fw = Math.max(x1 - x0, 0.25);
-      const fh = Math.max(y1 - y0, 0.18);
-      const cx = (x0 + x1) * 0.5;
-      const cy = (y0 + y1) * 0.5;
+      // S6: once the screen is the lens, the world is only the reflection in the visor, which is
+      // wide and short. A portrait frame (the cover fitted to the narrow width, the camera far
+      // back) left it a tiny cover in a sea of black on one side of the glasses: there the camera
+      // eases onto the landscape framing (fitted to the height, centred), as on a desktop
+      const fw = THREE.MathUtils.lerp(Math.max(x1 - x0, 0.25), 2.0, reflK);
+      const fh = THREE.MathUtils.lerp(Math.max(y1 - y0, 0.18), 0.8, reflK);
+      // (right of centre, as the desktop's free box puts it: the anchor sits left on the visor)
+      const cx = THREE.MathUtils.lerp((x0 + x1) * 0.5, 0.72, reflK);
+      const cy = THREE.MathUtils.lerp((y0 + y1) * 0.5, 0.5, reflK);
       const R_COVER = TOWER.radius + 1.0; // BILL_R (TOWER.radius + 0.6) + 0.4 focus forward pull
       const visWPerM = Math.max(frustum.right - frustum.left, 0.2);
       const visHPerM = Math.max(frustum.top - frustum.bottom, 0.2);
@@ -283,6 +309,10 @@ export default function StoryDirector({ storyVh, state }) {
     s.tvPull = smooth(ECHO.pull[0], ECHO.pull[1], vhReal);
     s.tvChan = smooth(ECHO.chan1[0], ECHO.chan1[1], vhReal) + smooth(ECHO.chan2[0], ECHO.chan2[1], vhReal);
     s.tvDive = smooth(ECHO.dive[0], ECHO.dive[1], vhReal);
+    // phones: the box's channel is rendered landscape once the glass has its own picture (TvRoom:
+    // uAspectA), so on the TV the box keeps its size with the set round it, instead of the
+    // upright frame being blown up to cover the 4:3 glass. The screen's own aspect at the seam.
+    s.tvAspectA = vhReal >= ECHO.seam ? THREE.MathUtils.lerp(aspect, Math.max(aspect, 4 / 3), smooth(0.02, 0.5, s.tvPull)) : aspect;
     // once teletext is on, the camera leans in so the page is big enough to read on wide screens
     s.tvRead = smooth(ECHO.hold[0] - 4, ECHO.hold[0] + 24, vhReal);
     const offStudio = vhReal >= ECHO.seam && s.tvChan >= 0.999;

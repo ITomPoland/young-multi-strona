@@ -57,7 +57,10 @@ export default function MenuPoster({ items, currentId, onPick, onLayout, vw, vh 
 
   useLayoutEffect(() => {
     const box = boxRef.current;
+    let alive = true;
     const fit = () => {
+      // (the fonts' promise can land after the poster is gone: the prewarm copy unmounts fast)
+      if (!alive || !gutterRef.current) return;
       const W = box.clientWidth;
       const H = box.clientHeight;
       const g = gutterRef.current.getBoundingClientRect().width;
@@ -118,7 +121,10 @@ export default function MenuPoster({ items, currentId, onPick, onLayout, vw, vh 
     document.fonts?.load(FONT(1000)).then(fit);
     const ro = new ResizeObserver(fit);
     ro.observe(box);
-    return () => ro.disconnect();
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
     // labels are static
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vw, vh]);

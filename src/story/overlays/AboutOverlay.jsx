@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
+import React, { useEffect, useRef } from 'react';
+import { motion, useTransform } from 'framer-motion';
 import { ABOUT } from '../story.config';
 import { useScanReveal } from './scrubText';
 import { ScanLine } from './TextMask';
@@ -107,11 +107,6 @@ export default function AboutOverlay({ storyVh, state }) {
   useScanReveal(nameRef, storyVh, { inRange: [ABOUT.intro[0], ABOUT.intro[0] + 10], outRange: ABOUT.out });
   // (the numbers after the last sentence has gone)
   useScanReveal(statsRef, storyVh, { inRange: [ABOUT.stats[0] + 2, ABOUT.stats[0] + 16], outRange: ABOUT.out });
-  const [active, setActive] = useState(() => ABOUT.chapterAt(storyVh.get()));
-  useMotionValueEvent(storyVh, 'change', (v) => {
-    const c = ABOUT.chapterAt(v);
-    setActive((prev) => (prev === c ? prev : c));
-  });
 
   // Measure the real free vertical zone between "Michał Rychlik" (top) and the bio/stats (bottom)
   // so Studio frames Multi's head and morphing shapes dead-center without overlapping text.
@@ -177,10 +172,6 @@ export default function AboutOverlay({ storyVh, state }) {
           <ScanLine />
         </div>
       </div>
-
-      <span className="about-count" aria-hidden="true">
-        ({String(Math.max(active, 0) + 1).padStart(2, '0')} / 03)
-      </span>
     </motion.section>
   );
 }

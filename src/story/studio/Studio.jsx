@@ -1120,7 +1120,8 @@ export default function Studio({ state }) {
     // Dynamic near plane: 0.002 m at visor -> 0.06 m in Atrium & cover -> 0.22 m far hold -> 0.04 m during CD hole breach!
     const holdNear = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.002, 0.06, smooth(0.5, 0.85, u)), 0.22, smooth(0.52, 0.85, j));
     cam.near = THREE.MathUtils.lerp(holdNear, 0.04, smooth(0.32, 0.72, ex));
-    cam.aspect = aspect;
+    // (on the TV, the channel is rendered at the TV's aspect: see StoryDirector, tvAspectA)
+    cam.aspect = s.tvOn ? s.tvAspectA ?? aspect : aspect;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
 
@@ -1140,7 +1141,9 @@ export default function Studio({ state }) {
     // glass than at the end, and never spread out. A soft minimum: no kink.
     const hh = Math.max(dist - LENS_BULGE, D0 - LENS_BULGE) * Math.tan((cam.fov * DEG) / 2);
     const Hy = Math.pow(Math.pow(hh, -4) + Math.pow(HY_END, -4), -0.25);
-    lu.uH.value.set(Hy * aspect, Hy);
+    // (narrow screens: the glass is mapped with the world's widened aspect, see StoryDirector)
+    const la = s.lensAspect ?? aspect;
+    lu.uH.value.set(Hy * la, Hy);
     // the world texture holds just the world on the glass in view (so it stays sharp): the
     // view's patch round the anchor, clipped to the glass (+ a margin)
     const plane = lu.uPlane.value;
@@ -1152,7 +1155,7 @@ export default function Studio({ state }) {
     const y0 = Math.max(-hh, -anc.y * plane.y - my);
     const y1 = Math.min(hh, (1 - anc.y) * plane.y + my);
     const sw = 0.1 * lu.uK.value; // room for the swim
-    const r = lu.uRect.value.set(x0 / (Hy * aspect) - sw, y0 / Hy - sw, x1 / (Hy * aspect) + sw, y1 / Hy + sw);
+    const r = lu.uRect.value.set(x0 / (Hy * la) - sw, y0 / Hy - sw, x1 / (Hy * la) + sw, y1 / Hy + sw);
     // (Compositor: the world camera's frustum narrowed / widened to exactly that NDC rect)
     s.lensRect = [(r.x + r.z) / 2, (r.y + r.w) / 2, (r.z - r.x) / 2, (r.w - r.y) / 2];
     // the world dims in the glass as the head is revealed, but stays: the tower keeps turning

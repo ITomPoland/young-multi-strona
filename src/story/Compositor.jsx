@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } from './hero/heroShaders';
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
 import { markStoryWarm } from './storyReady';
+import { waveState } from '../lib/waveState';
 
 const _proj = new THREE.Matrix4();
 
@@ -49,6 +50,50 @@ async function warmUp(gl, scene, camera, studio, dustScene) {
   gl.setRenderTarget(prev);
   hidden.forEach((o) => (o.visible = false));
   rt.dispose();
+}
+
+// Shaders are compiled up front (warmUp), but a texture only reaches the GPU on the first frame
+// that draws it: the LOST MEDIA box's cover, the merch backdrop type, the album covers each
+// stalled their first appearance (a mip chain of a big image is built right then). This feeds
+// them to the GPU one by one while the page is idle, long before they are needed.
+function collectTextures(root, into) {
+  root?.traverse((o) => {
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const k in m) if (m[k]?.isTexture) into.add(m[k]);
+      if (m.uniforms) {
+        for (const k in m.uniforms) {
+          const v = m.uniforms[k]?.value;
+          if (v?.isTexture) into.add(v);
+          else if (Array.isArray(v)) v.forEach((x) => x?.isTexture && into.add(x));
+        }
+      }
+    }
+  });
+  return into;
+}
+function textureReady(gl, t) {
+  if (t.isVideoTexture || t.isRenderTargetTexture || t.version === 0) return false;
+  const img = t.image;
+  if (!img || (!t.isDataTexture && !(img.width > 0 || img.videoWidth > 0))) return false;
+  if (img.complete === false) return false;
+  const p = gl.properties.get(t);
+  return !p.__webglTexture || p.__version !== t.version;
+}
+function startTextureTrickle(gl, getRoots) {
+  const until = performance.now() + 90000;
+  const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 1));
+  const step = () => {
+    if (performance.now() > until) return;
+    const all = new Set();
+    getRoots().forEach((r) => collectTextures(r, all));
+    const next = [...all].find((t) => textureReady(gl, t));
+    if (next) gl.initTexture(next);
+    // one per idle slot (each can be a few ms); look again for late arrivals now and then
+    setTimeout(() => idle(step, { timeout: 3000 }), next ? 150 : 2000);
+  };
+  setTimeout(() => idle(step, { timeout: 3000 }), 800);
 }
 
 // =====================================================================
@@ -152,7 +197,15 @@ export default function Compositor({ state, glow = true }) {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
     });
-    return { sceneRT, dustRT, trailA, trailB, trailInit, worldRT, heroRT };
+    // ...and on narrow screens a landscape (4:3) copy without the type: the TV shows the whole
+    // film with its sides, and only zooms into the upright hero frame as the camera dives in
+    const heroWideRT = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.UnsignedByteType,
+      depthBuffer: false,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter
+    });
+    return { sceneRT, dustRT, trailA, trailB, trailInit, worldRT, heroRT, heroWideRT };
   }, []);
 
   // the studio's lens samples this
@@ -231,7 +284,10 @@ export default function Compositor({ state, glow = true }) {
         uRewind: { value: 0 },
         uPortal: { value: 0 },
         uNoFilm: { value: 0 },
-        uHole: { value: new THREE.Vector3(0.5, 0.5, 1) }
+        uHole: { value: new THREE.Vector3(0.5, 0.5, 1) },
+        uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
+        uWave2: { value: new THREE.Vector3(0, 0, 0) },
+        uTileFx: { value: 0 }
       }
     });
     const compScene = new THREE.Scene();
@@ -386,6 +442,7 @@ export default function Compositor({ state, glow = true }) {
       targets.trailInit.dispose();
       targets.worldRT.dispose();
       targets.heroRT.dispose();
+      targets.heroWideRT.dispose();
       passes.trailMat.dispose();
       passes.compMat.dispose();
       passes.dustOverlay.material.dispose();
@@ -406,7 +463,7 @@ export default function Compositor({ state, glow = true }) {
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
 
-  useFrame((frame) => {
+  useFrame((frame, delta) => {
     const s = state.current;
     if (!s.active) return;
 
@@ -452,15 +509,33 @@ export default function Compositor({ state, glow = true }) {
     const mediaTex = media.videoTex || media.poster || media.fallback;
     if (media.videoTex && video?.videoWidth) media.res.set(video.videoWidth, video.videoHeight);
 
-    // --- pointer smoothing (same constants as the original hero) ---
+    // --- the brush: a weight on a spring, not a copy of the cursor. It lags behind a fast
+    //     flick, swings a little past where the cursor stopped and settles by itself, so the
+    //     smear keeps painting for a moment after the hand has stopped (aspect-correct space,
+    //     sub-stepped: the same feel at 60 and 144 Hz) ---
     const p = pointer.current;
     p.prevX = p.x;
     p.prevY = p.y;
-    p.x += (p.targetX - p.x) * 0.35;
-    p.y += (p.targetY - p.y) * 0.35;
+    const asp = buf.x / Math.max(buf.y, 1);
+    const dtB = Math.min(Math.max(delta ?? 1 / 60, 1 / 240), 1 / 20);
+    const OMEGA = 15; // stiffness (rad/s)
+    const ZETA = 0.52; // under-damped: one soft overshoot
+    p.vx = p.vx ?? 0;
+    p.vy = p.vy ?? 0;
+    for (let k = 0, n = 4; k < n; k++) {
+      const h = dtB / n;
+      const ax = ((p.targetX - p.x) * asp) * OMEGA * OMEGA - 2 * ZETA * OMEGA * p.vx;
+      const ay = (p.targetY - p.y) * OMEGA * OMEGA - 2 * ZETA * OMEGA * p.vy;
+      p.vx += ax * h;
+      p.vy += ay * h;
+      p.x += (p.vx * h) / asp;
+      p.y += p.vy * h;
+    }
     p.parallaxX += (p.targetX - 0.5 - p.parallaxX) * 0.06;
     p.parallaxY += (p.targetY - 0.5 - p.parallaxY) * 0.06;
-    const pointerActive = p.activeFrames > 0 ? 1 : 0;
+    // it paints while the hand moves AND while the brush is still swinging home
+    const brushMoving = Math.hypot(p.vx, p.vy) > 0.02;
+    const pointerActive = p.activeFrames > 0 || brushMoving ? 1 : 0;
     if (p.activeFrames > 0) p.activeFrames--;
 
     textReveal.current += ((s.heroStart ? 1 : 0) - textReveal.current) * 0.06;
@@ -470,7 +545,9 @@ export default function Compositor({ state, glow = true }) {
 
     // --- 1. trail ---
     const ts = trailState.current;
-    if (heroOn || portal > 0 || (tvMode && chan > 1)) {
+    // (also while the single is up: the same brush paints its cover clean)
+    const tileFx = !studio && !tvMode && (s.single ?? 0) > 0.05 && (s.turn ?? 0) < 0.05 ? 1 : 0;
+    if (heroOn || portal > 0 || (tvMode && chan > 1) || tileFx) {
       if (!ts.write) ts.write = targets.trailA;
       const tu = passes.trailMat.uniforms;
       tu.u_prevTrail.value = ts.read ? ts.read.texture : targets.trailInit;
@@ -506,6 +583,10 @@ export default function Compositor({ state, glow = true }) {
         W.busy = false;
         W.done = ver;
         markStoryWarm();
+        if (!W.trickle) {
+          W.trickle = true;
+          startTextureTrickle(gl, () => [scene, state.current.studio?.scene, state.current.tv?.scene]);
+        }
       });
     }
 
@@ -550,8 +631,21 @@ export default function Compositor({ state, glow = true }) {
         hu.uPortal.value = 0;
         hu.uLoupe.value.z = 0;
         hu.uNoFilm.value = 1;
+        hu.uWave2.value.x = 0; // (the TV's picture is not under the menu's wave)
         gl.setRenderTarget(targets.heroRT);
         gl.render(passes.compScene, passes.orthoCam);
+        if (buf.x / Math.max(buf.y, 1) < 1.3) {
+          const wW = Math.round(buf.y * (4 / 3));
+          if (targets.heroWideRT.width !== wW || targets.heroWideRT.height !== buf.y) targets.heroWideRT.setSize(wW, buf.y);
+          const keepText = hu.uTextReveal.value;
+          hu.uRes.value.set(wW, buf.y);
+          hu.uTextReveal.value = 0;
+          gl.setRenderTarget(targets.heroWideRT);
+          gl.render(passes.compScene, passes.orthoCam);
+          hu.uRes.value.copy(buf);
+          hu.uTextReveal.value = keepText;
+          s.heroWideTex = targets.heroWideRT.texture;
+        } else s.heroWideTex = null;
         hu.uNoFilm.value = 0;
         hu.tScene.value = targets.sceneRT.texture;
       }
@@ -571,6 +665,9 @@ export default function Compositor({ state, glow = true }) {
       if (rect) {
         _proj.copy(camera.projectionMatrix);
         const e = camera.projectionMatrix.elements;
+        // narrow screens: rendered at the lens's (wider) aspect, as the glass maps it
+        const scrAspect = buf.x / Math.max(buf.y, 1);
+        e[0] *= scrAspect / Math.max(s.lensAspect ?? scrAspect, 1e-3);
         e[0] /= rect[2];
         e[8] = (e[8] + rect[0]) / rect[2];
         e[5] /= rect[3];
@@ -641,6 +738,10 @@ export default function Compositor({ state, glow = true }) {
     const loupeTarget = inStage ? 1 : 0;
     loupeStr.current += (loupeTarget - loupeStr.current) * 0.14;
     u.uLoupe.value.set(p.x, p.y, loupeStr.current, 0.115);
+    u.uTileFx.value = tileFx;
+    // the menu's wave bends the picture ahead of its edge
+    u.uWave.value.set(waveState.x, waveState.y, waveState.R, waveState.amp);
+    u.uWave2.value.set(waveState.on, waveState.t, waveState.band);
 
     gl.setRenderTarget(null);
     gl.render(passes.compScene, passes.orthoCam);

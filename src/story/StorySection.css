@@ -1176,25 +1176,10 @@
   color: rgba(228, 238, 242, 0.62);
 }
 
-.about-count {
-  position: absolute;
-  left: var(--pad-x);
-  bottom: var(--bottom);
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  font-variant-numeric: tabular-nums;
-  color: rgba(228, 238, 242, 0.5);
-}
-
 @media (max-width: 1099px) {
   .about-story,
   .about-realname {
     --span: var(--grid-cols);
-  }
-
-  .about-count {
-    display: none;
   }
 }
 

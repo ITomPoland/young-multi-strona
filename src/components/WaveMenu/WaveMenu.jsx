@@ -9,6 +9,7 @@ import { anchorVh } from '../../story/story.config';
 import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
 import { blobPath, drawDither, farthestCorner } from './waveShapes';
 import MenuPoster from './MenuPoster';
+import { waveState } from '../../lib/waveState';
 import './WaveMenu.css';
 
 const MENU_ITEMS = [
@@ -25,11 +26,43 @@ const CLOSE_S = 1.0;
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
+// The wave rolls in from just beyond the screen corner nearest the hamburger (like a wave
+// coming in to the shore), so its first frames are an arc of pixels sweeping in, never a dot
+// popping up under the icon. It still passes right over the icon.
 function getOrigin() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
   const el = document.querySelector('.hamburger-menu-icon');
-  if (!el) return { x: window.innerWidth - 40, y: 40 };
-  const r = el.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  let x = W - 40;
+  let y = 40;
+  if (el) {
+    const r = el.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+  const cx = x > W / 2 ? W : 0;
+  const cy = y > H / 2 ? H : 0;
+  const dx = cx - x;
+  const dy = cy - y;
+  const len = Math.hypot(dx, dy) || 1;
+  const off = BAND * 0.9;
+  return { x: cx + (dx / len) * off, y: cy + (dy / len) * off };
+}
+
+// Fills inkMetrics' caches (the poster's pixel-scanned type) once, off screen, while the page
+// is idle: the first open used to stall on dozens of big canvas scans
+function usePrewarm(setPrewarm) {
+  useEffect(() => {
+    const ric = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
+    let id = 0;
+    const t = setTimeout(() => {
+      id = ric(() => setPrewarm(true), { timeout: 4000 });
+    }, 2500);
+    return () => {
+      clearTimeout(t);
+      (window.cancelIdleCallback || clearTimeout)(id);
+    };
+  }, [setPrewarm]);
 }
 
 // the chapter you are in (the last anchor at or above the scroll position)
@@ -46,6 +79,8 @@ export default function WaveMenu({ isOpen, onClose }) {
   const [mounted, setMounted] = useState(false);
   const [view, setView] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
   const [currentId, setCurrentId] = useState(null);
+  const [prewarm, setPrewarm] = useState(false);
+  usePrewarm(setPrewarm);
 
   const rootRef = useRef(null);
   const panelRef = useRef(null);
@@ -88,6 +123,8 @@ export default function WaveMenu({ isOpen, onClose }) {
     const amp = 0.13 * Math.pow(Math.sin(Math.PI * clamp01(s.P)), 0.7);
     const R = s.P * (far * 1.06 + BAND);
     drawDither(s.img, s.cols, s.rows, s.cell, o.x, o.y, R, t, amp, BAND);
+    const vhPx = window.innerHeight || 1;
+    Object.assign(waveState, { on: s.P > 0.001 && s.P < 0.999 ? 1 : 0, x: o.x / vhPx, y: o.y / vhPx, R: R / vhPx, amp, t, band: BAND / vhPx });
     canvasRef.current.getContext('2d').putImageData(s.img, 0, 0);
     // the words live on the solid black behind the dithered band
     const inner = Math.max(0, R - BAND * 0.75);
@@ -102,6 +139,7 @@ export default function WaveMenu({ isOpen, onClose }) {
   const finishOpen = useCallback(() => {
     const s = st.current;
     s.phase = 'open';
+    waveState.on = 0;
     gsap.ticker.remove(draw);
     for (const r of s.reveals) r.el.classList.add('is-in');
     if (panelRef.current) panelRef.current.style.clipPath = 'none';
@@ -171,6 +209,7 @@ export default function WaveMenu({ isOpen, onClose }) {
 
     const end = () => {
       s.phase = 'closed';
+      waveState.on = 0;
       gsap.ticker.remove(draw);
       setMounted(false);
       document.querySelector('.hamburger-menu-icon')?.focus({ preventScroll: true });
@@ -256,7 +295,16 @@ export default function WaveMenu({ isOpen, onClose }) {
     [onClose]
   );
 
-  if (!mounted) return null;
+  if (!mounted) {
+    if (!prewarm) return null;
+    return (
+      <div className="wm wm--prewarm" aria-hidden="true">
+        <nav className="wm-panel">
+          <MenuPoster items={MENU_ITEMS} currentId={null} onPick={() => {}} onLayout={() => setPrewarm(false)} vw={view.vw} vh={view.vh} />
+        </nav>
+      </div>
+    );
+  }
   return (
     <div ref={rootRef} className="wm" role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1}>
       <canvas className="wm-dither" ref={canvasRef} aria-hidden="true" />

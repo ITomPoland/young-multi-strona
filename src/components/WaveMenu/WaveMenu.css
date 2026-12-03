@@ -10,6 +10,13 @@
   --wm-teal: #8fb0ba;
 }
 
+/* off-screen copy that fills the type measurements' caches before the first open */
+.wm--prewarm {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
 /* the dithered wave (drawn one pixel per cell, scaled up crisp) */
 .wm-dither {
   position: absolute;

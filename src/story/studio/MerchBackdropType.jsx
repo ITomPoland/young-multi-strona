@@ -34,13 +34,16 @@ const easeInCubic = (t) => t * t * t;
 // (prefix widths keep the kerning).
 // Wide screens: one line, wall to wall. Portrait / narrow screens: one line there would be a
 // thin strip the box hides completely, so it is stacked, LOST over MEDIA, each line wall to
-// wall: LOST rises above the box, MEDIA runs out below it.
+// wall: LOST rises above the box, MEDIA runs out below it. Stacked only while both lines fit
+// between the header and the merch bar: on a near-square screen each wall-to-wall line is
+// taller than the room above / below the box (LOST was cut by the screen's top edge, MEDIA
+// hidden under the copy), and the one line reads better there.
 const FONT = (px) => `700 ${px}px "Antonio", sans-serif`;
 const STACK_MAX_ASPECT = 1.15;
 
 // centerGap (stacked only, canvas px): the distance between the two lines' centres; the
 // lines are set so the box covers the lower half of LOST and the upper half of MEDIA
-function layoutType(canvas, stacked, centerGap = 0) {
+function layoutType(canvas, stacked, centerGap = 0, apply = true) {
   const ctx = canvas.getContext('2d');
   const lines = (stacked ? ['LOST', 'MEDIA'] : [TEXT]).map((text) => {
     const size = fitToWidth(text, FONT, CANVAS_W);
@@ -70,9 +73,11 @@ function layoutType(canvas, stacked, centerGap = 0) {
     [...l.text].forEach((ch, i) => chars.push({ ch, x: l.xs[i], base, font: l.font, top: y, bottom: base + l.desc }));
     y = base + l.desc + gap;
   });
-  canvas.width = CANVAS_W; // (resizing clears it and resets the context)
-  canvas.height = h;
-  return { h, chars, centerGap, stroke: Math.max(2, lines[0].size * 0.012) };
+  if (apply) {
+    canvas.width = CANVAS_W; // (resizing clears it and resets the context)
+    canvas.height = h;
+  }
+  return { h, chars, centerGap, stacked, stroke: Math.max(2, lines[0].size * 0.012) };
 }
 
 // the letters at in-progress pin and out-progress pout: each rises in from under its line's
@@ -137,26 +142,35 @@ export default function MerchBackdropType({ state }) {
     return { mesh, tex, mat, canvas };
   }, []);
 
-  const cache = useMemo(() => ({ w: 0, share: 0.94, aspect: 0.25, L: null, key: '' }), []);
-  const stacked = size.width / Math.max(size.height, 1) < STACK_MAX_ASPECT;
+  const cache = useMemo(
+    () => ({ w: 0, h: 0, share: 0.94, aspect: 0.25, L: null, key: '', stacked: false, room: null, frame: 0 }),
+    []
+  );
+  const portraitish = size.width / Math.max(size.height, 1) < STACK_MAX_ASPECT;
 
-  useEffect(() => {
-    const draw = () => {
-      cache.L = layoutType(canvas, stacked);
+  // (re)set the letters: on a new screen shape, once the font is in, when stacked flips
+  const relayout = useMemo(
+    () => (stacked, centerGap = 0) => {
+      cache.L = layoutType(canvas, stacked, centerGap);
+      cache.stacked = stacked;
       cache.aspect = cache.L.h / CANVAS_W;
       cache.key = ''; // (redraw on the next frame)
       tex.dispose(); // (the canvas changed size: let three re-allocate the texture)
-    };
-    draw();
+    },
+    [canvas, tex, cache]
+  );
+
+  useEffect(() => {
+    relayout(false);
     let live = true;
     document.fonts
       ?.load('700 200px "Antonio"')
-      .then(() => live && draw())
+      .then(() => live && relayout(cache.stacked, cache.L?.centerGap || 0))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [canvas, tex, cache, stacked]);
+  }, [relayout, cache, portraitish]);
 
   useEffect(
     () => () => {
@@ -178,7 +192,7 @@ export default function MerchBackdropType({ state }) {
     if (!mesh.visible) return;
     // (a little brighter while it moves, so the trail reads; faint once it stands)
     // (stacked, most of it is behind the box: what shows round it is a little brighter)
-    const rest = stacked ? 0.3 : 0.22;
+    const rest = cache.stacked ? 0.3 : 0.22;
     mat.opacity = rest + 0.14 * Math.sin(Math.PI * pin) + 0.14 * Math.sin(Math.PI * pout);
     const key = `${pin.toFixed(3)}|${pout.toFixed(3)}`;
     if (key !== cache.key) {
@@ -194,21 +208,42 @@ export default function MerchBackdropType({ state }) {
     const depth = Math.max(_toPlane.copy(mesh.position).sub(cam.position).dot(_camDir), 0.1);
     const viewW = 2 * depth * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect;
     // the safe area's width as a share of the canvas (read from the page's own grid tokens)
-    if (cache.w !== size.width) {
-      cache.share = readGrid().width / Math.max(size.width, 1);
+    if (cache.w !== size.width || cache.h !== size.height) {
+      const g = readGrid();
+      cache.share = g.width / Math.max(size.width, 1);
+      cache.top = g.top;
       cache.w = size.width;
+      cache.h = size.height;
+      cache.room = null;
     }
-    // stacked: LOST and MEDIA as far apart as the box is tall (on screen -> canvas px)
-    if (stacked && s.merchBoxFrac) {
-      const canvasPerPx = CANVAS_W / Math.max(cache.share * size.width, 1);
-      const want = s.merchBoxFrac * size.height * 0.9 * canvasPerPx;
-      if (Math.abs(want - (cache.L.centerGap || 0)) > 6) {
-        cache.L = layoutType(canvas, true, want);
-        cache.aspect = cache.L.h / CANVAS_W;
-        cache.key = '';
-        tex.dispose();
+    // the room the letters may take: from under the header to the top of the merch bar
+    // (looked up now and then: the bar moves in with the HUD)
+    if (!cache.room || ++cache.frame % 20 === 0) {
+      const bar = document.querySelector('.merch-bar')?.getBoundingClientRect();
+      const bottom = bar && bar.height > 0 && bar.top > size.height * 0.4 ? bar.top : size.height * 0.88;
+      cache.room = { top: cache.top ?? size.height * 0.08, bottom };
+    }
+    // stacked: LOST and MEDIA as far apart as the box is tall (on screen -> canvas px), if the
+    // two lines then fit the room round the box's centre on screen
+    let wantStacked = false;
+    let gap = 0;
+    if (portraitish && s.merchBoxFrac) {
+      const pxPerCanvas = (cache.share * size.width) / CANVAS_W;
+      gap = s.merchBoxFrac * size.height * 0.9 / pxPerCanvas;
+      // (measuring sets text: only when the gap really changed)
+      if (cache.fitGap === undefined || Math.abs(gap - cache.fitGap) > 6) {
+        cache.fitGap = gap;
+        cache.fitH = layoutType(canvas, true, gap, false).h;
       }
+      const blockH = cache.fitH * pxPerCanvas;
+      _toPlane.copy(mesh.position).project(cam);
+      const cy = (1 - (_toPlane.y * 0.5 + 0.5)) * size.height;
+      // (a little slack: the canvas carries its own padding round the ink)
+      const slack = blockH * PAD * 0.8;
+      wantStacked = cy - blockH / 2 + slack >= cache.room.top && cy + blockH / 2 - slack <= cache.room.bottom;
     }
+    if (wantStacked !== cache.stacked) relayout(wantStacked, gap);
+    else if (wantStacked && Math.abs(gap - (cache.L.centerGap || 0)) > 6) relayout(true, gap);
     const w = viewW * cache.share;
     mesh.scale.set(w, w * cache.aspect, 1);
   });
