@@ -41,8 +41,7 @@
   /* === LAYOUT GRID (one system for the header and every chapter's UI) ===
      Columns like a Figma layout grid: 4 on phones, 8 on tablets, 12 on desktops.
      Zones: the header band on top (--header-h, measured from the real header by
-     components/GridOverlay), the fan banner at the bottom (--fan-banner-h, measured by
-     FanBanner), and the safe area between them: no chapter UI goes outside it.
+     components/GridOverlay), and the safe area below it: no chapter UI goes outside it.
      Rows: the safe area is cut into --grid-rows rows too (see --row below).
      Vertical rhythm: multiples of --unit (8px). Shift+G (dev) or ?grid shows it all. */
   --grid-cols: 4;
@@ -58,7 +57,6 @@
   --logo-h: clamp(36px, calc(20px + 2vw), 88px);
   --logo-ink-top: calc(var(--header-pad-y) + env(safe-area-inset-top, 0px) + var(--logo-h) * 0.2075);
   --safe-top: calc(var(--header-h) + var(--zone-gap));
-  --fan-banner-h: 0px;
   --safe-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--zone-gap));
   /* one column / n columns + their gutters, for widths: calc(var(--col) * n + var(--grid-gutter) * (n - 1)) */
   /* (--page-w: the page's width without the scrollbar, measured by GridOverlay; 100vw would

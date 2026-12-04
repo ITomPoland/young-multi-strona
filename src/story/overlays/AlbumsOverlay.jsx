@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ALBUMS } from '../../data/albums';
 import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from '../story.config';
@@ -44,8 +44,10 @@ const flapGlyph = (i, j, k) => {
 function setFlaps(cells, i, tRow) {
   const n = cells.length;
   const t = Math.min(Math.max((tRow - 0.25) / 0.75, 0), 1); // (after the quiet title has slid away)
-  cells.forEach(({ el, ch }, j) => {
-    if (ch === ' ') return;
+  for (let j = 0; j < n; j++) {
+    const cell = cells[j];
+    const { el, ch } = cell;
+    if (ch === ' ') continue;
     const lt = Math.min(Math.max(t * (1 + FLAP_STAGGER * (n - 1)) - FLAP_STAGGER * j, 0), 1);
     let glyph = ch;
     let fold = 1;
@@ -56,20 +58,42 @@ function setFlaps(cells, i, tRow) {
       glyph = k >= FLAP_STEPS - 1 ? ch : flapGlyph(i, j, k);
       fold = Math.max(0.12, Math.abs(Math.cos(Math.PI * (pos - k)))); // (the flap turning over)
     }
-    if (el.textContent !== glyph) el.textContent = glyph;
-    el.style.transform = fold < 1 ? `scaleY(${fold.toFixed(3)})` : '';
-  });
+    if (cell.glyph !== glyph) {
+      cell.glyph = glyph;
+      el.textContent = glyph;
+    }
+    const tf = fold < 1 ? `scaleY(${fold.toFixed(3)})` : '';
+    if (cell.tf !== tf) {
+      cell.tf = tf;
+      el.style.transform = tf;
+    }
+  }
 }
 
-function AlbumRow({ album: a, i, storyVh, on, focused, onPick, tAlbums }) {
+const AlbumRow = React.memo(function AlbumRow({ album: a, i, storyVh, on, focused, onSelect, tAlbums, fontsReady }) {
   const t = useTransform(storyVh, (v) => growOf(v, i));
   const bigRef = useRef(null);
   const cells = useRef([]);
+  const lastT = useRef(-1);
+  const upperTitle = useMemo(() => a.title.toUpperCase(), [a.title]);
+  const marginLeft = useMemo(() => (fontsReady ? `${inkLeftEm(upperTitle)}em` : undefined), [upperTitle, fontsReady]);
+
   useEffect(() => {
-    cells.current = [...bigRef.current.querySelectorAll('[data-flap]')].map((el) => ({ el, ch: el.dataset.flap }));
-    setFlaps(cells.current, i, t.get());
+    cells.current = [...bigRef.current.querySelectorAll('[data-flap]')].map((el) => ({
+      el,
+      ch: el.dataset.flap,
+      glyph: null,
+      tf: null
+    }));
+    const v = t.get();
+    lastT.current = v;
+    setFlaps(cells.current, i, v);
   }, [i, t]);
-  useMotionValueEvent(t, 'change', (v) => setFlaps(cells.current, i, v));
+  useMotionValueEvent(t, 'change', (v) => {
+    if (v === lastT.current) return;
+    lastT.current = v;
+    setFlaps(cells.current, i, v);
+  });
 
   // hover: the row's light comes in from the side the pointer came from (and leaves to the side
   // it went)
@@ -86,7 +110,7 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick, tAlbums }) {
       <button
         type="button"
         className="story-albums-row-btn"
-        onClick={onPick}
+        onClick={(e) => onSelect(i, e)}
         onPointerEnter={edge}
         onPointerLeave={edge}
         aria-label={focused ? tAlbums.openAria(a.title) : tAlbums.goToAria(a.title)}
@@ -100,9 +124,9 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick, tAlbums }) {
             ref={bigRef}
             className="story-albums-row-big"
             aria-hidden="true"
-            style={{ marginLeft: `${inkLeftEm(a.title.toUpperCase())}em` }}
+            style={{ marginLeft }}
           >
-            {[...a.title.toUpperCase()].map((ch, j) => (
+            {[...upperTitle].map((ch, j) => (
               <span key={j} className="flap">
                 <span className="flap-w">{ch === ' ' ? ' ' : ch}</span>
                 <span className="flap-c" data-flap={ch} />
@@ -114,17 +138,28 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick, tAlbums }) {
       </button>
     </motion.li>
   );
-}
+});
 
 export default function AlbumsOverlay({ storyVh, state }) {
   const { t } = useLanguage();
   const [focus, setFocus] = useState(-1);
   const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
   const [open, setOpen] = useState(-1);
+  const [fontsReady, setFontsReady] = useState(false);
   const openVh = useRef(0);
   const openSlack = useRef(12);
   const indexRef = useRef(null);
   const labelRef = useRef(null);
+
+  useEffect(() => {
+    let live = true;
+    (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (live) setFontsReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Measure the real DOM free zone so the 3D Tower camera frames every album cover
   // dead-center in the available area (above the list in portrait, right of the list in landscape)
@@ -167,17 +202,28 @@ export default function AlbumsOverlay({ storyVh, state }) {
       state.current.albumsBox = { x0, x1, y0, y1, stacked };
     };
 
+    let rafId = 0;
+    const scheduleMeasure = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        measure();
+      });
+    };
+
     measure();
-    const ro = new ResizeObserver(measure);
+    // Observe frame + header only (NOT indexEl: scrubbing --t causes ±1px sub-pixel height
+    // rounding on every scroll frame, which previously triggered forced synchronous reflows).
+    const ro = new ResizeObserver(scheduleMeasure);
     ro.observe(frame);
-    ro.observe(indexEl);
     const headerEl = document.querySelector('.header-container');
     if (headerEl) ro.observe(headerEl);
-    window.addEventListener('resize', measure);
-    document.fonts?.ready.then(measure).catch(() => {});
+    window.addEventListener('resize', scheduleMeasure);
+    document.fonts?.ready.then(scheduleMeasure).catch(() => {});
     return () => {
+      cancelAnimationFrame(rafId);
       ro.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener('resize', scheduleMeasure);
     };
   }, [state]);
 
@@ -206,7 +252,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const visibility = useTransform(opacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const album = focus >= 0 ? ALBUMS[focus] : null;
 
-  const openAlbum = (e) => {
+  const openAlbum = useCallback((e) => {
     if (focus < 0 || open >= 0) return;
     const frame = e.currentTarget.closest('.story-sticky')?.getBoundingClientRect();
     let x = 0.2;
@@ -228,7 +274,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
     // (after the lock: stopping Lenis cancels a glide in progress; a forced one still runs)
     if (Math.abs(storyVh.get() - at) > 1) glideTo(storyVhToScroll(at), { duration: 0.9 });
     setOpen(i);
-  };
+  }, [focus, open, state, storyVh]);
 
   const close = useCallback(() => {
     requestClose(state.current);
@@ -245,7 +291,8 @@ export default function AlbumsOverlay({ storyVh, state }) {
   }, [state]);
 
   const canOpen = album && open < 0;
-  const goTo = (i) => glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH));
+  const goTo = useCallback((i) => glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH)), []);
+  const handleSelect = useCallback((i, e) => (i === focus ? openAlbum(e) : goTo(i)), [focus, openAlbum, goTo]);
   // the album's own colour (read from its cover by the Tower), for its accents
   const tintOf = (i) => {
     const c = state.current.albumColors?.[i];
@@ -278,8 +325,9 @@ export default function AlbumsOverlay({ storyVh, state }) {
               storyVh={storyVh}
               on={i === near}
               focused={i === focus}
-              onPick={(e) => (i === focus ? openAlbum(e) : goTo(i))}
+              onSelect={handleSelect}
               tAlbums={t.albums}
+              fontsReady={fontsReady}
             />
           ))}
         </ol>

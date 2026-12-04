@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
-import { whenStoryReady } from '../storyReady';
+import { markTvWarm } from '../storyReady';
 
 // =====================================================================
 // S8: THE TV ROOM. The LOST MEDIA box with its price was a picture on an old CRT.
@@ -387,53 +387,46 @@ export default function TvRoom({ state }) {
         });
         return g.scene;
       });
-    let timer = 0;
     const loadedTextures = [];
     const loadedScenes = [];
-    const startLoad = () => {
-      if (!alive) return;
-      Promise.all([
-        model('/tv/models/Television_01/Television_01_1k.gltf', 0.55, 1.25, true),
-        model('/tv/models/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', 0.6, 1.1),
-        tex('dirty_tiles_diff_1k.webp'),
-        tex('dirty_tiles_nor_gl_1k.webp'),
-        tex('dirty_tiles_arm_1k.webp'),
-        tex('old_linoleum_flooring_01_diff_1k.webp'),
-        tex('old_linoleum_flooring_01_nor_gl_1k.webp'),
-        tex('old_linoleum_flooring_01_arm_1k.webp')
-      ])
-        .then(([tvScene, cabScene, wd, wn, wa, fd, fn, fa]) => {
-          const allTex = [wd, wn, wa, fd, fn, fa].filter(Boolean);
-          if (!alive) {
-            allTex.forEach((t) => t.dispose());
-            [tvScene, cabScene].forEach((sc) =>
-              sc?.traverse((o) => {
-                if (!o.isMesh) return;
-                o.geometry?.dispose();
-                o.material?.dispose();
-              })
-            );
-            return;
-          }
-          loadedTextures.push(...allTex);
-          loadedScenes.push(tvScene, cabScene);
-          mats.wall.uniforms.tDiff.value = wd;
-          mats.wall.uniforms.tNor.value = wn;
-          mats.wall.uniforms.tArm.value = wa;
-          mats.floor.uniforms.tDiff.value = fd;
-          mats.floor.uniforms.tNor.value = fn;
-          mats.floor.uniforms.tArm.value = fa;
-          setProps({ tv: tvScene, cabinet: cabScene });
-        })
-        .catch(() => {});
-    };
-    whenStoryReady().then(() => {
-      if (!alive) return;
-      timer = setTimeout(startLoad, 450);
-    });
+    Promise.all([
+      model('/tv/models/Television_01/Television_01_1k.gltf', 0.55, 1.25, true),
+      model('/tv/models/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', 0.6, 1.1),
+      tex('dirty_tiles_diff_1k.webp'),
+      tex('dirty_tiles_nor_gl_1k.webp'),
+      tex('dirty_tiles_arm_1k.webp'),
+      tex('old_linoleum_flooring_01_diff_1k.webp'),
+      tex('old_linoleum_flooring_01_nor_gl_1k.webp'),
+      tex('old_linoleum_flooring_01_arm_1k.webp')
+    ])
+      .then(([tvScene, cabScene, wd, wn, wa, fd, fn, fa]) => {
+        const allTex = [wd, wn, wa, fd, fn, fa].filter(Boolean);
+        if (!alive) {
+          allTex.forEach((t) => t.dispose());
+          [tvScene, cabScene].forEach((sc) =>
+            sc?.traverse((o) => {
+              if (!o.isMesh) return;
+              o.geometry?.dispose();
+              o.material?.dispose();
+            })
+          );
+          return;
+        }
+        loadedTextures.push(...allTex);
+        loadedScenes.push(tvScene, cabScene);
+        mats.wall.uniforms.tDiff.value = wd;
+        mats.wall.uniforms.tNor.value = wn;
+        mats.wall.uniforms.tArm.value = wa;
+        mats.floor.uniforms.tDiff.value = fd;
+        mats.floor.uniforms.tNor.value = fn;
+        mats.floor.uniforms.tArm.value = fa;
+        setProps({ tv: tvScene, cabinet: cabScene });
+      })
+      .catch(() => {
+        markTvWarm();
+      });
     return () => {
       alive = false;
-      clearTimeout(timer);
       loadedTextures.forEach((t) => t.dispose());
       loadedScenes.forEach((sc) =>
         sc?.traverse((o) => {
@@ -472,6 +465,7 @@ export default function TvRoom({ state }) {
       gl.setRenderTarget(prev);
       shown.forEach((o) => (o.visible = false));
       rt.dispose();
+      markTvWarm();
     };
     requestAnimationFrame(() => {
       const c = gl.compileAsync?.(tv.scene, tv.camera);

@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } from './hero/heroShaders';
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
-import { markStoryWarm } from './storyReady';
+import { markHeroTypeReady, markHeroVideoReady, markStoryWarm } from './storyReady';
 import { waveState } from '../lib/waveState';
 
 const _proj = new THREE.Matrix4();
@@ -55,6 +55,13 @@ async function warmUp(gl, scene, camera, studio, dustScene) {
   gl.setRenderTarget(prev);
   hidden.forEach((o) => (o.visible = false));
   rt.dispose();
+  // Upload all currently-ready textures to VRAM now (behind the preloader blinds)
+  const all = new Set();
+  collectTextures(scene, all);
+  collectTextures(studio, all);
+  for (const t of all) {
+    if (textureReady(gl, t)) gl.initTexture(t);
+  }
 }
 
 // Shaders are compiled up front (warmUp), but a texture only reaches the GPU on the first frame
@@ -96,9 +103,9 @@ function startTextureTrickle(gl, getRoots) {
     const next = [...all].find((t) => textureReady(gl, t));
     if (next) gl.initTexture(next);
     // one per idle slot (each can be a few ms); look again for late arrivals now and then
-    setTimeout(() => idle(step, { timeout: 3000 }), next ? 150 : 2000);
+    setTimeout(() => idle(step, { timeout: 3000 }), next ? 250 : 2500);
   };
-  setTimeout(() => idle(step, { timeout: 3000 }), 800);
+  setTimeout(() => idle(step, { timeout: 3000 }), 2500);
 }
 
 // =====================================================================
@@ -149,7 +156,7 @@ function createDustGeometry() {
   return geo;
 }
 
-export default function Compositor({ state, glow = true }) {
+export default function Compositor({ state }) {
   const { gl, scene, camera, size } = useThree();
   const supportsDust = gl.capabilities.maxVertexTextures > 0;
 
@@ -272,8 +279,7 @@ export default function Compositor({ state, glow = true }) {
         uParallax: { value: new THREE.Vector2() },
         uDpr: { value: 1 },
         uTime: { value: 0 },
-        uBlack: { value: 0 },
-        uGlowTaps: { value: 1 }, // (set every frame from `glow`: see below)
+        uGlowTaps: { value: 2 },
         uTr: { value: 0 },
         uHero: { value: 1 },
         uTrailAmt: { value: 1 },
@@ -282,13 +288,8 @@ export default function Compositor({ state, glow = true }) {
         uDustOn: { value: 0 },
         uClean: { value: 0 },
         uBreach: { value: 0 },
-        uWarp: { value: 0 },
-        uInvert: { value: 0 },
         uLoupe: { value: new THREE.Vector4(0.5, 0.5, 0, 0.125) },
-        uRewind: { value: 0 },
-        uPortal: { value: 0 },
         uNoFilm: { value: 0 },
-        uHole: { value: new THREE.Vector3(0.5, 0.5, 1) },
         uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
         uWave2: { value: new THREE.Vector3(0, 0, 0) },
         uTileFx: { value: 0 }
@@ -328,8 +329,6 @@ export default function Compositor({ state, glow = true }) {
     dustWall.visible = false;
 
     return { quadGeo, orthoCam, trailMat, trailScene, compMat, compScene, dustGeo, dustUniforms, dustOverlay, dustScene, dustWall };
-    // NOT on `glow`: the quality tier is settled as the preloader ends, and rebuilding the passes
-    // then would drop their warmed-up programs (recompiled on the first scroll)
   }, [targets, media]);
 
   // the settled dust lives in the 3D world, on the wall
@@ -360,20 +359,22 @@ export default function Compositor({ state, glow = true }) {
     let disposed = false;
     const draw = () => {
       if (disposed) return;
-      const canvas = renderTypographyCanvas(size.width || window.innerWidth, size.height || window.innerHeight);
+      const w = size.width >= 100 ? size.width : window.innerWidth;
+      const h = size.height >= 100 ? size.height : window.innerHeight;
+      const canvas = renderTypographyCanvas(w, h);
       const tex = rawTexture(new THREE.CanvasTexture(canvas));
       const old = media.text;
       media.text = tex;
       passes.compMat.uniforms.tText.value = tex;
       old.dispose();
     };
-    // the lockup sits on the layout grid: redraw when its safe area moves (the header and
-    // the fan banner publish their measured heights as CSS variables on <html>)
+    // the lockup sits on the layout grid: redraw when its safe area moves (GridOverlay
+    // publishes the measured header height and page width as CSS variables on <html>)
     let fontsReady = false;
     let gridKey = '';
     const keyOf = () => {
       const s = document.documentElement.style;
-      return `${s.getPropertyValue('--header-h')}|${s.getPropertyValue('--fan-banner-h')}|${s.getPropertyValue('--page-w')}`;
+      return `${s.getPropertyValue('--header-h')}|${s.getPropertyValue('--page-w')}`;
     };
     gridKey = keyOf();
     const mo = new MutationObserver(() => {
@@ -384,18 +385,26 @@ export default function Compositor({ state, glow = true }) {
       }
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-    // Measure the ink only after the actual faces have loaded. Fallback metrics can otherwise
-    // end up cached under the display font in WebKit.
+    const onFontsDone = () => {
+      if (fontsReady) draw();
+    };
+    document.fonts?.addEventListener?.('loadingdone', onFontsDone);
+    // Wait for BOTH document.fonts.ready (external Google Fonts stylesheet) and explicit loads
+    // so fallback metrics are never measured or drawn before Antonio & Bernoru arrive.
     Promise.allSettled([
-      document.fonts.load('700 200px "Antonio"'),
-      document.fonts.load('400 200px "Bernoru"')
+      document.fonts?.ready,
+      document.fonts?.load('700 200px "Antonio"'),
+      document.fonts?.load('400 200px "Bernoru"')
     ]).then(() => {
+      if (disposed) return;
       fontsReady = true;
       draw();
+      markHeroTypeReady();
     });
     return () => {
       disposed = true;
       mo.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', onFontsDone);
     };
   }, [size.width, size.height, media, passes]);
 
@@ -407,10 +416,13 @@ export default function Compositor({ state, glow = true }) {
   useEffect(() => {
     const p = pointer.current;
     const update = (clientX, clientY) => {
+      // Ignore pointer events while the preloader covers the screen or before the canvas has
+      // its real layout size (an unmeasured rect caused huge unclamped parallax offsets on load).
+      if (!state.current.heroStart) return;
       const rect = gl.domElement.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const nx = (clientX - rect.left) / rect.width;
-      const ny = 1.0 - (clientY - rect.top) / rect.height;
+      if (rect.width < 100 || rect.height < 100) return;
+      const nx = THREE.MathUtils.clamp((clientX - rect.left) / rect.width, 0, 1);
+      const ny = THREE.MathUtils.clamp(1.0 - (clientY - rect.top) / rect.height, 0, 1);
       if (!p.initialized) {
         p.x = p.prevX = p.targetX = nx;
         p.y = p.prevY = p.targetY = ny;
@@ -461,7 +473,6 @@ export default function Compositor({ state, glow = true }) {
   const buf = useMemo(() => new THREE.Vector2(), []);
   const trailState = useRef({ read: null, write: null });
   const textReveal = useRef(0);
-  const textHide = useRef(0);
   const loupeStr = useRef(0);
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
@@ -486,14 +497,10 @@ export default function Compositor({ state, glow = true }) {
 
     const tr = s.tr;
     const studio = s.studioOn && s.studio;
-    // the hero layers belong to the world on screen: not while the studio has the screen (the
-    // CD exit already shows the first room, but only through the hole)
-    // S8: the TV room has the screen from its seam to the landing
+    // the hero layers belong to the world on screen: not while the studio or the TV room has it
     const tvMode = s.tvOn && s.tv;
     const chan = s.tvChan ?? 0;
     const heroOn = tr < 0.5 && !studio && !tvMode;
-    // S8: ...except inside the CD's centre hole, which shows the live hero frame
-    const portal = studio && tr < 0.5 ? s.portal ?? 0 : 0;
     const time = frame.clock.elapsedTime;
     const dpr = gl.getPixelRatio();
 
@@ -502,6 +509,9 @@ export default function Compositor({ state, glow = true }) {
     const videoReady = hasStackedVideoFrame(video);
     if (videoReady && !media.videoTex) {
       media.videoTex = rawTexture(new THREE.VideoTexture(video));
+      markHeroVideoReady();
+    } else if (video?.error) {
+      markHeroVideoReady();
     }
     if (video) {
       if (tr > 0.48) {
@@ -536,23 +546,20 @@ export default function Compositor({ state, glow = true }) {
       p.x += (p.vx * h) / asp;
       p.y += p.vy * h;
     }
-    p.parallaxX += (p.targetX - 0.5 - p.parallaxX) * 0.06;
-    p.parallaxY += (p.targetY - 0.5 - p.parallaxY) * 0.06;
+    p.parallaxX = THREE.MathUtils.clamp(p.parallaxX + (p.targetX - 0.5 - p.parallaxX) * 0.06, -0.5, 0.5);
+    p.parallaxY = THREE.MathUtils.clamp(p.parallaxY + (p.targetY - 0.5 - p.parallaxY) * 0.06, -0.5, 0.5);
     // it paints while the hand moves AND while the brush is still swinging home
     const brushMoving = Math.hypot(p.vx, p.vy) > 0.02;
     const pointerActive = p.activeFrames > 0 || brushMoving ? 1 : 0;
     if (p.activeFrames > 0) p.activeFrames--;
 
     textReveal.current += ((s.heroStart ? 1 : 0) - textReveal.current) * 0.06;
-    // S8: the type stays down in the echo; after a jump back to the top it rises again
-    // (scroll-driven in the echo; a soft rise after a jump to the top)
-    textHide.current += ((s.echoText ?? 0) - textHide.current) * (s.vh > 100 ? 0.3 : 0.06);
 
     // --- 1. trail ---
     const ts = trailState.current;
     // (also while the single is up: the same brush paints its cover clean)
     const tileFx = !studio && !tvMode && (s.single ?? 0) > 0.05 && (s.turn ?? 0) < 0.05 ? 1 : 0;
-    if (heroOn || portal > 0 || (tvMode && chan > 1) || tileFx) {
+    if (heroOn || (tvMode && chan > 1) || tileFx) {
       if (!ts.write) ts.write = targets.trailA;
       const tu = passes.trailMat.uniforms;
       tu.u_prevTrail.value = ts.read ? ts.read.texture : targets.trailInit;
@@ -576,12 +583,12 @@ export default function Compositor({ state, glow = true }) {
     du.uTr.value = tr;
     du.uTime.value = time;
     du.uDpr.value = dpr;
-    // (the settled dust is part of the world: also seen through the CD hole)
+    // (the settled dust is part of the world)
     passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
 
-    // --- the warm-up (once the studio is complete; again if it changes) ---
+    // --- the warm-up (once Tower + Studio are complete; runs behind the preloader blinds) ---
     const W = warm.current;
-    if (s.studio && s.studioPrep && W.done !== s.studioPrep && !W.busy) {
+    if (s.towerReady && s.studio && s.studioPrep && W.done !== s.studioPrep && !W.busy) {
       W.busy = true;
       const ver = s.studioPrep;
       warmUp(gl, scene, camera, s.studio.scene, passes.dustScene).finally(() => {
@@ -617,7 +624,6 @@ export default function Compositor({ state, glow = true }) {
         hu.uRes.value.copy(buf);
         hu.uDpr.value = dpr;
         hu.uTime.value = time;
-        hu.uBlack.value = 0;
         hu.uGlowTaps.value = 0;
         hu.uTr.value = tr;
         hu.uHero.value = 1;
@@ -625,15 +631,11 @@ export default function Compositor({ state, glow = true }) {
         hu.tTrail.value = ts.read ? ts.read.texture : targets.trailInit;
         hu.tVideo.value = mediaTex;
         hu.uParallax.value.set(p.parallaxX, p.parallaxY);
-        hu.uTextReveal.value = textReveal.current * (1 - textHide.current);
+        hu.uTextReveal.value = textReveal.current;
         hu.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
         hu.uDustOn.value = 0;
         hu.uClean.value = 0;
         hu.uBreach.value = 0;
-        hu.uWarp.value = 0;
-        hu.uInvert.value = 0;
-        hu.uRewind.value = 0;
-        hu.uPortal.value = 0;
         hu.uLoupe.value.z = 0;
         hu.uNoFilm.value = 1;
         hu.uWave2.value.x = 0; // (the TV's picture is not under the menu's wave)
@@ -705,35 +707,27 @@ export default function Compositor({ state, glow = true }) {
     u.uRes.value.copy(buf);
     u.uDpr.value = dpr;
     u.uTime.value = time;
-    u.uBlack.value = s.black;
-    u.uGlowTaps.value = glow ? (s.perf?.glow ?? 2) : 0;
+    u.uGlowTaps.value = s.perf?.glow ?? 2;
     u.uTr.value = tr;
     u.uHero.value = heroOn ? 1 : 0;
     u.uTrailAmt.value = 1 - THREE.MathUtils.smoothstep(tr, 0.42, 0.5);
     u.tTrail.value = ts.read ? ts.read.texture : targets.trailInit;
     u.tVideo.value = mediaTex;
     u.uParallax.value.set(p.parallaxX, p.parallaxY);
-    u.uTextReveal.value = textReveal.current * (1 - textHide.current);
+    u.uTextReveal.value = textReveal.current;
     u.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
     u.uDustOn.value = dustOn ? 1 : 0;
     u.uClean.value = s.clean;
     u.uBreach.value = s.breach ?? 0;
-    u.uWarp.value = s.warp ?? 0;
-    u.uInvert.value = s.bside ?? 0;
-    u.uRewind.value = s.rewind ?? 0;
-    u.uPortal.value = portal;
-    if (s.hole) u.uHole.value.set(s.hole[0], s.hole[1], s.hole[2]);
 
     // 3D Crystal Magnifying Loupe: active on desktop over the centered LOST MEDIA DVD Box stage
-    // Automatically retracts near side HUD flanks, top header, bottom floating dock, while dragging, or during CD exit
+    // Automatically retracts near side HUD flanks, top header, bottom floating dock, or while dragging
     const wide = size.width / Math.max(size.height, 1) > 1.05;
     const inStage =
       !s.touch &&
       studio &&
       !tvMode &&
       (s.studioJourney ?? s.dvdJourney ?? 0) > 0.78 &&
-      (s.studioExit ?? s.cdExit ?? 0) < 0.04 &&
-      (s.black ?? 0) < 0.25 &&
       p.initialized &&
       !s.merchDrag?.active &&
       p.x > (wide ? 0.24 : 0.08) &&

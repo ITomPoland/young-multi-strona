@@ -27,7 +27,7 @@ export default defineConfig({
         manualChunks: {
           'react-vendor': ['react', 'react-dom'],
           'framer-motion': ['framer-motion'],
-          'utils': ['gsap', 'react-icons'],
+          'utils': ['gsap'],
           'three': ['three', '@react-three/fiber']
         }
       }

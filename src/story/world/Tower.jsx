@@ -615,6 +615,13 @@ export default function Tower({ state }) {
   }, []);
   const billArc = BILL_W / BILL_R;
   const ribbons = useMemo(() => TICKERS.map((t) => ribbonGeometry(t)), []);
+  useEffect(() => {
+    const s = state.current;
+    s.towerReady = true;
+    return () => {
+      s.towerReady = false;
+    };
+  }, [state]);
   useEffect(
     () => () => {
       ticker.dispose();

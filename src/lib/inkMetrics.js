@@ -11,6 +11,23 @@
 const cache = new Map();
 let canvas = null;
 
+// Verify the PRIMARY family in `decl` (ignoring comma fallbacks like `, sans-serif`) is
+// actually loaded in `document.fonts`; otherwise `document.fonts.check()` returns true for
+// the fallback and would permanently poison the cache with Arial metrics.
+function isPrimaryFontLoaded(decl) {
+  if (!document.fonts) return false;
+  const afterSize = decl.replace(/^.*?\b\d+(?:\.\d+)?(?:px|rem|em|pt|%)(?:\/[^\s]+)?\s+/i, '');
+  const primary = afterSize.split(',')[0].trim();
+  const family = primary.replace(/^["']|["']$/g, '').trim().toLowerCase();
+  if (!family) return document.fonts.check(decl);
+  for (const face of document.fonts) {
+    if (face.status === 'loaded' && face.family.replace(/^["']|["']$/g, '').trim().toLowerCase() === family) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function inkBox(text, font, size = 1000) {
   const SIZE = Math.round(size * 100) / 100;
   const decl = font(SIZE);
@@ -61,8 +78,8 @@ export function inkBox(text, font, size = 1000) {
           asc: (base - minY) / SIZE,
           desc: (maxY + 1 - base) / SIZE
         };
-  // only trust it once the real font is in (otherwise it measured the fallback)
-  if (document.fonts?.check(decl)) cache.set(key, out);
+  // only trust it once the real primary font is loaded (otherwise it measured the fallback)
+  if (isPrimaryFontLoaded(decl)) cache.set(key, out);
   return out;
 }
 

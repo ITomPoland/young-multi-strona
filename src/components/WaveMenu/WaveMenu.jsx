@@ -50,18 +50,17 @@ function getOrigin() {
   return { x: cx + (dx / len) * off, y: cy + (dy / len) * off };
 }
 
-// Fills inkMetrics' caches (the poster's pixel-scanned type) once, off screen, while the page
-// is idle: the first open used to stall on dozens of big canvas scans
+// Fills inkMetrics' caches (the poster's pixel-scanned type) once, off screen, while the
+// preloader is still up (right after fonts load) so it never stutters the hero or first open
 function usePrewarm(setPrewarm) {
   useEffect(() => {
-    const ric = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
-    let id = 0;
-    const t = setTimeout(() => {
-      id = ric(() => setPrewarm(true), { timeout: 4000 });
-    }, 2500);
+    let live = true;
+    const ready = document.fonts?.ready ?? Promise.resolve();
+    ready.then(() => {
+      if (live) setPrewarm(true);
+    });
     return () => {
-      clearTimeout(t);
-      (window.cancelIdleCallback || clearTimeout)(id);
+      live = false;
     };
   }, [setPrewarm]);
 }

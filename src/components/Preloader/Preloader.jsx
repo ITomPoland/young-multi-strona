@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import './Preloader.css';
 import logoWhite from '../../assets/logoyflbiale.avif?format=webp';
-import { whenStoryReady } from '../../story/storyReady';
+import { getLoadProgress, whenAppReady } from '../../story/storyReady';
 
 const containerVariants = {
   initial: { opacity: 1 },
@@ -50,24 +50,30 @@ function Preloader({ onComplete }) {
       document.body.style.overflow = 'hidden';
       document.documentElement.style.overflow = 'hidden';
 
-      // Fast progress tween (~1.05 s); lift as soon as Hero + fonts are ready instead of
-      // stalling at 94% for S6-S8 3D models (those warm progressively in the background).
-      const duration = 1050;
+      // Keep the blinds closed while fonts, hero video, World, Tower, Studio GPGPU particles,
+      // TvRoom glTFs, and GPU shader/texture warm-up finish so the reveal & hero run smoothly.
+      const minDuration = 950;
       const start = Date.now();
       let ready = false;
+      let displayed = 0;
 
       progressInterval = setInterval(() => {
         if (isCancelled) return;
         const elapsed = Date.now() - start;
-        const p = Math.min((elapsed / duration) * 100, ready ? 100 : 94);
-        setProgress(p);
-        if (p >= 100) clearInterval(progressInterval);
+        const timeP = Math.min(elapsed / minDuration, 1);
+        const realP = getLoadProgress();
+        // Smoothly follow actual warm-up milestones (never race to 100% before GPU is warm)
+        const target = ready ? 100 : Math.min(96, (timeP * 0.35 + realP * 0.65) * 96);
+        displayed += (target - displayed) * 0.22;
+        if (ready && displayed > 99.4) displayed = 100;
+        setProgress(displayed);
+        if (displayed >= 100) clearInterval(progressInterval);
       }, 30);
 
       await Promise.all([
         document.fonts.ready,
-        new Promise((resolve) => setTimeout(resolve, duration)),
-        whenStoryReady().then(() => {
+        new Promise((resolve) => setTimeout(resolve, minDuration)),
+        whenAppReady(7000).then(() => {
           ready = true;
         })
       ]);
@@ -80,6 +86,11 @@ function Preloader({ onComplete }) {
       document.body.style.overflow = '';
       document.documentElement.style.overflow = '';
       window.scrollTo(0, 0);
+
+      // Give the browser & GPU two clean frames after restoring overflow / finishing warm-up
+      // before kicking off the 5-blind reveal animation so the first reveal frame is 0-hitch.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (isCancelled) return;
 
       if (onComplete) onComplete();
     };

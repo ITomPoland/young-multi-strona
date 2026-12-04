@@ -13,7 +13,7 @@ import { createQuality, stepQuality } from './qualityController';
 export default function AdaptiveQuality({ state, maxDpr, minDpr = 0.6 }) {
   const gl = useThree((t) => t.gl);
   const setDpr = useThree((t) => t.setDpr);
-  const q = useMemo(() => ({ c: null }), []);
+  const q = useMemo(() => ({ c: null, settleAt: 0 }), []);
 
   useEffect(() => {
     const { integrated, name } = gpuClass(gl);
@@ -28,7 +28,11 @@ export default function AdaptiveQuality({ state, maxDpr, minDpr = 0.6 }) {
     const c = q.c;
     const p = state.current.perf;
     if (!c || !p) return;
-    if (stepQuality(c, delta, document.hidden || !state.current.active)) setDpr(c.dpr);
+    // Pause while the preloader runs (heavy 3D shader/texture warm-up) + 1.2s grace on reveal
+    const started = Boolean(state.current.heroStart);
+    if (started && !q.settleAt) q.settleAt = performance.now() + 1200;
+    const paused = document.hidden || !state.current.active || !started || performance.now() < q.settleAt;
+    if (stepQuality(c, delta, paused)) setDpr(c.dpr);
     p.fps = c.fps;
     p.ms = c.ms;
     p.worst = c.worstMs;

@@ -76,14 +76,14 @@ function useSlotTracking(slotRef, state) {
   }, [slotRef, state]);
 }
 
-function StoryCanvas({ storyVh, state, slotRef, startAnimation, tier = 'high' }) {
+function StoryCanvas({ storyVh, state, slotRef }) {
   const wrapRef = useRef(null);
   const [contextLost, setContextLost] = useState(false);
   ensureThreeState(state.current);
   useSlotTracking(slotRef, state);
 
   const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-  const maxDpr = tier === 'low' ? 1 : isTouch ? 1.5 : 1.75;
+  const maxDpr = isTouch ? 1.5 : 1.75;
 
   const cleanupRef = useRef(null);
   const handleCreated = useCallback(({ gl }) => {
@@ -124,16 +124,12 @@ function StoryCanvas({ storyVh, state, slotRef, startAnimation, tier = 'high' })
             <Suspense fallback={null}>
               <World state={state} />
             </Suspense>
-            {startAnimation && (
-              <>
-                <Suspense fallback={null}>
-                  <Tower state={state} />
-                </Suspense>
-                <Studio state={state} />
-                <TvRoom state={state} />
-              </>
-            )}
-            <Compositor state={state} glow={tier !== 'low'} />
+            <Suspense fallback={null}>
+              <Tower state={state} />
+            </Suspense>
+            <Studio state={state} />
+            <TvRoom state={state} />
+            <Compositor state={state} />
             <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : 0.6} />
           </Canvas>
         )}
@@ -143,6 +139,6 @@ function StoryCanvas({ storyVh, state, slotRef, startAnimation, tier = 'high' })
   );
 }
 
-// its props never change (a motion value, refs, the tier): the page's own state changes (the
-// mini-player, the overlays) need not re-render the whole 3D scene
+// its props never change (a motion value, refs): the page's own state changes (the
+// overlays) need not re-render the whole 3D scene
 export default React.memo(StoryCanvas);

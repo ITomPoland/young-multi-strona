@@ -3,9 +3,9 @@ import './GridOverlay.css';
 
 // =====================================================================
 // The layout grid, Figma-style, over the whole page (a design tool, not part of the site):
-//  - always: measures the real header into --header-h (the top zone; FanBanner measures the
-//    bottom one into --fan-banner-h), so --safe-top / --safe-bottom follow them on any screen,
-//    and the page's width without the scrollbar into --page-w (--col is built on it)
+//  - always: measures the real header into --header-h (the top zone), so --safe-top /
+//    --safe-bottom follow it on any screen, and the page's width without the scrollbar into
+//    --page-w (--col is built on it)
 //  - on demand: draws the zones (red), the safe area (dashed), the columns (cyan), the rows
 //    (magenta, Shift+R hides them) and, with Shift+B, the 8px rhythm.
 //    Toggle: Shift+G in dev, or ?grid in the address (any build).

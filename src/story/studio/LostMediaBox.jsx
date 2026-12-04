@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomConfig';
-import { whenStoryReady } from '../storyReady';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
@@ -229,17 +228,12 @@ const DVD_SLEEVE_FRAG = /* glsl */ `
 `;
 
 // Spinning iridescent grooved LOST MEDIA CD seated inside the hinged DVD Box
-// (uExit drove the old S7 -> S8 exit: eject, turbine spin, reading laser, glowing hole;
-// it is always 0 now)
 const CD_FRAG = /* glsl */ `
   uniform sampler2D tCover;
   uniform float uHasCover;
   uniform float uSpin;
-  uniform float uExit;
-  uniform float uTime;
   uniform float uRadius;
   uniform vec3 uRim;
-  uniform float uPortal; // S8: the hole is a window onto the hero frame
   varying vec3 vWorld;
   varying vec3 vLocal;
   varying vec3 vN;
@@ -249,14 +243,7 @@ const CD_FRAG = /* glsl */ `
 
   void main() {
     float r = length(vLocal.xy) / max(uRadius, 0.001);
-    if (r < 0.13) {
-      // the centre hole is a window onto the first screen of the site: it is only MARKED here
-      // (alpha 0.75) and the compositor draws the live hero into it (Multi, the room, the
-      // dither) in screen space, so where the camera lands it IS the hero frame
-      if (uPortal < 0.001) discard;
-      gl_FragColor = vec4(0.0, 0.0, 0.0, 0.75);
-      return;
-    }
+    if (r < 0.13) discard;
 
     vec3 p = toShowPos(vWorld);
     vec3 n = normalize(toShowDir(vN));
@@ -266,91 +253,35 @@ const CD_FRAG = /* glsl */ `
     float viewAng = atan(v.y, v.x);
 
     float isLabel = 1.0 - smoothstep(0.35, 0.375, r);
-    // Transparent polycarbonate clamping hub (r: 0.13..0.24) catches razor-sharp cyan/laser light during breach
     float isHub = 1.0 - smoothstep(0.22, 0.245, r);
     float innerRim = exp(-pow((r - 0.142) / 0.018, 2.0));
     float ring = 1.0 - smoothstep(0.008, 0.026, abs(r - 0.385));
     float outerRim = exp(-pow((r - 0.985) / 0.018, 2.0));
 
-    float grooves = 0.5 + 0.5 * sin(r * 175.0 + uExit * 16.0);
-    float fineTracks = 0.5 + 0.5 * sin(r * 420.0 - uTime * 8.0 * uExit);
-    float aniso = pow(abs(cos(worldAng - viewAng + 0.65)), mix(14.0, 6.0, uExit));
-    float phase = worldAng * (2.2 + 2.5 * uExit) + r * 11.0 + dot(n, v) * 4.8;
+    float grooves = 0.5 + 0.5 * sin(r * 175.0);
+    float aniso = pow(abs(cos(worldAng - viewAng + 0.65)), 14.0);
+    float phase = worldAng * 2.2 + r * 11.0 + dot(n, v) * 4.8;
     vec3 irid = 0.5 + 0.5 * cos(phase + vec3(0.0, 1.9, 3.6));
 
-    // Optical reading laser sweeps inward from outer grooves toward the center hole as exit builds
-    float laserOn = smoothstep(0.18, 0.42, uExit) * (1.0 - smoothstep(0.86, 1.0, uExit));
-    float scanR = mix(0.92, 0.145, smoothstep(0.20, 0.78, uExit));
-    float laserBand = exp(-pow((r - scanR) / 0.035, 2.0)) * laserOn;
-    float dataPulse = step(0.55, sin(worldAng * 18.0 + r * 95.0 - uTime * 22.0)) * laserBand;
-    vec3 laserCol = mix(vec3(0.95, 0.16, 0.22), vec3(0.55, 0.92, 1.0), 0.35 + 0.45 * dataPulse);
-
-    // Center aperture ignition as camera approaches the spinning hole
-    float portalGlow = smoothstep(0.32, 0.88, uExit);
-
-    vec3 disc = vec3(0.042, 0.052, 0.064) * (0.82 + 0.32 * grooves + 0.14 * fineTracks * uExit)
-              + mix(vec3(0.84, 0.95, 1.0), irid, 0.52 + 0.34 * uExit) * aniso * (0.88 + 0.95 * uExit)
-              + uRim * (ring * 0.58 + outerRim * (0.25 + 0.85 * uExit));
+    vec3 disc = vec3(0.042, 0.052, 0.064) * (0.82 + 0.32 * grooves)
+              + mix(vec3(0.84, 0.95, 1.0), irid, 0.52) * aniso * 0.88
+              + uRim * (ring * 0.58 + outerRim * 0.25);
 
     vec2 luv = vLocal.xy / (uRadius * 0.76) + 0.5;
     vec3 cover = uHasCover > 0.5 ? texture2D(tCover, clamp(luv, 0.0, 1.0)).rgb : vec3(0.10, 0.18, 0.22);
-    // Clamping hub looks like smoked glass polycarbonate catching cyan + crimson reflections
-    vec3 hubCol = vec3(0.05, 0.08, 0.10) + irid * aniso * 0.45 + uRim * innerRim * (0.65 + 2.2 * portalGlow);
-    vec3 col = mix(disc, cover * (1.12 - 0.25 * uExit), isLabel * (1.0 - isHub));
+    // Clamping hub looks like smoked glass polycarbonate catching reflections
+    vec3 hubCol = vec3(0.05, 0.08, 0.10) + irid * aniso * 0.45 + uRim * innerRim * 0.65;
+    vec3 col = mix(disc, cover * 1.12, isLabel * (1.0 - isHub));
     col = mix(col, hubCol, isHub * 0.88);
-    col += laserCol * (laserBand * 1.45 + dataPulse * 1.15);
-    col += vec3(0.75, 0.96, 1.0) * innerRim * portalGlow * 2.1;
-    col += vec3(0.95, 0.18, 0.24) * exp(-pow((r - 0.175) / 0.012, 2.0)) * portalGlow * 1.15;
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-// Additive 3D holographic optical laser rings & segmented data telemetry arcs orbiting the spinning CD
-const LASER_HALO_FRAG = /* glsl */ `
-  uniform float uExit;
-  uniform float uTime;
-  varying vec2 vUv;
-
-  void main() {
-    vec2 p = vUv * 2.0 - 1.0;
-    float r = length(p);
-    // (kept clear of the CD's centre hole, r 0.094 here: it is the window onto the hero, S8)
-    if (r < 0.095 || r > 1.0) discard;
-
-    float ang = atan(p.y, p.x);
-    float on = smoothstep(0.18, 0.44, uExit) * (1.0 - smoothstep(0.92, 1.0, uExit));
-    if (on < 0.002) discard;
-
-    // Three precision optical telemetry rings spinning in opposite directions
-    float r1 = exp(-pow((r - 0.78) / 0.009, 2.0)) * smoothstep(0.1, 0.35, sin(ang * 3.0 - uTime * 3.2));
-    float r2 = exp(-pow((r - 0.88) / 0.007, 2.0)) * smoothstep(0.25, 0.55, sin(ang * 6.0 + uTime * 4.5));
-    float r3 = exp(-pow((r - 0.95) / 0.006, 2.0)) * smoothstep(-0.2, 0.2, cos(ang * 2.0 - uTime * 1.9));
-
-    // Sweeping optical laser beam across the disc radius
-    float beamAng = mod(uTime * 2.6, 6.2831853) - 3.1415926;
-    float dAng = abs(atan(sin(ang - beamAng), cos(ang - beamAng)));
-    float beam = exp(-pow(dAng / 0.022, 2.0)) * smoothstep(0.12, 0.22, r) * (1.0 - smoothstep(0.74, 0.84, r));
-
-    // Center aperture ignition halo
-    float core = exp(-pow((r - 0.115) / 0.028, 2.0)) * smoothstep(0.35, 0.88, uExit);
-
-    vec3 cyan = vec3(0.55, 0.90, 1.0);
-    vec3 crimson = vec3(0.98, 0.18, 0.24);
-    vec3 col = cyan * (r1 * 0.95 + r3 * 0.65 + core * 1.85)
-             + crimson * (r2 * 0.95 + beam * 1.35 + core * 0.45);
-    float alpha = clamp((r1 + r2 + r3 * 0.8 + beam + core) * on, 0.0, 1.0);
-    gl_FragColor = vec4(col * on, alpha);
-  }
-`;
-
 export default function LostMediaBox({ state }) {
   const groupRef = useRef();
-  const caseRef = useRef();
   const doorRef = useRef();
-  const discRigRef = useRef();
   const discRef = useRef();
-  const haloRef = useRef();
 
   const [frontTex, setFrontTex] = useState(null);
   const [backTex, setBackTex] = useState(null);
@@ -362,25 +293,22 @@ export default function LostMediaBox({ state }) {
     let tFront = null;
     let tBack = null;
 
-    whenStoryReady().then(() => {
-      if (!live) return;
-      loadRawImageTex('/studio/lost-media-dvd-front.webp', (tex) => {
-        if (!live) {
-          tex.dispose();
-          return;
-        }
-        tFront = tex;
-        setFrontTex(tex);
-      });
+    loadRawImageTex('/studio/lost-media-dvd-front.webp', (tex) => {
+      if (!live) {
+        tex.dispose();
+        return;
+      }
+      tFront = tex;
+      setFrontTex(tex);
+    });
 
-      loadRawImageTex('/studio/lost-media-dvd-back.webp', (tex) => {
-        if (!live) {
-          tex.dispose();
-          return;
-        }
-        tBack = tex;
-        setBackTex(tex);
-      });
+    loadRawImageTex('/studio/lost-media-dvd-back.webp', (tex) => {
+      if (!live) {
+        tex.dispose();
+        return;
+      }
+      tBack = tex;
+      setBackTex(tex);
     });
 
     const imLogo = new Image();
@@ -443,23 +371,8 @@ export default function LostMediaBox({ state }) {
         tCover: { value: frontTex },
         uHasCover: { value: frontTex ? 1 : 0 },
         uSpin: { value: 0 },
-        uExit: { value: 0 },
-        uTime: { value: 0 },
         uRadius: { value: cdRadius },
-        uRim: { value: RIM_COLOR },
-        uPortal: { value: 0 }
-      }
-    });
-    const laserHalo = new THREE.ShaderMaterial({
-      vertexShader: DVD_VERT,
-      fragmentShader: LASER_HALO_FRAG,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uExit: { value: 0 },
-        uTime: { value: 0 }
+        uRim: { value: RIM_COLOR }
       }
     });
 
@@ -471,7 +384,6 @@ export default function LostMediaBox({ state }) {
       booklet,
       shell,
       disc,
-      laserHalo,
       backShellMats: [shell, spine, shell, shell, shell, back],
       doorMats: [shell, shell, shell, shell, front, booklet]
     };
@@ -485,7 +397,6 @@ export default function LostMediaBox({ state }) {
       mats.booklet.dispose();
       mats.shell.dispose();
       mats.disc.dispose();
-      mats.laserHalo.dispose();
     },
     [mats]
   );
@@ -499,7 +410,6 @@ export default function LostMediaBox({ state }) {
     if (!g) return;
 
     const j = s.studioJourney ?? s.dvdJourney ?? 0;
-    const ex = s.studioExit ?? s.cdExit ?? 0;
     const visible = Boolean(s.studioOn && j > 0.004);
     g.visible = visible;
     const appearing = visible && !wasVisible.current;
@@ -516,24 +426,19 @@ export default function LostMediaBox({ state }) {
     // 1. Flat floor phase (j <= 0.50): lies strictly flat at rotX = -PI/2 directly under Atrium floor!
     //    Camera sweeps closely OVER the giant front cover at j = 0.50 (100% occluding the clinic behind it!).
     // 2. Continuous lift (j: 0.50 -> 0.97): seamlessly rises upright as camera pulls back to full 3D DVD Box!
-    // 3. (the old S7 -> S8 exit, ex: 0 -> 1: the case opens, the CD ejects and spins up; ex is
-    //    always 0 now)
     const standT = THREE.MathUtils.smoothstep(j, 0.50, 0.97);
     const holdT = THREE.MathUtils.smoothstep(j, 0.76, 1.0);
-    const exitFadeCtrl = 1 - THREE.MathUtils.smoothstep(ex, 0.0, 0.28);
     const sp = smoothPose.current;
 
-    // Force-open the DVD case smoothly as exit begins (and undo back-flip if user was inspecting back cover)
-    const exitOpen = THREE.MathUtils.smoothstep(ex, 0.0, 0.34);
-    const targetOpen = Math.max(open * holdT * exitFadeCtrl, exitOpen);
-    const activeFlip = flip * holdT * exitFadeCtrl;
+    const targetOpen = open * holdT;
+    const activeFlip = flip * holdT;
 
     const targetRx =
       THREE.MathUtils.lerp(-Math.PI / 2, 0.03, standT) +
-      (Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 + drag.dy) * holdT * exitFadeCtrl;
-    const baseRy = (open > 0.5 ? 0.06 : -0.14) * standT * exitFadeCtrl + activeFlip * Math.PI;
-    const targetRy = baseRy + (Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 + drag.dx) * holdT * exitFadeCtrl;
-    const targetShiftX = open * holdT * exitFadeCtrl * 1.15;
+      (Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 + drag.dy) * holdT;
+    const baseRy = (open > 0.5 ? 0.06 : -0.14) * standT + activeFlip * Math.PI;
+    const targetRy = baseRy + (Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 + drag.dx) * holdT;
+    const targetShiftX = open * holdT * 1.15;
 
     // The pose is smoothed (the pointer sway, the flip / open buttons), but it must never carry
     // an old pose into a new pass: coming back into view (e.g. after the page has looped, when
@@ -553,35 +458,11 @@ export default function LostMediaBox({ state }) {
     sp.shiftX += (targetShiftX - sp.shiftX) * k;
 
     // Base upright position of the whole rig
-    const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + Math.sin(time * 0.9) * 0.10 * holdT * exitFadeCtrl;
+    const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + Math.sin(time * 0.9) * 0.10 * holdT;
     g.position.set(sp.shiftX, posY, DVD_CENTER_Z);
     g.rotation.set(sp.rx, sp.ry, 0, 'YXZ');
 
-    // Case shell gently recedes & tilts away into darkness once the CD ejects forward
-    const caseRecede = THREE.MathUtils.smoothstep(ex, 0.18, 0.78);
-    if (caseRef.current) {
-      caseRef.current.position.set(-caseRecede * 1.85, -caseRecede * 0.55, -caseRecede * 6.2);
-      caseRef.current.rotation.set(caseRecede * 0.26, -caseRecede * 0.52, caseRecede * 0.12);
-    }
-
-    // CD magnetic ejection & gyroscopic turbine flight straight onto camera center axis (x=0, y=0.20, z=DVD_CENTER_Z+4.8)
-    const ejectT = THREE.MathUtils.smoothstep(ex, 0.12, 0.58);
-    const gyroArc = Math.sin(ejectT * Math.PI); // dynamic mid-air tilt that catches iridescent highlights before locking flat!
-    if (discRigRef.current) {
-      discRigRef.current.position.set(
-        THREE.MathUtils.lerp(0.10, 0.0, ejectT),
-        gyroArc * 0.32,
-        THREE.MathUtils.lerp(0.124, 4.80, ejectT)
-      );
-      discRigRef.current.rotation.set(
-        -gyroArc * 0.46,
-        gyroArc * 0.52,
-        0
-      );
-    }
-
-    // Exponentially accelerating CD turbine spin during exit!
-    const spinSpeed = 0.85 * Math.max(sp.open, 0.0) + Math.pow(ex, 1.5) * 14.5;
+    const spinSpeed = 0.85 * Math.max(sp.open, 0.0);
     sp.spinAngle += spinSpeed * d;
     if (discRef.current) {
       discRef.current.rotation.z = -sp.spinAngle;
@@ -589,21 +470,7 @@ export default function LostMediaBox({ state }) {
 
     mats.shared.uLightUv.value.set(0.5 + p.sx * 0.42, 0.55 + p.sy * 0.35);
     mats.disc.uniforms.uSpin.value = sp.spinAngle;
-    mats.disc.uniforms.uExit.value = ex;
-    mats.disc.uniforms.uTime.value = time;
-    const du = mats.disc.uniforms;
-    du.uPortal.value = s.portal ?? 0;
-    // where the hole really is (the studio camera lands on its axis, S8)
-    if (discRef.current) {
-      discRef.current.updateWorldMatrix(true, false);
-      s.cdHole = discRef.current.getWorldPosition(s.cdHole ?? new THREE.Vector3());
-    }
-    mats.laserHalo.uniforms.uExit.value = ex;
-    mats.laserHalo.uniforms.uTime.value = time;
 
-    if (haloRef.current) {
-      haloRef.current.visible = ex > 0.16 && ex < 0.93; // (out of the way of the landing camera)
-    }
     if (doorRef.current) {
       doorRef.current.rotation.y = -sp.open * 2.02;
     }
@@ -611,39 +478,30 @@ export default function LostMediaBox({ state }) {
 
   return (
     <group ref={groupRef} position={[0, -DVD_D * 0.5, DVD_CENTER_Z]} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
-      {/* DVD Case shell + hinged front door (recedes gracefully once the CD ejects during S7->S8!) */}
-      <group ref={caseRef}>
-        {/* Molded black polypropylene back tray + official back cover & spine (z: -0.18 -> +0.12) */}
-        <mesh position={[0, 0, -0.03]} material={mats.backShellMats} renderOrder={2}>
-          <boxGeometry args={[DVD_W, DVD_H, DVD_D - 0.06]} />
-        </mesh>
-        {/* Rounded DVD spine outer strip (full 36 cm thickness along left hinge) */}
-        <mesh position={[-DVD_W * 0.5, 0, 0]} material={mats.spine} renderOrder={3}>
-          <boxGeometry args={[0.10, DVD_H, DVD_D]} />
-        </mesh>
-        {/* Molded central CD rosette spindle seated flush under the closed front cover */}
-        <mesh position={[0.10, 0, 0.108]} rotation={[Math.PI / 2, 0, 0]} material={mats.shell} renderOrder={3}>
-          <cylinderGeometry args={[0.30, 0.36, 0.04, 28]} />
-        </mesh>
+      {/* Molded black polypropylene back tray + official back cover & spine (z: -0.18 -> +0.12) */}
+      <mesh position={[0, 0, -0.03]} material={mats.backShellMats} renderOrder={2}>
+        <boxGeometry args={[DVD_W, DVD_H, DVD_D - 0.06]} />
+      </mesh>
+      {/* Rounded DVD spine outer strip (full 36 cm thickness along left hinge) */}
+      <mesh position={[-DVD_W * 0.5, 0, 0]} material={mats.spine} renderOrder={3}>
+        <boxGeometry args={[0.10, DVD_H, DVD_D]} />
+      </mesh>
+      {/* Molded central CD rosette spindle seated flush under the closed front cover */}
+      <mesh position={[0.10, 0, 0.108]} rotation={[Math.PI / 2, 0, 0]} material={mats.shell} renderOrder={3}>
+        <cylinderGeometry args={[0.30, 0.36, 0.04, 28]} />
+      </mesh>
 
-        {/* Hinged front cover pivoting around the left spine (-DVD_W/2): z: +0.13 -> +0.18 (exact 1 cm DVD case seam!) */}
-        <group ref={doorRef} position={[-DVD_W * 0.5, 0, DVD_D * 0.5 - 0.025]}>
-          <mesh position={[DVD_W * 0.5, 0, 0]} material={mats.doorMats} renderOrder={4}>
-            <boxGeometry args={[DVD_W, DVD_H, 0.05]} />
-          </mesh>
-        </group>
+      {/* Hinged front cover pivoting around the left spine (-DVD_W/2): z: +0.13 -> +0.18 (exact 1 cm DVD case seam!) */}
+      <group ref={doorRef} position={[-DVD_W * 0.5, 0, DVD_D * 0.5 - 0.025]}>
+        <mesh position={[DVD_W * 0.5, 0, 0]} material={mats.doorMats} renderOrder={4}>
+          <boxGeometry args={[DVD_W, DVD_H, 0.05]} />
+        </mesh>
       </group>
 
-      {/* Independent CD Rig: stays seated in the tray during inspection, magnetically ejects forward during S7->S8! */}
-      <group ref={discRigRef} position={[0.10, 0, 0.124]}>
-        <mesh ref={discRef} material={mats.disc} renderOrder={5}>
-          <circleGeometry args={[cdRadius, 96]} />
-        </mesh>
-        {/* Holographic 3D optical laser telemetry rings & sweeping scan beam around the spinning CD */}
-        <mesh ref={haloRef} position={[0, 0, 0.06]} material={mats.laserHalo} renderOrder={6} visible={false}>
-          <planeGeometry args={[cdRadius * 2.75, cdRadius * 2.75]} />
-        </mesh>
-      </group>
+      {/* Seated CD inside the tray */}
+      <mesh ref={discRef} position={[0.10, 0, 0.124]} material={mats.disc} renderOrder={5}>
+        <circleGeometry args={[cdRadius, 96]} />
+      </mesh>
     </group>
   );
 }

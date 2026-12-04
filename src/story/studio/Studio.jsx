@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { makeHeadGeometry, makeNeckGeometry, makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
 import { loadHeadAsset, HEAD_FIT, PHOTO_FIT } from './headAsset';
-import { whenStoryReady } from '../storyReady';
 import { gpuClass } from '../quality/gpuInfo';
 import { ABOUT } from '../story.config';
 import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
@@ -362,8 +361,6 @@ const DOTS_VERT = /* glsl */ `
   ${GLSL_PHOTO}
   uniform float uScanY;
   uniform float uScanOn;
-  uniform float uBoxScanY;
-  uniform float uBoxScanOn;
   uniform float uTime;
   uniform float uDpr;
   uniform float uPx;
@@ -429,11 +426,6 @@ const DOTS_VERT = /* glsl */ `
 
     float above = hp.y - uScanY;
     float shown = uScanOn > 0.5 ? smoothstep(0.0, 0.004, above) * smoothstep(0.0, 0.04, life + 0.02) : 0.0;
-    // Reverse materialization laser (S7): particles BELOW uBoxScanY fuse into the solid Collector's Box
-    float boxAbove = d4.y - uBoxScanY;
-    if (uBoxScanOn > 0.5) {
-      shown *= smoothstep(-0.002, 0.007, boxAbove);
-    }
 
     vec4 w = modelMatrix * vec4(posData.xyz, 1.0);
     vec3 nW = normalize(mat3(modelMatrix) * hn);
@@ -482,11 +474,10 @@ const DOTS_VERT = /* glsl */ `
     vCol = mix(vCol, hotCol, clamp(kineticGlow * 0.68, 0.0, 0.88));
     vCol *= 1.0 + kineticGlow * 0.45;
 
-    // Laser scan birth flare (S6 head) + reverse materialization fusion flare (S7 box)
+    // Laser scan birth flare (S6 head)
     float scanBand = exp(-pow(above / 0.009, 2.0)) * uScanOn * spotK(hp);
     float birthFlare = (1.0 - smoothstep(0.0, 0.55, life)) * uScanOn * spotK(hp);
-    float boxBand = exp(-pow(boxAbove / 0.009, 2.0)) * uBoxScanOn;
-    vCol += uRim * (scanBand * 1.85 + birthFlare * 0.65 + boxBand * 2.4);
+    vCol += uRim * (scanBand * 1.85 + birthFlare * 0.65);
 
     vA = shown;
     vBokeh = bokeh;
@@ -552,8 +543,6 @@ function sampleDots(meshes, count) {
 }
 
 const _lens = new THREE.Vector3();
-const _holeC = new THREE.Vector3();
-const _holeR = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _pivot = new THREE.Vector3();
@@ -596,7 +585,7 @@ export default function Studio({ state }) {
   const headGroup = useRef();
   const studioState = useRef({ cloudEnergy: 0 });
   const follow = useRef({
-    u: 0, v: 0, h: 0, hv: 0, journey: 0, journeyV: 0, exit: 0, exitV: 0, yaw: 0, pitch: 0, m: 0, mv: 0,
+    u: 0, v: 0, h: 0, hv: 0, journey: 0, journeyV: 0, yaw: 0, pitch: 0, m: 0, mv: 0,
     cx: 0, cy: 0, pointerSeen: false, cursorOn: 0, cursorSpd: 0,
     hasHit: false, prevHit: new THREE.Vector3(), swipeVel: new THREE.Vector3()
   });
@@ -640,19 +629,16 @@ export default function Studio({ state }) {
   const glassBottom = useRef(-1); // the glass's lowest point (head space): once the scan is past it, no reflection
   useEffect(() => {
     let live = true;
-    whenStoryReady().then(() => {
-      if (!live) return;
-      loadHeadAsset().then((a) => {
-        if (!live) {
-          a?.head?.dispose?.();
-          a?.visor?.dispose?.();
-          a?.dots?.dispose?.();
-          a?.photo?.dispose?.();
-          return;
-        }
-        if (a) setAsset(a);
-        setAssetTried(true);
-      });
+    loadHeadAsset().then((a) => {
+      if (!live) {
+        a?.head?.dispose?.();
+        a?.visor?.dispose?.();
+        a?.dots?.dispose?.();
+        a?.photo?.dispose?.();
+        return;
+      }
+      if (a) setAsset(a);
+      setAssetTried(true);
     });
     return () => {
       live = false;
@@ -718,8 +704,6 @@ export default function Studio({ state }) {
           tTarget2: { value: sim?.textures.tTarget2 ?? null },
           tTarget4: { value: sim?.textures.tTarget4 ?? null },
           tMeta: { value: sim?.textures.tMeta ?? null },
-          uBoxScanY: { value: -1 },
-          uBoxScanOn: { value: 0 },
           uTime: { value: 0 },
           uDpr: { value: 1 },
           uPx: { value: DOT_PX[simSize] }, // (smaller dots, many more of them: the face reads)
@@ -838,8 +822,11 @@ export default function Studio({ state }) {
     im.src = logoUrl;
   }, []);
   useEffect(() => {
+    // Wait until both the head asset and YFL logo have settled so the 65k-particle
+    // packing + shape sampling + GPGPU warmup only runs ONCE (during the preloader).
+    if (!assetTried || !logoTried) return;
     if (!sim) {
-      if (assetTried && logoTried) state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
+      state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
       return;
     }
     const f = asset ? HEAD_FIT : { scale: 1, position: [0, 0, 0], rotation: [0, 0, 0] };
@@ -925,7 +912,6 @@ export default function Studio({ state }) {
       // reads them on the first frame back (the box, the showroom, the atrium) sees a stale
       // pose from the last pass, e.g. after the page has looped)
       s.studioJourney = s.dvdJourney ?? 0;
-      s.studioExit = s.cdExit ?? 0;
       return;
     }
     const cam = studio.camera;
@@ -939,8 +925,6 @@ export default function Studio({ state }) {
       F.v = 0;
       F.journey = s.dvdJourney ?? 0;
       F.journeyV = 0;
-      F.exit = s.cdExit ?? 0;
-      F.exitV = 0;
       F.yaw = -0.24 * (1 - smooth(0.55, 1.0, F.u));
       F.pitch = 0;
       F.m = ABOUT.morph(s.vh ?? 0);
@@ -957,10 +941,8 @@ export default function Studio({ state }) {
     // the scroll gives a target; the camera follows it on a spring (inertia, never a rail)
     const W = 7;
     const WJ = 6.2;
-    const WE = 6.6;
     const n = 4;
     const targetJourney = s.dvdJourney ?? 0;
-    const targetExit = s.cdExit ?? 0;
     for (let k = 0; k < n; k++) {
       const acc = (s.revPull - F.u) * W * W - 2 * 0.9 * W * F.v;
       F.v += acc * (d / n);
@@ -974,19 +956,11 @@ export default function Studio({ state }) {
       const jAcc = (targetJourney - F.journey) * WJ * WJ - 2 * 0.96 * WJ * F.journeyV;
       F.journeyV += jAcc * (d / n);
       F.journey += F.journeyV * (d / n);
-      // the old S7 -> S8 CD exit on a spring (its target, cdExit, is always 0 now)
-      const eAcc = (targetExit - F.exit) * WE * WE - 2 * 0.94 * WE * F.exitV;
-      F.exitV += eAcc * (d / n);
-      F.exit += F.exitV * (d / n);
     }
     const u = Math.min(Math.max(F.u, 0), 1.03);
     const j = clamp01(F.journey);
-    const ex = clamp01(F.exit);
     s.studioU = F.u; // the director hands the screen back to the world only once this is ~0
     s.studioJourney = j; // shared spring-smoothed journey so LostMediaBox & Atrium stay 100% locked to the camera
-    s.studioExit = ex; // shared spring-smoothed exit so camera, CD turbine, laser & warp tunnel lock 1:1
-    // the warp eases off as the hole fills the frame: the room behind it arrives sharp
-    s.warp = smooth(0.28, 0.90, ex) * (1 - smooth(0.93, 0.99, ex));
 
     // the head: looks off to its right, turns to the camera as it arrives; in the hold it
     // follows the cursor; settles quietly as camera dives beneath the floor
@@ -1095,52 +1069,17 @@ export default function Studio({ state }) {
       _camCurve.getPoint(j, cam.position);
       _lookCurve.getPoint(j, _pivot);
 
-      // === (C) the old S7 -> S8 dive through the CD's centre hole (shake, barrel roll,
-      // dolly-zoom FOV 34° -> 66°). Idle: ex is always 0 since S8 became the TV ===
-      let exitRoll = 0;
-      let exitFov = 0;
-      if (ex > 0.0005) {
-        const alignT = smooth(0.05, 0.48, ex);
-        const diveT = Math.pow(smooth(0.16, 1.0, ex), 1.65);
-        // the hole's real centre (LostMediaBox publishes it): the camera ends 10 cm in front of
-        // it, on its axis, where the hole (r 25 cm) fills the whole frame. It never passes
-        // through: from there the director hands the screen to the room the hole shows (S8).
-        const hole = s.cdHole;
-        const discWorldZ = hole ? hole.z : DVD_CENTER_Z + 4.80;
-        const holeX = hole ? hole.x : 0;
-        const holeY = hole ? hole.y : boxWorldY;
-        const targetCamZ = discWorldZ + 0.10;
-
-        const shakeAmt = Math.sin(ex * Math.PI) * 0.022 * smooth(0.25, 0.7, ex);
-        const shX = Math.sin(time * 47.0) * Math.cos(time * 19.3) * shakeAmt;
-        const shY = Math.cos(time * 41.0 + 1.1) * Math.sin(time * 17.7) * shakeAmt;
-
-        // (the shake dies out on the last stretch: the hole is a hand's width away)
-        const calm = 1 - smooth(0.8, 0.97, ex);
-        cam.position.x = THREE.MathUtils.lerp(cam.position.x, holeX, alignT) + shX * calm;
-        cam.position.y = THREE.MathUtils.lerp(cam.position.y, holeY, alignT) + shY * calm;
-        cam.position.z = THREE.MathUtils.lerp(cam.position.z, targetCamZ, diveT);
-
-        _pivot.x = THREE.MathUtils.lerp(_pivot.x, holeX, alignT);
-        _pivot.y = THREE.MathUtils.lerp(_pivot.y, holeY, alignT);
-        _pivot.z = THREE.MathUtils.lerp(_pivot.z, discWorldZ - 4.0, diveT);
-
-        exitRoll = smooth(0.22, 1.0, ex) * 0.68; // kinetic 39° turbine roll into the portal!
-        exitFov = diveT * 32.0; // dramatic dolly-zoom warp FOV up to 66°!
-      }
-
       // Immediate continuous 180° barrel roll right as descent starts (90° at the slab edge, 180° over the cover!)
-      const roll = smooth(0.02, 0.46, j) * Math.PI + exitRoll;
+      const roll = smooth(0.02, 0.46, j) * Math.PI;
       cam.up.set(Math.sin(roll), Math.cos(roll), 0);
       cam.lookAt(_pivot);
 
       const passBreath = Math.sin(j * Math.PI) * 5.2;
-      cam.fov = THREE.MathUtils.lerp(atriumFov, 34.0, smooth(0.08, 0.95, j)) + passBreath + exitFov;
+      cam.fov = THREE.MathUtils.lerp(atriumFov, 34.0, smooth(0.08, 0.95, j)) + passBreath;
     }
 
-    // Dynamic near plane: 0.002 m at visor -> 0.06 m in Atrium & cover -> 0.22 m far hold -> 0.04 m during CD hole breach!
-    const holdNear = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.002, 0.06, smooth(0.5, 0.85, u)), 0.22, smooth(0.52, 0.85, j));
-    cam.near = THREE.MathUtils.lerp(holdNear, 0.04, smooth(0.32, 0.72, ex));
+    // Dynamic near plane: 0.002 m at visor -> 0.06 m in Atrium & cover -> 0.22 m far hold
+    cam.near = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.002, 0.06, smooth(0.5, 0.85, u)), 0.22, smooth(0.52, 0.85, j));
     // (on the TV, the channel is rendered at the TV's aspect: see StoryDirector, tvAspectA)
     cam.aspect = s.tvOn ? s.tvAspectA ?? aspect : aspect;
     cam.updateProjectionMatrix();
@@ -1191,16 +1130,6 @@ export default function Studio({ state }) {
     _toCam.copy(cam.position).sub(_lens).normalize();
     const lx = _toCam.dot(_right.set(Math.cos(lensYaw), 0, -Math.sin(lensYaw)));
     lu.uSwim.value.set(-lx * 0.08, -_toCam.y * 0.08).multiplyScalar(lu.uK.value);
-
-    // S8: where the CD hole is on screen, and how far the hero frame inside it is zoomed out
-    // (its short side fits the hole while it is small; 1:1 once the hole outgrows that)
-    if (s.cdHole && (s.portal ?? 0) > 0) {
-      _holeC.copy(s.cdHole).project(cam);
-      _holeR.setFromMatrixColumn(cam.matrixWorld, 0).multiplyScalar(0.25).add(s.cdHole).project(cam);
-      const rPx = Math.hypot((_holeR.x - _holeC.x) * 0.5 * buf.x, (_holeR.y - _holeC.y) * 0.5 * buf.y);
-      const rCover = 0.5 * Math.min(buf.x, buf.y) * 1.15;
-      s.hole = [_holeC.x * 0.5 + 0.5, _holeC.y * 0.5 + 0.5, Math.max(1, rCover / Math.max(rPx, 1))];
-    }
 
     // the photo's projection (live in dev: window.__photoFit)
     mats.photo.uPhotoFit.value.set(PHOTO_FIT.cx, PHOTO_FIT.cy, PHOTO_FIT.k, PHOTO_FIT.size);
@@ -1260,10 +1189,6 @@ export default function Studio({ state }) {
     F.cursorOn += (targetCursorOn - F.cursorOn) * (1 - Math.exp(-d * 6));
     const normSpd = Math.min(swipeSpd / 0.9, 1.35);
     F.cursorSpd += (normSpd - F.cursorSpd) * (1 - Math.exp(-d * (normSpd > F.cursorSpd ? 16 : 4)));
-
-    // no reverse box scan in S7: S7 lives in the dark showroom beneath the floor
-    du.uBoxScanY.value = -1;
-    du.uBoxScanOn.value = 0;
 
     // Live kinetic cloud energy drives reactive bounce light on the plinth, floor reflections & ribs
     const scanPulse = s.revScan * (1 - s.revScan) * 2.2;

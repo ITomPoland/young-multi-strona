@@ -3,13 +3,19 @@ import { motion, useTransform } from 'framer-motion';
 import { LATEST_RELEASE } from '../data/release';
 import { CHAPTER_RANGES, BEATS, STORY_SCROLL_VH, FALLBACK_FADE_VH, anchorVh } from './story.config';
 import { createStoryState } from './storyState';
+import {
+  markHeroTypeReady,
+  markHeroVideoReady,
+  markStoryReady,
+  markStoryWarm,
+  markTvWarm
+} from './storyReady';
 import { hasWebGL } from './webgl';
 import AlbumsOverlay from './overlays/AlbumsOverlay';
 import AboutOverlay from './overlays/AboutOverlay';
 import MerchOverlay from './overlays/MerchOverlay';
 import EchoOverlay from './overlays/EchoOverlay';
 import StoryWayfinding from './overlays/StoryWayfinding';
-import { usePerformance } from '../context/PerformanceContext';
 import { useDebris, usePixelReveal } from './overlays/scrubText';
 import { Chars, PixelFilters } from './overlays/TextMask';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -24,7 +30,6 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
   const stateRef = useRef(null);
   if (!stateRef.current) stateRef.current = createStoryState();
   const slotRef = useRef(null);
-  const { tier } = usePerformance();
   const [webgl] = useState(hasWebGL);
 
   useEffect(() => {
@@ -34,6 +39,16 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
   useEffect(() => {
     stateRef.current.lang = lang;
   }, [lang]);
+
+  // No-WebGL fallback: never make the preloader wait for 3D warm-up milestones
+  useEffect(() => {
+    if (webgl) return;
+    markStoryReady();
+    markStoryWarm();
+    markTvWarm();
+    markHeroTypeReady();
+    markHeroVideoReady();
+  }, [webgl]);
 
   const [turnStart] = CHAPTER_RANGES.turn;
   const [inA, inB] = BEATS.textIn;
@@ -120,6 +135,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
               <video
                 ref={(el) => {
                   stateRef.current.video = el;
+                  if (el && el.readyState >= 2 && el.videoWidth > 2) markHeroVideoReady();
                 }}
                 src="/hero-stacked.mp4"
                 poster="/hero-poster-stacked.jpg"
@@ -128,6 +144,9 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 playsInline
                 autoPlay
                 preload="auto"
+                onLoadedData={markHeroVideoReady}
+                onCanPlay={markHeroVideoReady}
+                onError={markHeroVideoReady}
                 className="hero-video-source"
                 aria-hidden="true"
               />
@@ -139,7 +158,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 transition={{ duration: 1.35, delay: 0.05, ease: [0.76, 0, 0.24, 1] }}
               >
                 <Suspense fallback={null}>
-                  <StoryCanvas storyVh={storyVh} state={stateRef} slotRef={slotRef} startAnimation={startAnimation} tier={tier} />
+                  <StoryCanvas storyVh={storyVh} state={stateRef} slotRef={slotRef} />
                 </Suspense>
               </motion.div>
             </>

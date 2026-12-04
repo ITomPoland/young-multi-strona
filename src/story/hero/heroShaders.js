@@ -172,7 +172,6 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform vec2 uParallax;
   uniform float uDpr;
   uniform float uTime;
-  uniform float uBlack;
   uniform float uGlowTaps;
   uniform float uTr;        // hero timeline, 0 -> 0.5 (S1)
   uniform float uHero;      // 1 while the hero layers exist
@@ -182,13 +181,8 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uDustOn;
   uniform float uClean;     // 0 = dithered story look, 1 = clean image (album ring)
   uniform float uBreach;    // 0..1 floor-slab cross-section chromatic wipe during S6->S7
-  uniform float uWarp;      // the old S7 -> S8 CD dive's zoom-blur (always 0 now)
-  uniform float uInvert;    // 1 = a light "B-side" grade (always 0 now)
   uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
-  uniform float uRewind;    // VHS search noise (always 0 now)
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
-  uniform float uPortal;    // the CD hole (studio pixels with alpha 0.75) shows the hero frame (always 0 now)
-  uniform vec3 uHole;       // S8: hole centre (screen UV) + zoom-out of the hero frame inside it (1 = 1:1)
   uniform float uTileFx;    // S3: the hero's brush paints the single's cover clean (pixels marked alpha 0.9)
   varying vec2 vUv;
 
@@ -253,32 +247,10 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
     float aspect = uRes.x / max(uRes.y, 1.0);
 
-    // === FLOOR-SLAB WIPE ACCENT (S6 -> S7) + the old CD warp (S7 -> S8, idle) ===
+    // === FLOOR-SLAB WIPE ACCENT (S6 -> S7) ===
     vec2 sampleUv = vUv;
     vec4 centerTex = texture2D(tScene, vUv);
-    if (uWarp > 0.002) {
-      // radial zoom-blur + RGB dispersion out of the CD's centre
-      vec2 toC = vUv - vec2(0.5);
-      float radDist = length(toC * vec2(aspect, 1.0));
-      float edgeW = smoothstep(0.06, 0.72, radDist);
-      vec3 acc = vec3(0.0);
-      float wSum = 0.0;
-      for (int i = 0; i < 6; i++) {
-        float fi = float(i) / 5.0;
-        float w = 1.0 - fi * 0.55;
-        vec2 uTap = clamp(vUv - toC * (fi * 0.14 * uWarp * edgeW), vec2(0.001), vec2(0.999));
-        vec2 ca = toC * (0.024 * uWarp * edgeW * (0.5 + fi));
-        acc.r += texture2D(tScene, clamp(uTap + ca, vec2(0.001), vec2(0.999))).r * w;
-        acc.g += texture2D(tScene, uTap).g * w;
-        acc.b += texture2D(tScene, clamp(uTap - ca, vec2(0.001), vec2(0.999))).b * w;
-        wSum += w;
-      }
-      // Subtle cyan + crimson laser optical ring pulse radiating from center during breach
-      float ringR = mix(0.10, 0.58, uWarp);
-      float laserPulse = exp(-pow((radDist - ringR) / 0.045, 2.0)) * uWarp * (1.0 - uWarp * 0.45);
-      vec3 warped = acc / wSum + mix(vec3(0.55, 0.92, 1.0), vec3(0.98, 0.18, 0.24), 0.32) * laserPulse * 0.42;
-      centerTex = vec4(warped, 1.0);
-    } else if (uBreach > 0.001) {
+    if (uBreach > 0.001) {
       // Crisp, restrained vertical chromatic parallax as the 12 cm concrete slab sweeps past the lens
       float caY = 0.0045 * uBreach;
       centerTex = vec4(
@@ -287,18 +259,6 @@ export const COMPOSITE_FRAG = /* glsl */ `
         texture2D(tScene, clamp(sampleUv - vec2(0.0, caY), vec2(0.001), vec2(0.999))).b,
         1.0
       );
-    }
-    // S8: the CD's centre hole is marked in the studio render with alpha 0.75; there the hero
-    // layers are drawn as on the first screen (hw: how much hero this pixel gets)
-    float holeA = texture2D(tScene, vUv).a;
-    float inHole = step(0.001, uPortal) * (1.0 - step(0.08, abs(holeA - 0.75)));
-    float hw = max(uHero, inHole);
-    // ...the whole frame, shrunk into the small hole far away, 1:1 by the time it fills the screen
-    vec2 hUv = vUv;
-    vec2 hSnap = snappedUv;
-    if (inHole > 0.5) {
-      hUv = 0.5 + (vUv - uHole.xy) * uHole.z;
-      hSnap = 0.5 + (snappedUv - uHole.xy) * uHole.z;
     }
 
     vec2 halfRes = vec2(uMediaRes.x, uMediaRes.y * 0.5);
@@ -309,23 +269,23 @@ export const COMPOSITE_FRAG = /* glsl */ `
     // --- mouse trail ---
     vec2 vel = vec2(0.0);
     float energy = 0.0;
-    if (hw > 0.001) {
-      vec4 trail = texture2D(tTrail, hUv);
-      vel = (trail.rg - ZERO) * 2.0 * uTrailAmt * hw;
-      energy = clamp(trail.b, 0.0, 1.0) * uTrailAmt * hw;
+    if (uHero > 0.001) {
+      vec4 trail = texture2D(tTrail, vUv);
+      vel = (trail.rg - ZERO) * 2.0 * uTrailAmt * uHero;
+      energy = clamp(trail.b, 0.0, 1.0) * uTrailAmt * uHero;
     }
     vec2 smudgeOffset = -vel * (0.11 * energy + 0.04 * energy * energy);
     float revealMask = smoothstep(0.06, 0.58, energy);
 
-    float emptyMix = mix(1.0, smoothstep(0.005, 0.08, tr), hw);
-    float parallaxDamp = (1.0 - smoothstep(0.04, 0.38, tr)) * hw;
+    float emptyMix = mix(1.0, smoothstep(0.005, 0.08, tr), uHero);
+    float parallaxDamp = (1.0 - smoothstep(0.04, 0.38, tr)) * uHero;
     vec2 roomParallax = uParallax * 0.008 * parallaxDamp;
     vec2 textParallax = uParallax * 0.022 * parallaxDamp;
     vec2 fgParallax   = -uParallax * 0.012 * parallaxDamp;
 
     // === LAYER 1: THE ROOM (always the same pipeline, start to end) ===
     vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
-    vec2 bgUv = hSnap + roomParallax + smudgeOffset * 0.45;
+    vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
     vec3 soft =
       room(bgUv, emptyMix, halfRes) * 0.36 +
       room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
@@ -335,7 +295,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec3 dithered = applyDigitalDither(soft, cellCoord, 0.0);
     // alpha < 1 marks pixels that must show raw colour (the hovered cover)
     vec3 raw = min(centerTex.rgb, vec3(1.0));
-    vec3 col = mix(raw, dithered, max(step(0.5, centerTex.a) * (1.0 - uClean), inHole));
+    vec3 col = mix(raw, dithered, step(0.5, centerTex.a) * (1.0 - uClean));
 
     // S3: the single's cover. The same brush as on the hero: where it passes, the dither gives
     // way to the clean, smeared, chromatic cover (a stain that follows the hand and fades)
@@ -360,7 +320,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
 
     // mouse smear reveals the raw, chromatic room under the cursor
     if (revealMask > 0.001) {
-      vec2 rawUv = hUv + roomParallax + smudgeOffset;
+      vec2 rawUv = vUv + roomParallax + smudgeOffset;
       vec2 dir = vel * 0.08 * energy * toScreen;
       vec2 chroma = (length(vel) > 0.001 ? normalize(vel) : vec2(1.0, 0.0)) * (0.010 * energy) * toScreen;
       vec3 smeared = vec3(0.0);
@@ -381,9 +341,9 @@ export const COMPOSITE_FRAG = /* glsl */ `
     float textShadow = 0.0;
     vec3 textCol = vec3(0.0);
     float textBehind = 1.0 - uTextFront;
-    float textVis = hw * uTextReveal * (1.0 - smoothstep(0.03, 0.30, tr));
+    float textVis = uHero * uTextReveal * (1.0 - smoothstep(0.03, 0.30, tr));
     if (textVis > 0.001) {
-      vec2 textUv = clamp(hUv + textParallax + smudgeOffset * 0.9, vec2(0.0), vec2(1.0));
+      vec2 textUv = clamp(vUv + textParallax + smudgeOffset * 0.9, vec2(0.0), vec2(1.0));
       vec2 dofText = vec2(0.0018, 0.0018 * aspect);
       vec2 textChroma = (length(vel) > 0.001 ? normalize(vel) : vec2(1.0, 0.0)) * (0.009 * energy);
       float tSoft = (
@@ -409,10 +369,10 @@ export const COMPOSITE_FRAG = /* glsl */ `
 
     // === LAYER 3: CUTOUT YOUNG MULTI -> SHATTERS INTO THE DUST, NEVER REAPPEARS ===
     float burnGlow = 0.0;
-    if (hw > 0.001 && tr <= 0.44) {
+    if (uHero > 0.001 && tr <= 0.44) {
       float fgZoom = 1.0 + smoothstep(0.0, 0.45, tr) * 0.12;
-      vec2 fgUv = (hUv - 0.5) / fgZoom + 0.5;
-      vec2 fgSnappedUv = (hSnap - 0.5) / fgZoom + 0.5;
+      vec2 fgUv = (vUv - 0.5) / fgZoom + 0.5;
+      vec2 fgSnappedUv = (snappedUv - 0.5) / fgZoom + 0.5;
       vec2 fgRawUv = coverUv(fgUv + fgParallax + smudgeOffset * 0.72, uRes, halfRes);
       vec2 fgDitherUv = coverUv(fgSnappedUv + fgParallax + smudgeOffset * 0.35, uRes, halfRes);
 
@@ -459,12 +419,10 @@ export const COMPOSITE_FRAG = /* glsl */ `
         vec3 multiCol = mix(fgDither, fgSmeared, revealMask);
         float silhouetteEdge = fgAlpha * (1.0 - fgAlpha) * 4.0;
         multiCol += vec3(0.28, 0.45, 0.52) * silhouetteEdge * textMask * 0.35 * textBehind;
-        col = mix(col, multiCol, fgAlpha * hw);
+        col = mix(col, multiCol, fgAlpha * uHero);
       }
     }
     col += vec3(0.68, 0.92, 1.0) * burnGlow * 1.15;
-    // (the CD hole's window fading in as uPortal rises; idle, uPortal is always 0)
-    col *= 1.0 - inHole * (1.0 - clamp(uPortal, 0.0, 1.0));
 
     // Portrait: typography composited ON TOP of Multi
     if (uTextFront > 0.5 && textVis > 0.001) {
@@ -473,13 +431,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
     }
 
     // === GLOW: HDR overflow (grout light, settled dust, light through the hole) ===
-    // (off under the light uInvert grade so its whites stay crisp; uInvert is always 0 now)
     // Scale bloom radius & soft-compress peaks on narrow viewports so mobile bursts stay crisp instead of blowing out white
     float narrowK = clamp(min(uRes.x, uRes.y) / (760.0 * max(uDpr, 1.0)), 0.55, 1.0);
     vec3 over = max(centerTex.rgb - 1.0, 0.0);
     // (uGlowTaps: 2 = both rings, 1 = the inner ring only, a little stronger: the adaptive
     // quality's last step on a slow GPU; 0 = none)
-    if (uGlowTaps > 0.5 && uInvert < 0.98) {
+    if (uGlowTaps > 0.5) {
       vec2 px = 1.0 / uRes;
       bool outer = uGlowTaps > 1.5;
       float wIn = outer ? 0.32 : 0.44;
@@ -491,7 +448,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
       }
     }
     vec3 glowSoft = over / (1.0 + over * mix(0.65, 0.28, narrowK));
-    col += glowSoft * mix(vec3(0.72, 0.92, 1.0), vec3(0.95, 0.97, 0.98), uInvert) * 0.55 * (1.0 - uInvert * 0.65);
+    col += glowSoft * vec3(0.72, 0.92, 1.0) * 0.55;
 
     // S8: the hero frame for the TV's glass gets no film here (the screen pass adds it once)
     if (uNoFilm > 0.5) {
@@ -500,30 +457,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
     }
 
     // === FILM: scanlines, cursor rim, grain, vignette ===
-    // (uInvert -> 1 would switch to a clean photographic finish; always 0 now)
-    float scanRaw = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.4);
-    float scan = mix(scanRaw, 1.0, uInvert * 0.92);
+    float scan = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.4);
     float rim = smoothstep(0.04, 0.20, energy) * (1.0 - smoothstep(0.22, 0.55, energy));
-    col = col * scan + vec3(0.32, 0.52, 0.58) * rim * 0.20 * (1.0 - uInvert);
-    float grainAmt = mix(0.022, 0.013, uInvert);
-    float grain = (hash(gl_FragCoord.xy + fract(uTime * 31.7)) - 0.5) * grainAmt;
+    col = col * scan + vec3(0.32, 0.52, 0.58) * rim * 0.20;
+    float grain = (hash(gl_FragCoord.xy + fract(uTime * 31.7)) - 0.5) * 0.022;
     float vig = 1.0 - smoothstep(0.45, 1.28, length((vUv - 0.5) * vec2(1.15, 1.05)));
-    col = col * mix(mix(0.76, 0.93, uInvert), 1.0, vig) + grain;
-    col *= 1.0 - uBlack;
-
-    // === REWIND (idle, uRewind is always 0): a VHS picture in search mode. A noise bar rolls up the frame, a few
-    // scanlines tear into white streaks; still the moment the scroll (the tape) stops ===
-    if (uRewind > 0.002) {
-      float barY = fract(vUv.y * 0.85 - uTime * 0.55);
-      float bar = smoothstep(0.0, 0.05, barY) * (1.0 - smoothstep(0.05, 0.11, barY));
-      float lineId = floor(gl_FragCoord.y / max(2.0, 2.0 * uDpr));
-      float snow = hash(vec2(floor(gl_FragCoord.x / 3.0), lineId + floor(uTime * 40.0)));
-      float streak = step(0.985, hash(vec2(lineId, floor(uTime * 24.0)))) * smoothstep(0.2, 1.0, hash(vec2(lineId * 1.7, floor(uTime * 24.0) + 3.0)));
-      vec3 noiseCol = vec3(0.62, 0.74, 0.80) * snow;
-      col = mix(col, noiseCol, bar * 0.6 * uRewind);
-      col += vec3(0.55, 0.68, 0.74) * streak * snow * 0.55 * uRewind;
-      col *= 1.0 - 0.12 * uRewind * step(0.5, fract(lineId * 0.5)); // interlace
-    }
+    col = col * mix(0.76, 1.0, vig) + grain;
 
     // === 3D OPTICAL CRYSTAL GLASS MAGNIFYING LOUPE (Dark Lost Media clinical optics, S7) ===
     // Smooth spherical convex magnification (1.85x) + prismatic RGB dispersion + icy teal-silver glass rim

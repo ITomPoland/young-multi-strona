@@ -17,8 +17,6 @@ import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 // the 404 page is its own chunk
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
 
-import { PerformanceProvider } from './context/PerformanceContext';
-
 function AppRoutes() {
   const { isHome } = useLanguage();
 
@@ -40,9 +38,7 @@ function AppRoutes() {
 function App() {
   return (
     <LanguageProvider>
-      <PerformanceProvider>
-        <AppRoutes />
-      </PerformanceProvider>
+      <AppRoutes />
     </LanguageProvider>
   );
 }

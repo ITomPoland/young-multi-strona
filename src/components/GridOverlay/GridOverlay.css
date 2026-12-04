@@ -39,16 +39,6 @@
   bottom: 4px;
 }
 
-.grid-zone--bottom {
-  bottom: 0;
-  height: var(--fan-banner-h, 2.4rem);
-  border-top-width: 1px;
-}
-
-.grid-zone--bottom span {
-  top: 4px;
-}
-
 .grid-gap {
   position: absolute;
   left: 0;

@@ -68,8 +68,8 @@ export default function StoryDirector({ storyVh, state }) {
     camera.far = 60;
     if (import.meta.env.DEV) window.__story = { state: state.current, camera, scene, gl };
     const onMove = (e) => {
-      state.current.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-      state.current.pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+      state.current.pointer.x = THREE.MathUtils.clamp((e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1, -1, 1);
+      state.current.pointer.y = THREE.MathUtils.clamp(-((e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1), -1, 1);
     };
     window.addEventListener('mousemove', onMove, { passive: true });
     return () => window.removeEventListener('mousemove', onMove);
@@ -77,16 +77,16 @@ export default function StoryDirector({ storyVh, state }) {
 
   useFrame((frame, dt) => {
     const s = state.current;
-    // two clocks: the real scroll (studio, merch, the echo) and the WORLD's (the room, the hero,
-    // the tower). They are the same until the CD exit; then the world shows the first room
-    // through the CD hole and rewinds it (story.config: echoWorldVh).
+    // two clocks: the real scroll (studio, merch, the TV echo) and the WORLD's (the room, the
+    // hero, the tower). They are the same up to ECHO.seam; then the world holds the hero frame
+    // for the TV's last channel and plays S1 again after ECHO.loop (story.config: echoWorldVh).
     const vhReal = storyVh.get();
     const vh = echoWorldVh(vhReal);
     // scroll velocity (vh / s), smoothed: drives the secondary motion out at the tower
     const dts = Math.min(Math.max(dt, 1 / 240), 0.1);
     // a stalled frame (a hitch: the scroll ran on meanwhile) is not a burst of speed: it would
     // flash the speed effects (wider lens, glitching covers) for nothing. Nor is the world's
-    // clock jumping back to the first room at the CD exit.
+    // clock jumping back to the first room at the TV seam.
     const stalled = dt > 0.1 || (s.wvh !== undefined && Math.abs(vh - s.wvh) > 40);
     const rawVel = s.wvh === undefined || stalled ? s.vel ?? 0 : THREE.MathUtils.clamp((vh - s.wvh) / dts, -600, 600);
     s.vel = (s.vel ?? 0) + (rawVel - (s.vel ?? 0)) * (1 - Math.exp(-dts * 7));
@@ -111,8 +111,6 @@ export default function StoryDirector({ storyVh, state }) {
     // already there while the single is up (it used to pop in as the camera let go of the tile)
     s.ring = vh > B + 2 ? 1 : 0;
     s.clean = smooth(ORBIT_START_VH + 12, ORBIT_START_VH + 80, vh);
-    // S8: the hero type is down while the VCR menu is up, and rises as the menu scrambles into it
-    s.echoText = 0; // (the hero type is on the TV's hero channel already)
 
     // --- charge: ONE crack front, from the first settled dust straight into the burst ---
     s.crack = crackFront(vh) / 12;
@@ -298,10 +296,7 @@ export default function StoryDirector({ storyVh, state }) {
     // --- the reveal (S6): the studio takes the screen over at REVEAL.switch (see Studio.jsx) ---
     // ...and gives it back (scrolling up) only once the studio camera has really come back
     // onto the glass: it follows the scroll on a spring, so it lags; handing back while it is
-    // still out would cut from the head straight to the tower
-    // S8: and hands it back to the world for good once the camera is inside the CD hole (the
-    // hole then fills the screen with that same world). Again only once the studio camera,
-    // which lags on its spring, has really arrived there.
+    // still out would cut from the head straight to the tower.
     // S8: the TV. The studio keeps running (its frame is the TV's first channel) until the
     // channel has switched away from it; the TV scene has the screen from the seam to the
     // landing, where its glass fills the screen with the hero frame.
@@ -325,13 +320,9 @@ export default function StoryDirector({ storyVh, state }) {
     // the hold's framing comes in WHILE the laser runs down (from half-way through the scan to
     // well into the hold), not as a separate pull-back once it has finished
     s.revHold = smooth((REVEAL.scan[0] + REVEAL.scan[1]) / 2, REVEAL.hold[0] + 30, vhReal);
-    s.portal = 0;
-    // S8: the studio keeps its clean look round the hole (the hole itself is the dithered hero);
-    // once we have landed the hero frame is the world's, dithered as on the first screen
     // the TV room is dithered like the hero (its glass marks its own pixels raw, so the
     // picture and the teletext stay sharp); after the landing it is the hero itself
     if (vhReal >= ECHO.seam && vhReal < ECHO.loop) s.clean = 0;
-    s.rewind = 0;
 
     // --- S7: LOST MEDIA CD (ONE continuous cinematic journey: 180° edge-flip -> cover glide -> centered pullback!) ---
     const rawJ = clamp01((vhReal - MERCH.journey[0]) / (MERCH.journey[1] - MERCH.journey[0]));
@@ -339,16 +330,8 @@ export default function StoryDirector({ storyVh, state }) {
     // then a long silky settle onto the centered 3D DVD Box.
     const journey = rawJ * rawJ * (3 - 2 * rawJ);
     s.dvdJourney = journey;
-    s.plunge = clamp01(journey / 0.48);
     const breachT = clamp01((journey - 0.08) / 0.28);
     s.breach = Math.sin(breachT * Math.PI);
-    s.dvdPull = clamp01((journey - 0.48) / 0.52);
-
-    // --- S7 -> S8: no CD eject any more (the box goes onto the TV, see ECHO); the dark
-    // LOST MEDIA film grade stays on all through S7 ---
-    s.cdExit = 0;
-    s.bside = 0;
-    s.black = 0;
 
     // --- the tile's print burns in while it tumbles toward us ---
     const e = easeOutCubic(clamp01((vh - (B + 3)) / (CAUGHT - (B + 3))));
