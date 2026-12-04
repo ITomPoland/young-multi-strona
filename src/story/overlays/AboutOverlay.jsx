@@ -4,6 +4,7 @@ import { ABOUT } from '../story.config';
 import { useScanReveal } from './scrubText';
 import { ScanLine } from './TextMask';
 import { inkLeftEm } from '../../lib/inkMetrics';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 // =====================================================================
 // S6 hold: "o mnie", around Multi's head (it stays in the middle of the screen, its dots
@@ -14,43 +15,12 @@ import { inkLeftEm } from '../../lib/inkMetrics';
 // Everything is scrubbed by the scroll (reversible). Third person (this is a fan site).
 // =====================================================================
 
-const CHAPTERS = [
-  {
-    index: '01',
-    title: 'Początek',
-    words: [
-      'Chłopak z', ['Głubczyc,'], 'który zaczynał od gier. Ksywkę dał mu kanał', ['MultiGameplayGuy'],
-      '— jeden z większych gamingowych na polskim YouTube.'
-    ]
-  },
-  {
-    index: '02',
-    title: 'Nowa Fala',
-    words: [
-      'W 2017 debiut', ['„Nowa Fala”'], 'wskoczył prosto na', ['pierwsze miejsce OLiS.'],
-      'Skok z YouTube’a do trapu podzielił ludzi. Zrobił swoje.'
-    ]
-  },
-  {
-    index: '03',
-    title: 'Young Family',
-    words: [
-      'Zaczynał sam: zero kontaktów, mikrofon i internet. Dziś prowadzi', ['Young Family Label'],
-      'i otworzył drzwi kolejnym twórcom z YouTube’a.'
-    ]
-  }
-];
-
-const STATS = [
-  ['4', 'albumy'],
-  ['2×', 'pierwsze miejsce OLiS'],
-  ['3×', 'platyna'],
-  ['2017', 'debiut']
-];
+// Copy lives in src/i18n/translations.js (t.about.chapters / t.about.stats).
 
 // one word that lights up between a and b (story-vh)
 function Word({ storyVh, a, b, hl, children }) {
-  const opacity = useTransform(storyVh, [a, b], [0.13, 1]);
+  // 0.36 base keeps upcoming words comfortably readable on dark backgrounds before lighting up to 1
+  const opacity = useTransform(storyVh, [a, b], [0.36, 1]);
   return (
     <motion.span className={`about-word${hl ? ' is-key' : ''}`} style={{ opacity }}>
       {children}
@@ -99,6 +69,9 @@ function Chapter({ storyVh, chapter, range }) {
 }
 
 export default function AboutOverlay({ storyVh, state }) {
+  const { t } = useLanguage();
+  const chapters = t.about.chapters;
+  const stats = t.about.stats;
   const rootOpacity = useTransform(storyVh, [ABOUT.intro[0], ABOUT.intro[0] + 8, ABOUT.out[0], ABOUT.out[1]], [0, 1, 1, 0]);
   const nameRef = useRef(null);
   const realnameRowRef = useRef(null);
@@ -146,7 +119,7 @@ export default function AboutOverlay({ storyVh, state }) {
   return (
     <motion.section className="story-about" style={{ opacity: rootOpacity }} aria-labelledby="about-heading">
       <h2 id="about-heading" className="story-sr-only">
-        O mnie: Young Multi
+        {t.about.heading}
       </h2>
 
       <p ref={realnameRowRef} className="about-realname">
@@ -157,11 +130,11 @@ export default function AboutOverlay({ storyVh, state }) {
       </p>
 
       <div ref={storyRef} className="about-story">
-        {CHAPTERS.map((c, i) => (
+        {chapters.map((c, i) => (
           <Chapter key={c.index} storyVh={storyVh} chapter={c} range={ABOUT.chapters[i]} />
         ))}
         <div ref={statsRef} className="about-stats">
-          {STATS.map(([n, label]) => (
+          {stats.map(([n, label]) => (
             <div className="about-stat" key={label}>
               <span className="about-stat-n" style={{ marginLeft: `${inkLeftEm(n)}em` }}>
                 {n}

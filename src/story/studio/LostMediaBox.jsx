@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomConfig';
-import logoUrl from '../../assets/logoyflbiale.avif';
+import { whenStoryReady } from '../storyReady';
+import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
 // S7 FLAGSHIP REVEAL: THE ATRIUM FLOOR *IS* THE 3D LOST MEDIA DVD BOX!
@@ -115,11 +116,11 @@ function buildCaseDetails(logoImg) {
 
   const tracks = [
     '01  RED ALABASTER (INTRO)',
+    '02  ZA KAŻDYM RA2EM (FEAT. JULA)',
     '06  POWER UP',
     '12  MŁODY MANSON',
-    '14  AK47',
     '19  GDZIE MÓJ DOM?',
-    '—   + 15 ZABEZPIECZONYCH NAGRAŃ'
+    '—   + POZOSTAŁE NAGRANIA (11.12.2026)'
   ];
   tracks.forEach((t, i) => {
     bctx.fillStyle = i < 5 ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
@@ -361,22 +362,25 @@ export default function LostMediaBox({ state }) {
     let tFront = null;
     let tBack = null;
 
-    loadRawImageTex('/studio/lost-media-dvd-front.jpg', (tex) => {
-      if (!live) {
-        tex.dispose();
-        return;
-      }
-      tFront = tex;
-      setFrontTex(tex);
-    });
+    whenStoryReady().then(() => {
+      if (!live) return;
+      loadRawImageTex('/studio/lost-media-dvd-front.webp', (tex) => {
+        if (!live) {
+          tex.dispose();
+          return;
+        }
+        tFront = tex;
+        setFrontTex(tex);
+      });
 
-    loadRawImageTex('/studio/lost-media-dvd-back.jpg', (tex) => {
-      if (!live) {
-        tex.dispose();
-        return;
-      }
-      tBack = tex;
-      setBackTex(tex);
+      loadRawImageTex('/studio/lost-media-dvd-back.webp', (tex) => {
+        if (!live) {
+          tex.dispose();
+          return;
+        }
+        tBack = tex;
+        setBackTex(tex);
+      });
     });
 
     const imLogo = new Image();

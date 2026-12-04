@@ -120,38 +120,54 @@ export default function InvertedShowroom({ state }) {
   const { gl } = useThree();
   const rootRef = useRef();
 
-  // 360° Drag-to-Inspect pointer handlers once pulled back from the cover surface
+  // 360° Drag-to-Inspect pointer handlers once pulled back from the cover surface.
+  // On touch screens, lock gesture axis after 6px so vertical swipes scroll naturally while horizontal swipes spin the DVD box.
   useEffect(() => {
     const dom = gl.domElement;
     let dragging = false;
+    let axisLock = null; // null | 'spin' | 'scroll'
+    let startX = 0;
+    let startY = 0;
     let lastX = 0;
     let lastY = 0;
 
     const onDown = (e) => {
       if ((state.current.studioJourney ?? state.current.dvdJourney ?? 0) < 0.7) return;
       if ((state.current.studioExit ?? state.current.cdExit ?? 0) > 0.08) return;
-      if (e.target && e.target.closest && e.target.closest('a, button, .story-merch-dock, .header-container')) return;
+      if (e.target && e.target.closest && e.target.closest('a, button, .story-merch-dock, .header-container, .chapter-rail')) return;
       dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      if (state.current.merchDrag) state.current.merchDrag.active = true;
+      axisLock = e.pointerType === 'touch' ? null : 'spin';
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      if (axisLock === 'spin' && state.current.merchDrag) state.current.merchDrag.active = true;
     };
 
     const onMove = (e) => {
       if (!dragging) return;
+      if (axisLock === null) {
+        const adx = Math.abs(e.clientX - startX);
+        const ady = Math.abs(e.clientY - startY);
+        if (adx < 6 && ady < 6) return;
+        axisLock = adx >= ady ? 'spin' : 'scroll';
+        if (axisLock === 'spin' && state.current.merchDrag) state.current.merchDrag.active = true;
+      }
+      if (axisLock !== 'spin') return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
       if (state.current.merchDrag) {
         state.current.merchDrag.dx += dx * 0.0085;
-        state.current.merchDrag.dy = THREE.MathUtils.clamp(state.current.merchDrag.dy + dy * 0.0055, -0.55, 0.55);
+        if (e.pointerType !== 'touch') {
+          state.current.merchDrag.dy = THREE.MathUtils.clamp(state.current.merchDrag.dy + dy * 0.0055, -0.55, 0.55);
+        }
       }
     };
 
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
+      axisLock = null;
       if (state.current.merchDrag) state.current.merchDrag.active = false;
     };
 

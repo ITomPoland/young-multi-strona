@@ -1,46 +1,44 @@
-import { motion, animate } from 'framer-motion';
+import { motion } from 'framer-motion';
 import './Header.css';
-import logoYFL from '../../assets/logoyflczarne.avif';
+import logoYFL from '../../assets/logoyflczarne.avif?format=webp';
 import HamburgerMenuIcon from '../HamburgerMenuIcon/HamburgerMenuIcon';
+import { glideTo } from '../../lib/scrollLock';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false }) {
+  const { t } = useLanguage();
 
   const handleLogoClick = () => {
-    // back to the top on an easeOutExpo-like curve
-    const startY = window.scrollY;
-    if (startY === 0) return;
-
-    animate(startY, 0, {
-      duration: 1.5,
-      ease: [0.16, 1, 0.3, 1],
-      onUpdate: (latest) => window.scrollTo(0, latest)
-    });
+    if (isMenuOpen && onCloseClick) onCloseClick();
+    if (window.scrollY <= 1) return;
+    glideTo(0, { duration: 1.5 });
   };
 
   return (
-    <motion.nav
+    <motion.header
       className="header-container"
       initial={{ y: -60, opacity: 0 }}
       animate={startAnimation ? { y: 0, opacity: 1 } : { y: -60, opacity: 0 }}
-      transition={{ duration: 0.8, delay: 1.0 }}
+      transition={{ duration: 0.8, delay: 0.7 }}
     >
-      <img
-        src={logoYFL}
-        alt="YFL Logo"
-        className="header-logo"
+      <button
+        type="button"
+        className="header-logo-btn"
         onClick={handleLogoClick}
-        style={{ cursor: 'pointer' }}
-      />
+        aria-label={t.header.logoAlt}
+      >
+        <img src={logoYFL} alt="" aria-hidden="true" className="header-logo" />
+      </button>
 
-      <div className="header-actions">
+      <nav className="header-actions" aria-label={t.menu.navAria}>
         <a
           href="https://sklep.yfl.pl"
           target="_blank"
           rel="noopener noreferrer"
           className="header-shop-link"
-          aria-label="Oficjalny sklep YFL"
+          aria-label={t.header.shopAria}
         >
-          <span>SHOP</span>
+          <span>{t.header.shopLabel}</span>
           <span className="header-shop-arrow" aria-hidden="true">↗</span>
         </a>
 
@@ -48,10 +46,12 @@ function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false 
           <HamburgerMenuIcon
             isOpen={isMenuOpen}
             onClick={isMenuOpen ? onCloseClick : onMenuClick}
+            openLabel={t.header.menuOpenAria}
+            closeLabel={t.header.menuCloseAria}
           />
         </div>
-      </div>
-    </motion.nav>
+      </nav>
+    </motion.header>
   );
 }
 

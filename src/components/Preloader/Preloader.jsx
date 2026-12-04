@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import './Preloader.css';
-import logoWhite from '../../assets/logoyflbiale.avif';
-import { usePerformance } from '../../context/PerformanceContext';
-import useFpsMonitor from '../../hooks/useFpsMonitor';
-import { whenStoryReady, whenStoryWarm } from '../../story/storyReady';
+import logoWhite from '../../assets/logoyflbiale.avif?format=webp';
+import { whenStoryReady } from '../../story/storyReady';
 
 const containerVariants = {
   initial: { opacity: 1 },
@@ -30,7 +28,7 @@ const logoExitVariant = {
   initial: { y: 0, opacity: 1 },
   animate: { y: 0, opacity: 1 },
   exit: {
-    y: "-120vh",
+    y: '-120vh',
     opacity: 1,
     transition: {
       duration: 0.9,
@@ -43,9 +41,6 @@ const logoExitVariant = {
 function Preloader({ onComplete }) {
   const [progress, setProgress] = useState(0);
 
-  const { setFps } = usePerformance();
-  const { startMonitoring, stopMonitoring } = useFpsMonitor();
-
   useEffect(() => {
     let isCancelled = false;
     let progressInterval;
@@ -55,42 +50,29 @@ function Preloader({ onComplete }) {
       document.body.style.overflow = 'hidden';
       document.documentElement.style.overflow = 'hidden';
 
-      // Preload menu image in background
-      const preloadMenuImage = new Image();
-      preloadMenuImage.src = '/menu-image.avif';
-
-      // a quick progress tween (~1.1 s)
-      const duration = 1100;
+      // Fast progress tween (~1.05 s); lift as soon as Hero + fonts are ready instead of
+      // stalling at 94% for S6-S8 3D models (those warm progressively in the background).
+      const duration = 1050;
       const start = Date.now();
+      let ready = false;
 
-      startMonitoring();
-
-      // (the last few percent wait for the GPU warm-up: shaders + models of the whole story)
-      let warmed = false;
       progressInterval = setInterval(() => {
         if (isCancelled) return;
         const elapsed = Date.now() - start;
-        const p = Math.min((elapsed / duration) * 100, warmed ? 100 : 94);
+        const p = Math.min((elapsed / duration) * 100, ready ? 100 : 94);
         setProgress(p);
         if (p >= 100) clearInterval(progressInterval);
       }, 30);
 
-      // Wait for fonts and minimum visual duration in parallel
-      // ...and for the story canvas, which draws the hero's first frame
       await Promise.all([
         document.fonts.ready,
         new Promise((resolve) => setTimeout(resolve, duration)),
-        whenStoryReady(),
-        // every shader compiled, every model / texture uploaded: no stall on the first scroll
-        whenStoryWarm().then(() => {
-          warmed = true;
+        whenStoryReady().then(() => {
+          ready = true;
         })
       ]);
 
       if (isCancelled) return;
-
-      const avgFps = stopMonitoring();
-      setFps(avgFps);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -107,11 +89,10 @@ function Preloader({ onComplete }) {
     return () => {
       isCancelled = true;
       if (progressInterval) clearInterval(progressInterval);
-      stopMonitoring();
       document.body.style.overflow = '';
       document.documentElement.style.overflow = '';
     };
-  }, [onComplete, setFps, startMonitoring, stopMonitoring]);
+  }, [onComplete]);
 
   return (
     <motion.div

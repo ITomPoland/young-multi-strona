@@ -62,7 +62,7 @@
 }
 
 .grid-gap--bottom {
-  bottom: var(--fan-banner-h, 2.4rem);
+  bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .grid-safe {

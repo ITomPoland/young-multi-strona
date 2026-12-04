@@ -4,6 +4,7 @@ import { MERCH, ECHO } from '../story.config';
 import { LOST_MEDIA_PRODUCT } from '../../data/merch';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 // =====================================================================
 // S7: LOST MEDIA, the boldest and the plainest chapter. The 3D box stands in the middle with
@@ -13,11 +14,13 @@ import { Tape } from './TextMask';
 // =====================================================================
 
 export default function MerchOverlay({ storyVh, state }) {
+  const { t } = useLanguage();
   const rootOpacity = useTransform(
     storyVh,
     [MERCH.uiIn[0] - 2, MERCH.uiIn[0], MERCH.uiOut[1] - 2, MERCH.uiOut[1]],
     [0, 1, 1, 0]
   );
+  const visibility = useTransform(rootOpacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const interactive = useTransform(storyVh, (v) =>
     v > MERCH.uiIn[0] + 4 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
   );
@@ -110,7 +113,7 @@ export default function MerchOverlay({ storyVh, state }) {
   const p = LOST_MEDIA_PRODUCT;
 
   return (
-    <motion.section className="story-merch" style={{ opacity: rootOpacity }} aria-labelledby="merch-heading">
+    <motion.section className="story-merch" style={{ opacity: rootOpacity, visibility, pointerEvents: interactive }} aria-labelledby="merch-heading">
       <h2 id="merch-heading" className="story-sr-only">
         {p.title}
       </h2>
@@ -120,11 +123,11 @@ export default function MerchOverlay({ storyVh, state }) {
           <Tape>
             <span className="merch-presale">
               <span className="merch-dot" aria-hidden="true" />
-              {p.presale}
+              {t.merch.presale}
             </span>
           </Tape>
           <Tape>
-            <span className="merch-desc">{p.desc}</span>
+            <span className="merch-desc">{t.merch.desc}</span>
           </Tape>
           <Tape>
             <motion.a
@@ -134,27 +137,27 @@ export default function MerchOverlay({ storyVh, state }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              {p.limited} <span aria-hidden="true">↗</span>
+              {t.merch.limited} <span aria-hidden="true">↗</span>
             </motion.a>
           </Tape>
         </div>
 
-        <motion.div ref={ctrlRef} className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label="Pudełko 3D">
+        <motion.div ref={ctrlRef} className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label={t.merch.ctrlAria}>
           <Tape>
             <button type="button" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
-              {flipped ? 'Przód' : 'Obróć'}
+              {flipped ? t.merch.flipFront : t.merch.flipBack}
             </button>
           </Tape>
           <Tape>
             <button type="button" className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
-              {opened ? 'Zamknij' : 'Otwórz'}
+              {opened ? t.merch.openClose : t.merch.openBox}
             </button>
           </Tape>
         </motion.div>
 
         <div className="merch-buy">
           <Tape>
-            <span className="merch-price">{p.priceShort}</span>
+            <span className="merch-price">{t.merch.priceShort}</span>
           </Tape>
           <Tape>
             <motion.a
@@ -164,7 +167,7 @@ export default function MerchOverlay({ storyVh, state }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Zamów <span aria-hidden="true">↗</span>
+              {t.merch.order} <span aria-hidden="true">↗</span>
             </motion.a>
           </Tape>
         </div>

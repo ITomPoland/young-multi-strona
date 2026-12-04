@@ -474,6 +474,8 @@ export const COMPOSITE_FRAG = /* glsl */ `
 
     // === GLOW: HDR overflow (grout light, settled dust, light through the hole) ===
     // (off under the light uInvert grade so its whites stay crisp; uInvert is always 0 now)
+    // Scale bloom radius & soft-compress peaks on narrow viewports so mobile bursts stay crisp instead of blowing out white
+    float narrowK = clamp(min(uRes.x, uRes.y) / (760.0 * max(uDpr, 1.0)), 0.55, 1.0);
     vec3 over = max(centerTex.rgb - 1.0, 0.0);
     // (uGlowTaps: 2 = both rings, 1 = the inner ring only, a little stronger: the adaptive
     // quality's last step on a slow GPU; 0 = none)
@@ -484,11 +486,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
       for (int i = 0; i < 8; i++) {
         float a = float(i) * 0.785398;
         vec2 o = vec2(cos(a), sin(a));
-        over += max(texture2D(tScene, sampleUv + o * px * 9.0 * uDpr).rgb - 1.0, 0.0) * wIn;
-        if (outer) over += max(texture2D(tScene, sampleUv + o * px * 22.0 * uDpr).rgb - 1.0, 0.0) * 0.16;
+        over += max(texture2D(tScene, sampleUv + o * px * 9.0 * uDpr * narrowK).rgb - 1.0, 0.0) * wIn;
+        if (outer) over += max(texture2D(tScene, sampleUv + o * px * 22.0 * uDpr * narrowK).rgb - 1.0, 0.0) * 0.16;
       }
     }
-    col += over * mix(vec3(0.72, 0.92, 1.0), vec3(0.95, 0.97, 0.98), uInvert) * 0.55 * (1.0 - uInvert * 0.65);
+    vec3 glowSoft = over / (1.0 + over * mix(0.65, 0.28, narrowK));
+    col += glowSoft * mix(vec3(0.72, 0.92, 1.0), vec3(0.95, 0.97, 0.98), uInvert) * 0.55 * (1.0 - uInvert * 0.65);
 
     // S8: the hero frame for the TV's glass gets no film here (the screen pass adds it once)
     if (uNoFilm > 0.5) {
@@ -716,9 +719,11 @@ export const DUST_VERT = /* glsl */ `
     }
 
     gl_Position = vec4(finalUv * 2.0 - 1.0, 0.0, 1.0);
-    float cellPx = max(2.2, 2.7 * uDpr);
-    float flightSize = (2.1 + r3 * 2.0) * persp * uDpr;
-    gl_PointSize = clamp(mix(flightSize, cellPx * 1.05, converge), 1.4, 10.0);
+    float narrowDust = clamp(min(uRes.x, uRes.y) / (760.0 * max(uDpr, 1.0)), 0.48, 1.0);
+    float cellPx = max(1.6, 2.7 * uDpr * narrowDust);
+    float flightSize = (2.1 + r3 * 2.0) * persp * uDpr * narrowDust;
+    gl_PointSize = clamp(mix(flightSize, cellPx * 1.05, converge), 1.2, 10.0 * narrowDust);
+    vAlpha *= mix(0.62, 1.0, narrowDust);
   }
 `;
 

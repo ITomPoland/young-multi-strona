@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ALBUMS } from '../../data/albums';
@@ -615,6 +615,13 @@ export default function Tower({ state }) {
   }, []);
   const billArc = BILL_W / BILL_R;
   const ribbons = useMemo(() => TICKERS.map((t) => ribbonGeometry(t)), []);
+  useEffect(
+    () => () => {
+      ticker.dispose();
+      ribbons.forEach((g) => g.dispose());
+    },
+    [ticker, ribbons]
+  );
   // whole repeats of the text round each ring, at the text's own aspect
   const repeatFor = (h) => {
     const img = ticker.image;

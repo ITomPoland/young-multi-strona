@@ -30,65 +30,68 @@ export const TTX_ACTIONS = {
   shop: { href: 'https://sklep.yfl.pl/' }
 };
 
+import { TRANSLATIONS } from '../../i18n/translations';
+
 // the page: rows of { r, h (1|2), bg?, cells: [{ c, text, fg, action? }] }
-function layout(narrow, clock, copied, pageNo = 'P100') {
+function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
+  const tx = (TRANSLATIONS[lang] || TRANSLATIONS.pl).contact.teletext;
   const cols = narrow ? 24 : 40;
   const rows = narrow ? 18 : 22;
   const L = [];
-  const mail = (id, v) => (copied === id ? 'SKOPIOWANO ✓' : v);
+  const mail = (id, v) => (copied === id ? tx.copied : v);
   const dots = (label, page, width) => label + ' ' + '.'.repeat(Math.max(1, width - label.length - page.length - 2)) + ' ' + page;
   if (!narrow) {
     L.push({ r: 0, h: 1, cells: [
       { c: 1, text: pageNo, fg: C.white },
       { c: 7, text: 'YFL·TXT', fg: C.cyan },
-      { c: 16, text: 'KONTAKT', fg: C.white },
+      { c: 16, text: tx.title, fg: C.white },
       { c: 31, text: clock, fg: C.yellow }
     ] });
     L.push({ r: 2, h: 2, bg: C.blue, cells: [
-      { c: 2, text: 'KONTAKT', fg: C.yellow }
+      { c: 2, text: tx.title, fg: C.yellow }
     ] });
-    L.push({ r: 5, h: 1, cells: [{ c: 2, text: 'BOOKING · KONCERTY', fg: C.cyan }] });
+    L.push({ r: 5, h: 1, cells: [{ c: 2, text: tx.bookingHead, fg: C.cyan }] });
     L.push({ r: 6, h: 2, cells: [
       { c: 2, text: mail('booking', 'booking@yfl.pl'), fg: C.yellow, action: 'booking' },
-      { c: 31, text: '[KOPIUJ]', fg: C.white, action: 'booking' }
+      { c: 31, text: tx.copyBtn, fg: C.white, action: 'booking' }
     ] });
-    L.push({ r: 9, h: 1, cells: [{ c: 2, text: 'BIZNES · WSPÓŁPRACE', fg: C.cyan }] });
+    L.push({ r: 9, h: 1, cells: [{ c: 2, text: tx.bizHead, fg: C.cyan }] });
     L.push({ r: 10, h: 2, cells: [
       { c: 2, text: mail('biznes', 'biznes@yfl.pl'), fg: C.yellow, action: 'biznes' },
-      { c: 31, text: '[KOPIUJ]', fg: C.white, action: 'biznes' }
+      { c: 31, text: tx.copyBtn, fg: C.white, action: 'biznes' }
     ] });
     L.push({ r: 13, h: 1, cells: [{ c: 2, text: dots('INSTAGRAM', '101', 36), fg: C.white, action: 'ig' }] });
     L.push({ r: 14, h: 1, cells: [{ c: 2, text: dots('YOUTUBE', '102', 36), fg: C.white, action: 'yt' }] });
     L.push({ r: 15, h: 1, cells: [{ c: 2, text: dots('SPOTIFY', '103', 36), fg: C.white, action: 'sp' }] });
-    L.push({ r: 16, h: 1, cells: [{ c: 2, text: dots('SKLEP.YFL.PL', '104', 36), fg: C.white, action: 'shop' }] });
-    L.push({ r: 18, h: 1, cells: [{ c: 2, text: 'LOST MEDIA · 11.12.2026 · YOUNG FAMILY LABEL', fg: C.magenta }] });
+    L.push({ r: 16, h: 1, cells: [{ c: 2, text: dots(tx.shopLabel, '104', 36), fg: C.white, action: 'shop' }] });
+    L.push({ r: 18, h: 1, cells: [{ c: 2, text: 'LOST MEDIA · 11.12.2026 · YFL', fg: C.magenta }] });
     L.push({ r: 20, h: 1, fastext: true, cells: [
       { c: 0, w: 10, text: 'MAIL', bg: C.red, fg: C.black, action: 'booking' },
       { c: 10, w: 10, text: 'IG', bg: C.green, fg: C.black, action: 'ig' },
       { c: 20, w: 10, text: 'YT', bg: C.yellow, fg: C.black, action: 'yt' },
-      { c: 30, w: 10, text: 'SKLEP', bg: C.cyan, fg: C.black, action: 'shop' }
+      { c: 30, w: 10, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
     ] });
-    L.push({ r: 21, h: 1, cells: [{ c: 2, text: 'OFICJALNA STRONA', fg: C.white }] });
+    L.push({ r: 21, h: 1, cells: [{ c: 2, text: tx.footer, fg: C.white }] });
   } else {
     L.push({ r: 0, h: 1, cells: [
       { c: 1, text: pageNo, fg: C.white },
       { c: 6, text: 'YFL', fg: C.cyan },
       { c: 15, text: clock, fg: C.yellow }
     ] });
-    L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: 'KONTAKT', fg: C.yellow }] });
-    L.push({ r: 4, h: 1, cells: [{ c: 1, text: 'BOOKING·KONCERTY', fg: C.cyan }, { c: 18, text: 'KOPIUJ', fg: C.white, action: 'booking' }] });
+    L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: tx.title, fg: C.yellow }] });
+    L.push({ r: 4, h: 1, cells: [{ c: 1, text: tx.bookingHeadShort, fg: C.cyan }, { c: 18, text: tx.copyShort, fg: C.white, action: 'booking' }] });
     L.push({ r: 5, h: 2, cells: [{ c: 1, text: mail('booking', 'booking@yfl.pl'), fg: C.yellow, action: 'booking' }] });
-    L.push({ r: 8, h: 1, cells: [{ c: 1, text: 'BIZNES·WSPÓŁPR.', fg: C.cyan }, { c: 18, text: 'KOPIUJ', fg: C.white, action: 'biznes' }] });
+    L.push({ r: 8, h: 1, cells: [{ c: 1, text: tx.bizHeadShort, fg: C.cyan }, { c: 18, text: tx.copyShort, fg: C.white, action: 'biznes' }] });
     L.push({ r: 9, h: 2, cells: [{ c: 1, text: mail('biznes', 'biznes@yfl.pl'), fg: C.yellow, action: 'biznes' }] });
     L.push({ r: 12, h: 1, cells: [{ c: 1, text: dots('INSTAGRAM', '101', 22), fg: C.white, action: 'ig' }] });
     L.push({ r: 13, h: 1, cells: [{ c: 1, text: dots('YOUTUBE', '102', 22), fg: C.white, action: 'yt' }] });
     L.push({ r: 14, h: 1, cells: [{ c: 1, text: dots('SPOTIFY', '103', 22), fg: C.white, action: 'sp' }] });
-    L.push({ r: 15, h: 1, cells: [{ c: 1, text: dots('SKLEP', '104', 22), fg: C.white, action: 'shop' }] });
+    L.push({ r: 15, h: 1, cells: [{ c: 1, text: dots(tx.shopLabel, '104', 22), fg: C.white, action: 'shop' }] });
     L.push({ r: 17, h: 1, fastext: true, cells: [
       { c: 0, w: 6, text: 'MAIL', bg: C.red, fg: C.black, action: 'booking' },
       { c: 6, w: 6, text: 'IG', bg: C.green, fg: C.black, action: 'ig' },
       { c: 12, w: 6, text: 'YT', bg: C.yellow, fg: C.black, action: 'yt' },
-      { c: 18, w: 6, text: 'SKLEP', bg: C.cyan, fg: C.black, action: 'shop' }
+      { c: 18, w: 6, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
     ] });
   }
   return { cols, rows, lines: L };
@@ -117,10 +120,10 @@ export function createTeletext() {
 
   // build (0..1): the page arriving like real teletext. The header searches through the pages
   // (its number ticking) and the page then fills in row by row from the top; 1 = all there.
-  const draw = ({ narrow, clock, hover, copied, build = 1 }) => {
+  const draw = ({ narrow, clock, hover, copied, build = 1, lang = 'pl' }) => {
     const found = build >= 0.25;
     const pageNo = found ? 'P100' : `P${String(100 + ((Math.floor(build * 160) * 37) % 899)).padStart(3, '0')}`;
-    page = layout(narrow, clock, copied, pageNo);
+    page = layout(narrow, clock, copied, pageNo, lang);
     rects = actionRects(page);
     const shown = found ? ((build - 0.25) / 0.75) * page.rows : 0; // rows below the header
     const cw = TTX_W / page.cols;

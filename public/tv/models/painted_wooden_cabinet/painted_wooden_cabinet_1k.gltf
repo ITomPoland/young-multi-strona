@@ -175,19 +175,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "painted_wooden_cabinet_nor_gl",
-      "uri": "textures/painted_wooden_cabinet_nor_gl_1k.jpg"
+      "uri": "textures/painted_wooden_cabinet_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "painted_wooden_cabinet_diff",
-      "uri": "textures/painted_wooden_cabinet_diff_1k.jpg"
+      "uri": "textures/painted_wooden_cabinet_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "painted_wooden_cabinet_metal-painted_wooden_cabinet_rough",
-      "uri": "textures/painted_wooden_cabinet_arm_1k.jpg"
+      "uri": "textures/painted_wooden_cabinet_arm_1k.webp"
     }
   ],
   "accessors": [

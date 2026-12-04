@@ -7,23 +7,24 @@ import Header from './components/Header/Header';
 import WaveMenu from './components/WaveMenu/WaveMenu';
 import PixelCursor from './components/PixelCursor/PixelCursor';
 import SmoothScroll from './components/SmoothScroll/SmoothScroll';
-import FanBanner from './components/FanBanner/FanBanner';
 import GridOverlay from './components/GridOverlay/GridOverlay';
+import StoryErrorBoundary from './components/ErrorBoundary/StoryErrorBoundary';
 import useAdaptiveFavicon from './hooks/useAdaptiveFavicon';
 import StorySection from './story/StorySection';
 import { useStoryVh } from './story/useStoryScroll';
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 
 // the 404 page is its own chunk
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
 
 import { PerformanceProvider } from './context/PerformanceContext';
 
-function App() {
-  const path = window.location.pathname;
-  const isHome = path === '/' || path === '/index.html';
+function AppRoutes() {
+  const { isHome } = useLanguage();
 
   return (
-    <PerformanceProvider>
+    <>
+      <PixelCursor />
       {isHome ? (
         <HomePage />
       ) : (
@@ -31,9 +32,18 @@ function App() {
           <NotFound />
         </Suspense>
       )}
-      <FanBanner />
       <GridOverlay />
-    </PerformanceProvider>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <LanguageProvider>
+      <PerformanceProvider>
+        <AppRoutes />
+      </PerformanceProvider>
+    </LanguageProvider>
   );
 }
 
@@ -63,8 +73,6 @@ function HomePage() {
 
   return (
     <>
-      {/* bitmap cursor (mouse only) */}
-      <PixelCursor />
       <SmoothScroll />
 
       <AnimatePresence>
@@ -84,7 +92,9 @@ function HomePage() {
 
         <main>
           <Hero ref={heroRef} />
-          <StorySection ref={storyRef} storyVh={storyVh} startAnimation={!isLoading} />
+          <StoryErrorBoundary>
+            <StorySection ref={storyRef} storyVh={storyVh} startAnimation={!isLoading} />
+          </StoryErrorBoundary>
         </main>
       </>
     </>

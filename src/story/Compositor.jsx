@@ -8,6 +8,11 @@ import { waveState } from '../lib/waveState';
 
 const _proj = new THREE.Matrix4();
 
+function hasStackedVideoFrame(video) {
+  return video && !video.error && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+    && video.videoWidth > 2 && video.videoHeight > 2;
+}
+
 // THE WARM-UP: every shader of both scenes compiled (hidden objects too: the tower before the
 // turn, the studio before the reveal) and every texture / model uploaded, off-screen, into a
 // target of the same type as the real ones (so the programs match). Hidden objects are shown
@@ -219,7 +224,6 @@ export default function Compositor({ state, glow = true }) {
     () => ({
       fallback: solidTexture(12, 16, 19, 255),
       poster: null,
-      video: null,
       videoTex: null,
       text: solidTexture(0, 0, 0, 0),
       res: new THREE.Vector2(960, 1280)
@@ -343,7 +347,6 @@ export default function Compositor({ state, glow = true }) {
         return;
       }
       media.poster = rawTexture(tex);
-      if (tex.image?.naturalWidth) media.res.set(tex.image.naturalWidth, tex.image.naturalHeight);
     });
     return () => {
       disposed = true;
@@ -364,9 +367,9 @@ export default function Compositor({ state, glow = true }) {
       passes.compMat.uniforms.tText.value = tex;
       old.dispose();
     };
-    draw();
     // the lockup sits on the layout grid: redraw when its safe area moves (the header and
     // the fan banner publish their measured heights as CSS variables on <html>)
+    let fontsReady = false;
     let gridKey = '';
     const keyOf = () => {
       const s = document.documentElement.style;
@@ -377,19 +380,19 @@ export default function Compositor({ state, glow = true }) {
       const k = keyOf();
       if (k !== gridKey) {
         gridKey = k;
-        draw();
+        if (fontsReady) draw();
       }
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-    if (document.fonts) {
-      Promise.all([
-        document.fonts.load('700 200px "Antonio"'),
-        document.fonts.load('400 200px "Bernoru"'),
-        document.fonts.ready
-      ])
-        .then(draw)
-        .catch(() => {});
-    }
+    // Measure the ink only after the actual faces have loaded. Fallback metrics can otherwise
+    // end up cached under the display font in WebKit.
+    Promise.allSettled([
+      document.fonts.load('700 200px "Antonio"'),
+      document.fonts.load('400 200px "Bernoru"')
+    ]).then(() => {
+      fontsReady = true;
+      draw();
+    });
     return () => {
       disposed = true;
       mo.disconnect();
@@ -419,7 +422,7 @@ export default function Compositor({ state, glow = true }) {
       p.activeFrames = 6;
       // mobile browsers may refuse autoplay until the first interaction
       const v = state.current.video;
-      if (v && v.paused && state.current.tr <= 0.48) v.play().catch(() => {});
+      if (v?.paused && !v.error && state.current.tr <= 0.48) v.play().catch(() => {});
     };
     const onMouse = (e) => update(e.clientX, e.clientY);
     const onTouch = (e) => {
@@ -496,18 +499,20 @@ export default function Compositor({ state, glow = true }) {
 
     // --- video: wire the texture once it has frames, decode only while Multi exists ---
     const video = s.video;
-    if (video && !media.videoTex && video.readyState >= 2 && video.videoWidth > 0) {
+    const videoReady = hasStackedVideoFrame(video);
+    if (videoReady && !media.videoTex) {
       media.videoTex = rawTexture(new THREE.VideoTexture(video));
     }
     if (video) {
       if (tr > 0.48) {
         if (!video.paused) video.pause();
-      } else if (video.paused && video.readyState >= 2) {
+      } else if (video.paused && videoReady) {
         video.play().catch(() => {});
       }
     }
-    const mediaTex = media.videoTex || media.poster || media.fallback;
-    if (media.videoTex && video?.videoWidth) media.res.set(video.videoWidth, video.videoHeight);
+    const mediaTex = (videoReady && media.videoTex) || media.poster || media.fallback;
+    if (videoReady) media.res.set(video.videoWidth, video.videoHeight);
+    else if (media.poster) media.res.set(media.poster.image.naturalWidth, media.poster.image.naturalHeight);
 
     // --- the brush: a weight on a spring, not a copy of the cursor. It lags behind a fast
     //     flick, swings a little past where the cursor stopped and settles by itself, so the

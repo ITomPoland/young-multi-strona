@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { LATEST_RELEASE } from '../../data/release';
 import { inkLeftEm } from '../../lib/inkMetrics';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 // =====================================================================
 // THE ALBUM SCENE (DOM half). The 3D cover has flown onto the view and dissolved into the
@@ -67,6 +68,7 @@ function splitFeat(title) {
 }
 
 export default function AlbumScene({ album, tint, onClose }) {
+  const { t } = useLanguage();
   const rootRef = useRef(null);
   const closeRef = useRef(null);
   const itemsRef = useRef([]);
@@ -77,6 +79,9 @@ export default function AlbumScene({ album, tint, onClose }) {
   // --- the barrel ---
   useEffect(() => {
     const items = itemsRef.current;
+    const root = rootRef.current;
+    const barrel = root.querySelector('.album-scene-barrel');
+    const info = root.querySelector('.album-scene-info');
     let raf;
     let last = performance.now();
     let pos = 0;
@@ -111,6 +116,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       fade += (1 - fade) * (1 - Math.exp(-dt * 4));
       const viewH = rootRef.current?.clientHeight || window.innerHeight;
       const compact = (rootRef.current?.clientWidth || window.innerWidth) <= viewH || viewH <= 520;
+      const infoGap = barrel.offsetLeft === info.offsetLeft ? info.offsetTop - barrel.offsetTop : Infinity;
       const Rb = R() / Math.max(curve, 1e-3);
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
@@ -121,8 +127,10 @@ export default function AlbumScene({ album, tint, onClose }) {
         const tz = -Rb * (1 - Math.cos(a));
         const vis = Math.abs(a) < Math.PI / 2 ? Math.cos(a) : 0;
         const band = Math.max(0, 1 - Math.abs(ty) / (viewH * (compact ? 0.34 : 0.52)));
+        const infoFade = Math.min(1, Math.max(0, (infoGap - ty - H * 0.5) / H));
         el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
-        el.style.opacity = (fade * vis * (0.2 + 0.8 * band)).toFixed(3);
+        const edge = compact ? Math.sqrt(band) : band;
+        el.style.opacity = (fade * vis * (0.2 + 0.8 * edge) * infoFade).toFixed(3);
       }
       const a = Math.round(pos / H);
       if (a !== shownActive) {
@@ -154,8 +162,26 @@ export default function AlbumScene({ album, tint, onClose }) {
       ty = y;
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'ArrowDown' || e.key === 'PageDown') target.current += H();
+      if (e.key === 'Escape') {
+        onClose();
+        e.preventDefault();
+        return;
+      }
+      if (e.key === 'Tab' && el) {
+        const focusables = [...el.querySelectorAll('a[href], button:not(:disabled)')];
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') target.current += H();
       else if (e.key === 'ArrowUp' || e.key === 'PageUp') target.current -= H();
       else return;
       e.preventDefault();
@@ -183,31 +209,44 @@ export default function AlbumScene({ album, tint, onClose }) {
       data-lenis-prevent
       role="dialog"
       aria-modal="true"
-      aria-label={`${album.title}: tracklista`}
+      aria-label={`${album.title}: ${t.albums.tracklist}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.5, delay: 0.25 } }}
       exit={{ opacity: 0, transition: { duration: 0.35 } }}
     >
       <div className="album-scene-top">
-        <span>DYSKOGRAFIA · {album.year}</span>
+        <span>{t.albums.sceneTop(album.year)}</span>
         <button ref={closeRef} type="button" className="album-scene-close" onClick={onClose}>
-          ZAMKNIJ <span aria-hidden="true">✕</span>
+          {t.albums.close} <span aria-hidden="true">✕</span>
         </button>
       </div>
 
       <div className="album-scene-info">
-        <span className="album-scene-kicker">{album.upcoming ? `Premiera ${album.year}` : `Album, ${album.year}`}</span>
+        <span className="album-scene-kicker">
+          {album.upcoming ? t.albums.releaseKicker(album.year) : t.albums.albumKicker(album.year)}
+        </span>
         <h3 className="album-scene-title">
           <span className="story-sr-only">{album.title}</span>
           <Scramble text={album.title} delay={350} style={inkAlign(album.title)} />
         </h3>
-        <p className="album-scene-note">{album.note}</p>
+        <p className="album-scene-note">{t.albums.notes[album.id] || album.note}</p>
         <span className="album-scene-meta">
-          {album.upcoming ? `${shown} / ${count} UTWORÓW ODSŁONIĘTYCH` : `${count} UTWORÓW`}
+          {album.upcoming ? t.albums.tracksRevealed(shown, count) : t.albums.tracksCount(count)}
         </span>
+        {album.listenUrl && (
+          <a
+            href={album.listenUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="album-scene-listen"
+          >
+            {album.upcoming ? t.albums.preorderAlbum : t.albums.listenAlbum}
+            <span aria-hidden="true"> ↗</span>
+          </a>
+        )}
       </div>
 
-      <ol className="album-scene-barrel" aria-label="Tracklista">
+      <ol className="album-scene-barrel" aria-label={t.albums.tracklist}>
         {album.tracklist.map((track, i) => {
           const [name, feat] = track ? splitFeat(track) : ['', ''];
           const isLink = album.upcoming && !!track && track.toUpperCase().startsWith(LATEST_RELEASE.fullTitle);
@@ -228,11 +267,11 @@ export default function AlbumScene({ album, tint, onClose }) {
                     <span className="story-sr-only">{track}</span>
                     <Scramble text={name.toUpperCase()} delay={520 + i * 110} style={inkAlign(name.toUpperCase())} />
                     {feat && <span className="album-track-feat" aria-hidden="true">{feat.toUpperCase()}</span>}
-                    {isLink && <span className="album-track-cue" aria-hidden="true">POSŁUCHAJ ↗</span>}
+                    {isLink && <span className="album-track-cue" aria-hidden="true">{t.albums.listenCue}</span>}
                   </span>
                 ) : (
                   <span className="album-track-name">
-                    <span className="story-sr-only">Utwór jeszcze nieodsłonięty</span>
+                    <span className="story-sr-only">{t.albums.hiddenTrackSr}</span>
                     <Scramble text={HIDDEN} live style={inkAlign(HIDDEN)} />
                     <span className="album-track-feat" aria-hidden="true">11.12.2026</span>
                   </span>
@@ -244,7 +283,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       </ol>
 
       <div className="album-scene-hint" aria-hidden="true">
-        SCROLL ↕ · ESC
+        {t.albums.hint}
       </div>
     </motion.div>
   );

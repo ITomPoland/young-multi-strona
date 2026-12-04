@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useLoader } from '@react-three/fiber';
 import * as THREE from 'three';
 import StoryDirector from './StoryDirector';
@@ -42,9 +42,6 @@ function World({ state }) {
       <TileWall photo={photo} state={state} />
       <HeroTile photo={photo} cover={cover} state={state} />
       <Motes state={state} />
-      <Tower state={state} />
-      <Studio state={state} />
-      <TvRoom state={state} />
     </>
   );
 }
@@ -79,49 +76,67 @@ function useSlotTracking(slotRef, state) {
   }, [slotRef, state]);
 }
 
-function StoryCanvas({ storyVh, state, slotRef, tier = 'high' }) {
+function StoryCanvas({ storyVh, state, slotRef, startAnimation, tier = 'high' }) {
   const wrapRef = useRef(null);
+  const [contextLost, setContextLost] = useState(false);
   ensureThreeState(state.current);
   useSlotTracking(slotRef, state);
 
   const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   const maxDpr = tier === 'low' ? 1 : isTouch ? 1.5 : 1.75;
 
-  // The canvas draws the hero too, so it is visible from the top of the page; it only
-  // hides (and stops rendering) once the story has released on its black frame.
-  useEffect(() => {
-    let raf;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const el = wrapRef.current;
-      if (!el) return;
-      const v = state.current.active ? 'visible' : 'hidden';
-      if (el.style.visibility !== v) el.style.visibility = v;
+  const cleanupRef = useRef(null);
+  const handleCreated = useCallback(({ gl }) => {
+    const canvas = gl.domElement;
+    const onLost = (e) => {
+      e.preventDefault();
+      setContextLost(true);
     };
-    tick();
-    return () => cancelAnimationFrame(raf);
-  }, [state]);
+    const onRestored = () => setContextLost(false);
+    canvas.addEventListener('webglcontextlost', onLost, false);
+    canvas.addEventListener('webglcontextrestored', onRestored, false);
+    cleanupRef.current = () => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+    };
+  }, []);
+
+  useEffect(() => () => cleanupRef.current?.(), []);
 
   return (
     <>
       <div ref={wrapRef} className="story-canvas-wrap" aria-hidden="true">
-        {/* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
-            scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */}
-        <Canvas
-          resize={{ offsetSize: true }}
-          flat
-          linear
-          dpr={[1, maxDpr]}
-          gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
-          camera={{ position: [0, 0, 0], near: 0.03, far: 60 }}
-        >
-          <StoryDirector storyVh={storyVh} state={state} />
-          <Suspense fallback={null}>
-            <World state={state} />
-          </Suspense>
-          <Compositor state={state} glow={tier !== 'low'} />
-          <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : 0.6} />
-        </Canvas>
+        {contextLost ? (
+          <div className="story-fallback-bg" />
+        ) : (
+          /* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
+             scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */
+          <Canvas
+            resize={{ offsetSize: true }}
+            flat
+            linear
+            dpr={[1, maxDpr]}
+            gl={{ antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }}
+            camera={{ position: [0, 0, 0], near: 0.03, far: 60 }}
+            onCreated={handleCreated}
+          >
+            <StoryDirector storyVh={storyVh} state={state} />
+            <Suspense fallback={null}>
+              <World state={state} />
+            </Suspense>
+            {startAnimation && (
+              <>
+                <Suspense fallback={null}>
+                  <Tower state={state} />
+                </Suspense>
+                <Studio state={state} />
+                <TvRoom state={state} />
+              </>
+            )}
+            <Compositor state={state} glow={tier !== 'low'} />
+            <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : 0.6} />
+          </Canvas>
+        )}
       </div>
       {PERF_ON && <PerfHud state={state} />}
     </>

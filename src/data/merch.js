@@ -14,9 +14,9 @@ export const LOST_MEDIA_PRODUCT = {
     'WYPRODUKOWANO W POLSCE'
   ],
   cta: 'ZAMÓW NA SKLEP.YFL.PL',
-  link: 'https://sklep.yfl.pl',
+  link: 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
   secondaryCta: 'LIMITED BOX (499 ZŁ) I PEŁNY DROP',
-  secondaryLink: 'https://sklep.yfl.pl',
+  secondaryLink: 'https://sklep.yfl.pl/products/lost-media-limited-box-przedsprzedaz',
   // (S7, as set on the page: normal case, one sentence instead of a spec list)
   presale: 'Przedsprzedaż, premiera 11.12.2026',
   desc: 'Album na CD w pudełku DVD, z książeczką. Wysyłka w grudniu.',

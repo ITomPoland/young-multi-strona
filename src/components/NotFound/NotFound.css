@@ -1,613 +1,118 @@
-.not-found-container {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    background-color: var(--color-bg-primary);
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    overflow: hidden;
-    z-index: 999;
-    cursor: none;
-    transition: filter 0.1s ease;
+/* 404 — PRL CRT TV Room (P404 No Signal) */
+
+.nf-root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background: #05070a;
+  color: #e4eef2;
+  overflow: hidden;
+  user-select: none;
 }
 
-/* Glitch burst screen shake */
-.not-found-container.glitch-burst {
-    animation: screen-shake 0.2s ease;
+.nf-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-@keyframes screen-shake {
-
-    0%,
-    100% {
-        transform: translate(0, 0);
-    }
-
-    10% {
-        transform: translate(-5px, -3px);
-    }
-
-    20% {
-        transform: translate(5px, 3px);
-    }
-
-    30% {
-        transform: translate(-3px, 5px);
-    }
-
-    40% {
-        transform: translate(3px, -5px);
-    }
-
-    50% {
-        transform: translate(-5px, 3px);
-    }
-
-    60% {
-        transform: translate(5px, -3px);
-    }
-
-    70% {
-        transform: translate(-3px, -5px);
-    }
-
-    80% {
-        transform: translate(3px, 5px);
-    }
-
-    90% {
-        transform: translate(-5px, -3px);
-    }
+.nf-stage canvas {
+  display: block;
 }
 
-/* --- BACKGROUND LAYERS --- */
-
-/* 1. Global Noise */
-.noise-overlay {
-    position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.05'/%3E%3C/svg%3E");
-    pointer-events: none;
-    z-index: 1;
-    opacity: 0.4;
-    animation: noise-anim 0.5s infinite linear;
+.nf-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+  font-family: var(--font-ui);
 }
 
-/* 2. Technical Grid */
-.grid-overlay {
-    position: absolute;
-    inset: 0;
-    background-image:
-        linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-    background-size: 100px 100px;
-    z-index: 0;
-    pointer-events: none;
-    mask-image: radial-gradient(circle at center, black 40%, transparent 100%);
+.nf-fallback-code {
+  margin: 0;
+  font-family: 'VT323', monospace;
+  font-size: 1.4rem;
+  letter-spacing: 0.14em;
+  color: #3dfff2;
 }
 
-/* 3. Scanlines */
-.scanlines {
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(0deg,
-            transparent,
-            transparent 2px,
-            rgba(0, 0, 0, 0.1) 2px,
-            rgba(0, 0, 0, 0.1) 4px);
-    pointer-events: none;
-    z-index: 100;
-    opacity: 0;
-    transition: opacity 0.1s ease;
+.nf-fallback-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(5rem, 18vw, 12rem);
+  line-height: 0.9;
+  color: #ff3b3b;
 }
 
-.scanlines.active {
-    opacity: 1;
-    animation: scanline-flicker 0.1s infinite;
+.nf-fallback-msg {
+  margin: 0;
+  font-size: var(--fs-lead);
+  color: rgba(228, 238, 242, 0.8);
 }
 
-@keyframes scanline-flicker {
-
-    0%,
-    100% {
-        opacity: 0.3;
-    }
-
-    50% {
-        opacity: 0.5;
-    }
+.nf-fallback-cta {
+  margin-top: 0.75rem;
+  padding: 0.7rem 1.5rem;
+  border: 1px solid rgba(140, 217, 242, 0.55);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: var(--fs-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-@keyframes noise-anim {
-    0% {
-        transform: translate(0, 0);
-    }
-
-    10% {
-        transform: translate(-5%, -5%);
-    }
-
-    20% {
-        transform: translate(-10%, 5%);
-    }
-
-    30% {
-        transform: translate(5%, -10%);
-    }
-
-    40% {
-        transform: translate(-5%, 15%);
-    }
-
-    50% {
-        transform: translate(-10%, 5%);
-    }
-
-    60% {
-        transform: translate(15%, 0);
-    }
-
-    70% {
-        transform: translate(0, 10%);
-    }
-
-    80% {
-        transform: translate(-15%, 0);
-    }
-
-    90% {
-        transform: translate(10%, 5%);
-    }
-
-    100% {
-        transform: translate(5%, 0);
-    }
+.nf-fallback-cta:hover,
+.nf-fallback-cta:focus-visible {
+  background: #8cd9f2;
+  color: #05070a;
 }
 
-/* --- PARTICLES --- */
-.particles-container {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-    z-index: 2;
+/* Keyboard / screen-reader navigation (visually hidden until focused) */
+.nf-sr {
+  position: fixed;
+  left: var(--grid-margin);
+  bottom: var(--safe-bottom);
+  z-index: 10;
+  display: flex;
+  gap: 0.75rem;
 }
 
-.particle {
-    position: absolute;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0%, transparent 70%);
-    border-radius: 50%;
-    animation: particle-float linear infinite;
-    will-change: transform;
+.nf-sr h1,
+.nf-sr a,
+.nf-sr button {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-@keyframes particle-float {
-    0% {
-        transform: translateY(0) translateX(0) scale(1);
-        opacity: 0;
-    }
-
-    10% {
-        opacity: 1;
-    }
-
-    90% {
-        opacity: 1;
-    }
-
-    100% {
-        transform: translateY(-100vh) translateX(50px) scale(0.5);
-        opacity: 0;
-    }
-}
-
-/* --- SPOTLIGHT GLOW --- */
-.spotlight-glow {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 400px;
-    height: 400px;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.15) 0%, transparent 60%);
-    border-radius: 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    z-index: 3;
-    mix-blend-mode: overlay;
-    transition: opacity 0.2s ease;
-}
-
-/* --- CONTENT --- */
-
-.not-found-layer {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    pointer-events: none;
-}
-
-/* Base styles for 404 text */
-.error-code {
-    font-size: min(30vw, 400px);
-    line-height: 0.8;
-    font-weight: 900;
-    margin: 0;
-    text-transform: uppercase;
-    font-family: var(--font-display);
-    transition: transform 0.1s ease-out;
-    will-change: transform;
-}
-
-.error-message {
-    font-family: var(--font-body);
-    font-size: var(--font-size-xl);
-    margin-top: var(--space-md);
-    margin-bottom: var(--space-xl);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-}
-
-/* --- PREMIUM BUTTON --- */
-.btn-home {
-    position: relative;
-    text-decoration: none;
-    color: #000;
-    background: #fff;
-    padding: 1.2rem 2.5rem;
-    font-family: var(--font-heading);
-    font-size: 1.1rem;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    display: inline-block;
-    overflow: hidden;
-    border: none;
-    isolation: isolate;
-    cursor: none;
-}
-
-/* Simple hover glow */
-.btn-home:hover {
-    box-shadow: 0 0 30px rgba(255, 255, 255, 0.4);
-}
-
-/* Button text layers */
-.btn-text {
-    position: relative;
-    z-index: 1;
-}
-
-.btn-glitch {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 100%;
-    opacity: 0;
-    z-index: 2;
-}
-
-.btn-home:hover .btn-glitch {
-    animation: btn-glitch-anim 0.3s ease forwards;
-}
-
-@keyframes btn-glitch-anim {
-    0% {
-        opacity: 0;
-        transform: translate(-50%, -50%);
-        clip-path: inset(0 0 0 0);
-    }
-
-    20% {
-        opacity: 1;
-        transform: translate(-48%, -52%);
-        clip-path: inset(20% 0 60% 0);
-        color: #ff0000;
-    }
-
-    40% {
-        transform: translate(-52%, -48%);
-        clip-path: inset(60% 0 20% 0);
-        color: #00ffff;
-    }
-
-    60% {
-        transform: translate(-49%, -51%);
-        clip-path: inset(40% 0 40% 0);
-        color: #ff00ff;
-    }
-
-    80% {
-        transform: translate(-51%, -49%);
-        clip-path: inset(10% 0 70% 0);
-    }
-
-    100% {
-        opacity: 0;
-        transform: translate(-50%, -50%);
-        clip-path: inset(0 0 0 0);
-    }
-}
-
-/* Light layer button */
-.btn-home-light {
-    box-shadow:
-        0 0 20px rgba(255, 255, 255, 0.3),
-        0 0 40px rgba(255, 255, 255, 0.1);
-}
-
-.btn-home-light:hover {
-    box-shadow:
-        0 0 30px rgba(255, 255, 255, 0.5),
-        0 0 60px rgba(255, 255, 255, 0.2);
-}
-
-/* Layer 1: Dark */
-.layer-dark {
-    z-index: 2;
-}
-
-.layer-dark .error-code {
-    color: rgba(255, 255, 255, 0.08);
-}
-
-.layer-dark .error-message {
-    color: rgba(255, 255, 255, 0.15);
-}
-
-.layer-dark .home-button-wrapper {
-    opacity: 0.2;
-    filter: grayscale(100%) brightness(0.5);
-}
-
-/* Layer 2: Light */
-.layer-light {
-    z-index: 10;
-    background: transparent;
-}
-
-.layer-light .error-code {
-    color: var(--color-text-primary);
-    position: relative;
-}
-
-/* Glitch Pseudo-elements */
-.layer-light .error-code::before,
-.layer-light .error-code::after {
-    content: '404';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0.4;
-}
-
-.layer-light .error-code::before {
-    color: #ff0000;
-    z-index: -1;
-    animation: glitch-anim-1 2s infinite linear alternate-reverse;
-}
-
-.layer-light .error-code::after {
-    color: #00ffff;
-    z-index: -2;
-    animation: glitch-anim-2 3s infinite linear alternate-reverse;
-}
-
-/* GLITCH BURST STATE */
-.layer-light .error-code.burst::before {
-    animation: glitch-burst-1 0.2s ease infinite;
-    opacity: 0.8;
-}
-
-.layer-light .error-code.burst::after {
-    animation: glitch-burst-2 0.2s ease infinite;
-    opacity: 0.8;
-}
-
-@keyframes glitch-burst-1 {
-    0% {
-        clip-path: inset(5% 0 85% 0);
-        transform: translate(-8px, 4px) skewX(-5deg);
-    }
-
-    25% {
-        clip-path: inset(45% 0 35% 0);
-        transform: translate(8px, -4px) skewX(5deg);
-    }
-
-    50% {
-        clip-path: inset(75% 0 15% 0);
-        transform: translate(-6px, 2px) skewX(-3deg);
-    }
-
-    75% {
-        clip-path: inset(25% 0 55% 0);
-        transform: translate(6px, -2px) skewX(3deg);
-    }
-
-    100% {
-        clip-path: inset(15% 0 75% 0);
-        transform: translate(-8px, 4px) skewX(-5deg);
-    }
-}
-
-@keyframes glitch-burst-2 {
-    0% {
-        clip-path: inset(85% 0 5% 0);
-        transform: translate(8px, -4px) skewX(5deg);
-    }
-
-    25% {
-        clip-path: inset(35% 0 45% 0);
-        transform: translate(-8px, 4px) skewX(-5deg);
-    }
-
-    50% {
-        clip-path: inset(15% 0 75% 0);
-        transform: translate(6px, -2px) skewX(3deg);
-    }
-
-    75% {
-        clip-path: inset(55% 0 25% 0);
-        transform: translate(-6px, 2px) skewX(-3deg);
-    }
-
-    100% {
-        clip-path: inset(75% 0 15% 0);
-        transform: translate(8px, -4px) skewX(5deg);
-    }
-}
-
-.layer-light .error-message {
-    color: var(--color-text-secondary);
-}
-
-.layer-light .home-button-wrapper {
-    pointer-events: auto;
-    cursor: none;
-}
-
-.layer-light .home-button-wrapper * {
-    cursor: none !important;
-}
-
-/* Cursor Follower */
-.custom-cursor-follower {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 60px;
-    height: 60px;
-    border: 1px solid rgba(255, 255, 255, 0.5);
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-    border-radius: 50%;
-    pointer-events: none;
-    transform: translate(-50%, -50%);
-    z-index: 1000;
-    mix-blend-mode: overlay;
-    box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
-}
-
-/* Standard Glitch Animations */
-@keyframes glitch-anim-1 {
-    0% {
-        clip-path: inset(20% 0 80% 0);
-        transform: translate(-2px, 2px);
-    }
-
-    20% {
-        clip-path: inset(60% 0 10% 0);
-        transform: translate(2px, -2px);
-    }
-
-    40% {
-        clip-path: inset(40% 0 50% 0);
-        transform: translate(-2px, 2px);
-    }
-
-    60% {
-        clip-path: inset(80% 0 5% 0);
-        transform: translate(2px, -2px);
-    }
-
-    80% {
-        clip-path: inset(10% 0 60% 0);
-        transform: translate(-2px, 2px);
-    }
-
-    100% {
-        clip-path: inset(30% 0 20% 0);
-        transform: translate(2px, -2px);
-    }
-}
-
-@keyframes glitch-anim-2 {
-    0% {
-        clip-path: inset(10% 0 60% 0);
-        transform: translate(2px, -2px);
-    }
-
-    20% {
-        clip-path: inset(30% 0 20% 0);
-        transform: translate(-2px, 2px);
-    }
-
-    40% {
-        clip-path: inset(70% 0 10% 0);
-        transform: translate(2px, -2px);
-    }
-
-    60% {
-        clip-path: inset(20% 0 50% 0);
-        transform: translate(-2px, 2px);
-    }
-
-    80% {
-        clip-path: inset(60% 0 30% 0);
-        transform: translate(2px, -2px);
-    }
-
-    100% {
-        clip-path: inset(40% 0 40% 0);
-        transform: translate(-2px, 2px);
-    }
-}
-
-/* --- MOBILE RESPONSIVE --- */
-@media (max-width: 768px) {
-    .error-code {
-        font-size: 35vw;
-    }
-
-    .error-message {
-        font-size: var(--font-size-md);
-    }
-
-    .btn-home {
-        padding: 1rem 2rem;
-        font-size: 0.9rem;
-    }
-
-    .custom-cursor-follower,
-    .spotlight-glow {
-        display: none;
-    }
-
-    .not-found-container {
-        cursor: auto;
-    }
-
-    /* Simplify particles on mobile */
-    .particle:nth-child(n+15) {
-        display: none;
-    }
-}
-
-/* Reduced motion preference */
-@media (prefers-reduced-motion: reduce) {
-
-    .particle,
-    .noise-overlay,
-    .scanlines,
-    .layer-light .error-code::before,
-    .layer-light .error-code::after {
-        animation: none;
-    }
-
-    .not-found-container.glitch-burst {
-        animation: none;
-    }
+.nf-sr a:focus-visible,
+.nf-sr button:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  padding: 0.45rem 0.9rem;
+  background: #05070a;
+  color: #ffe83d;
+  border: 1px solid #3dfff2;
+  font-family: 'VT323', monospace;
+  font-size: 1.1rem;
+  text-decoration: none;
 }

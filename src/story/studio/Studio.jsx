@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
 import { makeHeadGeometry, makeNeckGeometry, makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
 import { loadHeadAsset, HEAD_FIT, PHOTO_FIT } from './headAsset';
+import { whenStoryReady } from '../storyReady';
 import { gpuClass } from '../quality/gpuInfo';
 import { ABOUT } from '../story.config';
 import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
@@ -12,7 +13,7 @@ import Atrium from './Atrium';
 import InvertedShowroom from './InvertedShowroom';
 import MerchBackdropType from './MerchBackdropType';
 import { ATRIUM_FLOOR_Y, SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
-import logoUrl from '../../assets/logoyflbiale.avif';
+import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
 // S6: THE STUDIO. The tower was a reflection in Multi's sunglasses.
@@ -124,6 +125,9 @@ const HEAD_FRAG = /* glsl */ `
   varying vec3 vHeadN;
   ${GLSL_PHOTO}
   void main() {
+    vec2 puv = photoUv(vHead);
+    vec2 photoDx = dFdx(puv);
+    vec2 photoDy = dFdy(puv);
     float above = vWorld.y - uScanY;
     if (uScanOn > 0.5 && above > 0.0) discard;
     if (!gl_FrontFacing) {
@@ -139,9 +143,8 @@ const HEAD_FRAG = /* glsl */ `
     float fill = max(dot(n, normalize(vec3(0.7, -0.1, 0.4))), 0.0);
     float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     vec3 plain = vec3(0.30, 0.205, 0.155) * (0.12 + 0.95 * key + 0.2 * fill) + uRim * rim * 0.8;
-    vec2 puv = photoUv(vHead);
     float pw = photoW(normalize(vHeadN), puv);
-    vec3 photo = texture2D(tPhoto, clamp(puv, 0.0, 1.0)).rgb;
+    vec3 photo = textureGrad(tPhoto, clamp(puv, 0.0, 1.0), photoDx, photoDy).rgb;
     // THE FRINGE. The model's dreads don't fall exactly where the photo's do, so a strand in
     // front of the glasses could pick up the black glass (or a gap) between the photo's white
     // dreads: striped black and white. There it takes the brightest dread nearby on the photo,
@@ -161,7 +164,7 @@ const HEAD_FRAG = /* glsl */ `
       for (int i = -4; i <= 4; i++) {
         for (int j = -1; j <= 1; j++) {
           vec2 o = vec2(float(i) * 13.0, float(j) * 18.0) / uPhotoFit.w;
-          vec3 c = texture2D(tPhoto, clamp(puv + o, 0.0, 1.0)).rgb;
+          vec3 c = textureGrad(tPhoto, clamp(puv + o, 0.0, 1.0), photoDx, photoDy).rgb;
           float l = dot(c, vec3(0.299, 0.587, 0.114));
           if (l > bestL) { best = c; bestL = l; }
         }
@@ -250,7 +253,7 @@ const LENS_FRAG = /* glsl */ `
 
   // what the glasses reflect in the studio (world directions)
   vec3 studioEnv(vec3 r) {
-    vec3 col = mix(vec3(0.01, 0.012, 0.014), vec3(0.06, 0.068, 0.075), smoothstep(-0.5, 0.9, r.y));
+    vec3 col = mix(vec3(0.018, 0.026, 0.032), vec3(0.085, 0.105, 0.12), smoothstep(-0.5, 0.9, r.y));
     // the key softbox, high in front, a little to the left: a big soft rectangle. Placed where
     // the glasses really reflect it from the camera's path, so the highlight slides across the
     // glass by itself as the camera arcs round (no timed flash)
@@ -326,8 +329,8 @@ const LENS_FRAG = /* glsl */ `
     float fres = 0.32 + 0.68 * pow(1.0 - ndv, 4.0);
     vec3 r = reflect(-v, n * sign(dot(n, v)));
     float glassK = max(uBulge * 0.5, uK);
-    vec3 refl = world * uWorldK + studioEnv(r) * uK;
-    vec3 glass = vec3(0.006, 0.007, 0.008) + refl * mix(0.78, 1.0, fres);
+    vec3 refl = world * uWorldK + studioEnv(r) * max(uK, uBulge * 0.35);
+    vec3 glass = vec3(0.008, 0.011, 0.014) + refl * mix(0.84, 1.0, fres);
     // the polished edge of the shield: a hairline that catches the studio's light
     float e = vEdge * uEdgeScale;
     float bevel = uEdgeOn * (1.0 - smoothstep(0.0003, 0.0016, e));
@@ -335,11 +338,11 @@ const LENS_FRAG = /* glsl */ `
     glass += bevel * uK * (studioEnv(rb) * 1.6 + vec3(0.05, 0.06, 0.065) + uRim * 0.12 * (1.0 - ndv));
     vec3 col = mix(world, glass, glassK);
     col += uRim * exp(-pow(above / 0.0035, 2.0)) * 2.5 * uScanOn;
-    // Takt 1: the full-screen picture darkens towards its rim (the edge of the glass)
-    float svig = smoothstep(0.5, 1.1, length((suv - 0.5) * vec2(aspect, 1.0)) * 1.15) * uBulge * (1.0 - uK);
+    // Takt 1: gentle rim vignette (softened so the glass transition never crushes to a black frame)
+    float svig = smoothstep(0.55, 1.15, length((suv - 0.5) * vec2(aspect, 1.0)) * 1.15) * uBulge * (1.0 - uK);
     // after: the real rim of the lens
-    float lvig = smoothstep(0.6, 1.0, length(rn) * 0.85) * uK;
-    col *= 1.0 - svig * 0.85 - lvig * 0.35;
+    float lvig = smoothstep(0.62, 1.0, length(rn) * 0.85) * uK;
+    col *= 1.0 - svig * 0.48 - lvig * 0.28;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -637,10 +640,19 @@ export default function Studio({ state }) {
   const glassBottom = useRef(-1); // the glass's lowest point (head space): once the scan is past it, no reflection
   useEffect(() => {
     let live = true;
-    loadHeadAsset().then((a) => {
+    whenStoryReady().then(() => {
       if (!live) return;
-      if (a) setAsset(a);
-      setAssetTried(true);
+      loadHeadAsset().then((a) => {
+        if (!live) {
+          a?.head?.dispose?.();
+          a?.visor?.dispose?.();
+          a?.dots?.dispose?.();
+          a?.photo?.dispose?.();
+          return;
+        }
+        if (a) setAsset(a);
+        setAssetTried(true);
+      });
     });
     return () => {
       live = false;
@@ -877,6 +889,15 @@ export default function Studio({ state }) {
       if (s.studio === studio) s.studio = null;
     };
   }, [state, studio]);
+
+  useEffect(
+    () => () => {
+      asset?.head?.dispose?.();
+      asset?.visor?.dispose?.();
+      asset?.dots?.dispose?.();
+    },
+    [asset]
+  );
 
   useEffect(
     () => () => {

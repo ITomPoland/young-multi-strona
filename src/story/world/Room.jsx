@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -258,6 +258,14 @@ export default function Room({ photo, state }) {
       shaftRef.current.uniforms.uTime.value += dt;
     }
   });
+
+  useEffect(
+    () => () => {
+      slabGeo.dispose();
+      shaftGeo.dispose();
+    },
+    [slabGeo, shaftGeo]
+  );
 
   return (
     <group ref={groupRef}>

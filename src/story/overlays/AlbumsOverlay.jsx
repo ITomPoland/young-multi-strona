@@ -8,6 +8,7 @@ import { glideTo, lockScroll, unlockScroll } from '../../lib/scrollLock';
 import { inkLeftEm } from '../../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
 import { cssColor } from '../world/albumColor';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 // S5 overlay: the whole discography as a numbered list (bottom left), the album the camera
 // is on grown big, its cover the 3D billboard on the right. A row of another album glides
@@ -60,7 +61,7 @@ function setFlaps(cells, i, tRow) {
   });
 }
 
-function AlbumRow({ album: a, i, storyVh, on, focused, onPick }) {
+function AlbumRow({ album: a, i, storyVh, on, focused, onPick, tAlbums }) {
   const t = useTransform(storyVh, (v) => growOf(v, i));
   const bigRef = useRef(null);
   const cells = useRef([]);
@@ -88,7 +89,7 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick }) {
         onClick={onPick}
         onPointerEnter={edge}
         onPointerLeave={edge}
-        aria-label={focused ? `${a.title}: otwórz tracklistę` : `Przejdź do albumu ${a.title}`}
+        aria-label={focused ? tAlbums.openAria(a.title) : tAlbums.goToAria(a.title)}
       >
         <span className="story-albums-idx">({String(i + 1).padStart(2, '0')})</span>
         <span className="story-albums-row-title">
@@ -109,13 +110,14 @@ function AlbumRow({ album: a, i, storyVh, on, focused, onPick }) {
             ))}
           </span>
         </span>
-        <span className="story-albums-row-year">{a.upcoming ? 'wkrótce' : a.year}</span>
+        <span className="story-albums-row-year">{a.upcoming ? tAlbums.soon : a.year}</span>
       </button>
     </motion.li>
   );
 }
 
 export default function AlbumsOverlay({ storyVh, state }) {
+  const { t } = useLanguage();
   const [focus, setFocus] = useState(-1);
   const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
   const [open, setOpen] = useState(-1);
@@ -138,9 +140,8 @@ export default function AlbumsOverlay({ storyVh, state }) {
       const H = Math.max(f.height, 1);
       const stacked = W <= H;
       const headerEl = document.querySelector('.header-container');
-      const bannerEl = document.querySelector('.fan-banner');
       const headerBot = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom - f.top) : H * 0.1;
-      const bannerTop = bannerEl ? Math.min(H, bannerEl.getBoundingClientRect().top - f.top) : H * 0.92;
+      const bannerTop = H * 0.94;
       const idxR = indexEl.getBoundingClientRect();
       const lblEl = labelRef.current;
       const lblR = lblEl && getComputedStyle(lblEl).display !== 'none' ? lblEl.getBoundingClientRect() : null;
@@ -171,9 +172,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
     ro.observe(frame);
     ro.observe(indexEl);
     const headerEl = document.querySelector('.header-container');
-    const bannerEl = document.querySelector('.fan-banner');
     if (headerEl) ro.observe(headerEl);
-    if (bannerEl) ro.observe(bannerEl);
     window.addEventListener('resize', measure);
     document.fonts?.ready.then(measure).catch(() => {});
     return () => {
@@ -256,14 +255,14 @@ export default function AlbumsOverlay({ storyVh, state }) {
   return (
     <>
     <motion.div className="story-albums" style={{ opacity, visibility }}>
-      <h2 className="story-sr-only">Dyskografia</h2>
+      <h2 className="story-sr-only">{t.albums.sectionTitle}</h2>
 
       {/* the whole frame is the album while one is in focus */}
       {canOpen && (
         <button type="button" className="story-albums-hit" onClick={openAlbum} tabIndex={-1} aria-hidden="true" />
       )}
 
-      <span ref={labelRef} className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>Dyskografia</span>
+      <span ref={labelRef} className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>{t.albums.sectionTitle}</span>
 
       <div
         ref={indexRef}
@@ -280,6 +279,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
               on={i === near}
               focused={i === focus}
               onPick={(e) => (i === focus ? openAlbum(e) : goTo(i))}
+              tAlbums={t.albums}
             />
           ))}
         </ol>
@@ -294,13 +294,13 @@ export default function AlbumsOverlay({ storyVh, state }) {
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             >
-              <p className="story-albums-note">{ALBUMS[near].note}</p>
+              <p className="story-albums-note">{t.albums.notes[ALBUMS[near].id] || ALBUMS[near].note}</p>
               <button
                 type="button"
                 className="story-albums-open"
                 onClick={(e) => (near === focus ? openAlbum(e) : goTo(near))}
               >
-                {ALBUMS[near].upcoming ? 'Odtwórz taśmę' : 'Tracklista'}
+                {ALBUMS[near].upcoming ? t.albums.playTape : t.albums.tracklist}
                 <span aria-hidden="true"> ↗</span>
               </button>
             </motion.div>

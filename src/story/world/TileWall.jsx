@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -260,6 +260,8 @@ export default function TileWall({ photo, state }) {
     if (state.current.camPos) u.uCamPos.value.copy(state.current.camPos);
     u.uTime.value += dt;
   });
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   return (
     <mesh geometry={geometry} frustumCulled={false}>

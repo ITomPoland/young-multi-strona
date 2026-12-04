@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+const IDENTITY = new THREE.Matrix4();
 
 // =====================================================================
 // Multi's real head, prepared by scripts/prepare-head.mjs:
@@ -75,24 +78,30 @@ function loadPhoto(url) {
 
 export async function loadHeadAsset(base = '/studio') {
   try {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
     const [gltf, dotsBuf, photo] = await Promise.all([
-      new GLTFLoader().loadAsync(`${base}/multi-head.glb`),
+      loader.loadAsync(`${base}/multi-head.glb`),
       fetch(`${base}/multi-head-dots.bin`).then((r) => {
         if (!r.ok) throw new Error(`dots ${r.status}`);
         return r.arrayBuffer();
       }),
       loadPhoto(`${base}/multi-portrait.jpg`)
     ]);
+    // Bake node quantization transform (KHR_mesh_quantization) back into model-space geometry
+    gltf.scene.updateMatrixWorld(true);
     // MultiHead: the head; MultiVisor: Multi's own visor, cut out by the script (the lens)
     let head = null;
     let visor = null;
     let visorInfo = null;
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
+      const geo = o.matrixWorld.equals(IDENTITY) ? o.geometry : o.geometry.clone().applyMatrix4(o.matrixWorld);
+      if (geo !== o.geometry) o.geometry.dispose();
       if (o.name === 'MultiVisor') {
-        visor = o.geometry;
+        visor = geo;
         visorInfo = o.userData?.visor ?? null;
-      } else if (!head) head = o.geometry;
+      } else if (!head) head = geo;
     });
     if (!head) throw new Error('no mesh in multi-head.glb');
     return { head, visor: visorInfo ? visor : null, visorInfo, dots: parseDots(dotsBuf), photo };

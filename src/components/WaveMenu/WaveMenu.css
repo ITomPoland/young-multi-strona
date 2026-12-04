@@ -42,9 +42,81 @@
 .wm-poster {
   position: absolute;
   top: var(--safe-top);
-  bottom: var(--safe-bottom);
+  bottom: calc(var(--safe-bottom) + 2.2rem);
   left: var(--grid-margin);
   right: var(--grid-margin);
+}
+
+.wm-footer {
+  position: absolute;
+  left: var(--grid-margin);
+  right: var(--grid-margin);
+  bottom: var(--safe-bottom);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-family: var(--font-ui);
+  font-size: var(--fs-label);
+  letter-spacing: 0.08em;
+  color: rgba(241, 241, 238, 0.52);
+  opacity: 0;
+  transform: translate3d(0, 8px, 0);
+  transition: opacity 0.45s var(--ease-smooth), transform 0.55s var(--ease-smooth);
+}
+
+.wm-footer.is-in {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.wm-lang,
+.wm-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.wm-lang-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.15rem 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: inherit;
+  color: rgba(241, 241, 238, 0.44);
+  cursor: pointer;
+  border-bottom: 1px solid transparent;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.wm-lang-btn:hover,
+.wm-lang-btn:focus-visible {
+  color: var(--wm-text);
+}
+
+.wm-lang-btn.is-active {
+  color: var(--wm-teal);
+  border-bottom-color: var(--wm-teal);
+}
+
+.wm-credit-link {
+  color: rgba(241, 241, 238, 0.72);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.25s ease, border-color 0.25s ease;
+}
+
+.wm-credit-link:hover,
+.wm-credit-link:focus-visible {
+  color: var(--wm-teal);
+  border-bottom-color: var(--wm-teal);
+}
+
+.wm-credit-sep {
+  opacity: 0.35;
 }
 
 /* a ruler: its width is the gutter in px */

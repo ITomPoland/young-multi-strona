@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BEATS } from '../story.config';
@@ -241,6 +241,14 @@ export default function Motes({ state }) {
   const arcU = useMemo(
     () => ({ uBurst: { value: 0 }, uTime: { value: 0 }, uViewH: { value: 1 }, uFade: { value: 0 }, uArc: { value: 0 } }),
     []
+  );
+
+  useEffect(
+    () => () => {
+      geometry.dispose();
+      arcGeo.dispose();
+    },
+    [geometry, arcGeo]
   );
 
   useFrame((frame, dt) => {

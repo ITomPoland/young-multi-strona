@@ -125,9 +125,9 @@ export default function MenuPoster({ items, currentId, onPick, onLayout, vw, vh 
       alive = false;
       ro.disconnect();
     };
-    // labels are static
+    // re-fit when viewport or language (items) changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vw, vh]);
+  }, [vw, vh, items]);
 
   // the wave needs the words' new positions (when they appear, after a resize)
   useLayoutEffect(() => {

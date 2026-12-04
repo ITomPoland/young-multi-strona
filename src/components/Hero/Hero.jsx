@@ -17,16 +17,10 @@ const Hero = forwardRef(function Hero(_props, ref) {
       {!webgl && (
         <div className="hero-content-wrapper">
           <div className="hero-video-stage">
-            <video
-              src="/hero-stacked.mp4"
-              poster="/hero-poster-stacked.jpg"
-              muted
-              loop
-              playsInline
-              autoPlay
-              preload="auto"
+            <img
+              src="/og-image.jpg"
+              alt="Young Multi"
               className="hero-video-fallback"
-              aria-hidden="true"
             />
           </div>
         </div>

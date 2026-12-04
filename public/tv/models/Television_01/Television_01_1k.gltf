@@ -68,19 +68,19 @@
   ],
   "images": [
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "Television_01_nor_gl",
-      "uri": "textures/Television_01_nor_gl_1k.jpg"
+      "uri": "textures/Television_01_nor_gl_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "Television_01_diff",
-      "uri": "textures/Television_01_diff_1k.jpg"
+      "uri": "textures/Television_01_diff_1k.webp"
     },
     {
-      "mimeType": "image/jpeg",
+      "mimeType": "image/webp",
       "name": "Television_01_metallic-Television_01_roughness",
-      "uri": "textures/Television_01_arm_1k.jpg"
+      "uri": "textures/Television_01_arm_1k.webp"
     }
   ],
   "accessors": [

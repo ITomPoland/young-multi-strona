@@ -1,9 +1,9 @@
 // Discography shown on the album ring (story chapter S5). Clicking an album opens its scene:
 // the cover becomes the backdrop and the tracklist runs in a barrel (AlbumScene).
-import nowaFala from '../assets/NowafalaCover.avif?w=1024&format=avif';
-import trapstar from '../assets/trapstarCover.avif?w=1024&format=avif';
-import tad from '../assets/tadCover.avif?w=1024&format=avif';
-import toxic from '../assets/toxicCover.avif?w=1024&format=avif';
+import nowaFala from '../assets/NowafalaCover.avif?w=1024&format=webp';
+import trapstar from '../assets/trapstarCover.avif?w=1024&format=webp';
+import tad from '../assets/tadCover.avif?w=1024&format=webp';
+import toxic from '../assets/toxicCover.avif?w=1024&format=webp';
 
 export const ALBUMS = [
   {
@@ -11,6 +11,7 @@ export const ALBUMS = [
     title: 'NOWA FALA',
     year: '2017',
     cover: nowaFala,
+    listenUrl: 'https://open.spotify.com/album/2PbAxvDGicFP4ZPuviDu2d',
     note: 'Debiut. 1. miejsce OLiS, Platyna.',
     tracklist: [
       'Nowy sezon',
@@ -40,6 +41,7 @@ export const ALBUMS = [
     title: 'TRAPSTAR',
     year: '2018',
     cover: trapstar,
+    listenUrl: 'https://open.spotify.com/album/3ACCBb3oc6BpFdezUv6CFK',
     note: 'Znowu 1. miejsce OLiS, Platyna. Peja, Bedoes, Żabson.',
     tracklist: [
       'Self Made',
@@ -62,6 +64,7 @@ export const ALBUMS = [
     title: 'TRAP AFTER DEATH',
     year: '2019',
     cover: tad,
+    listenUrl: 'https://open.spotify.com/album/6VpwsvDZgGAptONixRbQu4',
     note: 'Całość: Fast Life Sharky. Ciemno i ciężko.',
     tracklist: [
       '9 żyć',
@@ -83,6 +86,7 @@ export const ALBUMS = [
     title: 'TOXIC',
     year: '2021',
     cover: toxic,
+    listenUrl: 'https://open.spotify.com/album/4ffBtV3qGXuUwhudySZdle',
     note: 'Powrót w stylu rage. Platyna.',
     tracklist: [
       'Bez serca (feat. Miszel, Matiskater)',
@@ -112,6 +116,7 @@ export const ALBUMS = [
     year: '11.12.2026',
     cover: '/release-cover.jpg',
     upcoming: true,
+    listenUrl: 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
     note: 'Zapowiedź. Single „Red Alabaster (Intro)” i „Za każdym ra2em” już są.',
     tracklist: ['Red Alabaster (Intro)', 'Za każdym ra2em (feat. Jula)', null, null, null]
   }

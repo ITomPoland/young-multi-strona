@@ -10,14 +10,15 @@ import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
 import { blobPath, drawDither, farthestCorner } from './waveShapes';
 import MenuPoster from './MenuPoster';
 import { waveState } from '../../lib/waveState';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './WaveMenu.css';
 
-const MENU_ITEMS = [
-  { id: 'nowa-piosenka', label: 'Nowa piosenka', anchor: 'nowa-piosenka' },
-  { id: 'albumy', label: 'Albumy', anchor: 'dyskografia' },
-  { id: 'o-mnie', label: 'O mnie', anchor: 'o-mnie' },
-  { id: 'merch', label: 'Merch', anchor: 'merch' },
-  { id: 'kontakt', label: 'Kontakt', anchor: 'kontakt' }
+const ANCHOR_ORDER = [
+  { id: 'nowa-piosenka', anchor: 'nowa-piosenka' },
+  { id: 'albumy', anchor: 'dyskografia' },
+  { id: 'o-mnie', anchor: 'o-mnie' },
+  { id: 'merch', anchor: 'merch' },
+  { id: 'kontakt', anchor: 'kontakt' }
 ];
 
 const BAND = 140; // px: width of the dithered edge
@@ -69,13 +70,15 @@ function usePrewarm(setPrewarm) {
 function currentChapter() {
   const v = scrollToStoryVh(window.scrollY);
   let id = null;
-  for (const it of MENU_ITEMS) if (anchorVh(it.anchor) <= v + 2) id = it.id;
+  for (const it of ANCHOR_ORDER) if (anchorVh(it.anchor) <= v + 2) id = it.id;
   return id;
 }
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function WaveMenu({ isOpen, onClose }) {
+  const { lang, t, setLang } = useLanguage();
+  const menuItems = t.menu.items;
   const [mounted, setMounted] = useState(false);
   const [view, setView] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
   const [currentId, setCurrentId] = useState(null);
@@ -248,11 +251,29 @@ export default function WaveMenu({ isOpen, onClose }) {
     if (mounted && isOpen && st.current.phase !== 'opening' && st.current.phase !== 'open') runOpen();
   }, [mounted, isOpen, runOpen]);
 
-  // Esc closes; a resize re-fits the block and the canvas
+  // Esc closes; Tab stays trapped inside the menu dialog + close button; resize re-fits
   useEffect(() => {
     if (!mounted) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && rootRef.current) {
+        const inner = [...rootRef.current.querySelectorAll('a[href], button:not(:disabled)')];
+        const closeBtn = document.querySelector('.hamburger-menu-icon');
+        const focusables = closeBtn ? [...inner, closeBtn] : inner;
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === rootRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     const onResize = () => {
       setView({ vw: window.innerWidth, vh: window.innerHeight });
@@ -300,23 +321,53 @@ export default function WaveMenu({ isOpen, onClose }) {
     return (
       <div className="wm wm--prewarm" aria-hidden="true">
         <nav className="wm-panel">
-          <MenuPoster items={MENU_ITEMS} currentId={null} onPick={() => {}} onLayout={() => setPrewarm(false)} vw={view.vw} vh={view.vh} />
+          <MenuPoster items={menuItems} currentId={null} onPick={() => {}} onLayout={() => setPrewarm(false)} vw={view.vw} vh={view.vh} />
         </nav>
       </div>
     );
   }
   return (
-    <div ref={rootRef} className="wm" role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1}>
+    <div ref={rootRef} className="wm" role="dialog" aria-modal="true" aria-label={t.menu.dialogAria} tabIndex={-1}>
       <canvas className="wm-dither" ref={canvasRef} aria-hidden="true" />
-      <nav className="wm-panel" ref={panelRef} aria-label="Rozdziały">
+      <nav className="wm-panel" ref={panelRef} aria-label={t.menu.navAria}>
         <MenuPoster
-          items={MENU_ITEMS}
+          items={menuItems}
           currentId={currentId}
           onPick={pick}
           onLayout={onLayout}
           vw={view.vw}
           vh={view.vh}
         />
+        <div className="wm-footer" data-reveal="">
+          <div className="wm-lang" role="group" aria-label={t.header.langSwitchAria}>
+            <button
+              type="button"
+              className={`wm-lang-btn${lang === 'pl' ? ' is-active' : ''}`}
+              aria-pressed={lang === 'pl'}
+              onClick={() => setLang('pl')}
+            >
+              PL
+            </button>
+            <span className="wm-credit-sep" aria-hidden="true">/</span>
+            <button
+              type="button"
+              className={`wm-lang-btn${lang === 'eng' ? ' is-active' : ''}`}
+              aria-pressed={lang === 'eng'}
+              onClick={() => setLang('eng')}
+            >
+              ENG
+            </button>
+          </div>
+          <div className="wm-credits">
+            <a href="https://yfl.pl" target="_blank" rel="noopener noreferrer" className="wm-credit-link">
+              YFL.PL ↗
+            </a>
+            <span className="wm-credit-sep" aria-hidden="true">·</span>
+            <a href="https://www.instagram.com/itom.dev/" target="_blank" rel="noopener noreferrer" className="wm-credit-link">
+              SITE BY ITOM ↗
+            </a>
+          </div>
+        </div>
       </nav>
     </div>
   );

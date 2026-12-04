@@ -4,6 +4,7 @@ import { ECHO } from '../story.config';
 import { isScrollLocked, shiftScroll } from '../../lib/scrollLock';
 import { storyVhToScroll } from '../useStoryScroll';
 import { TTX_ACTIONS, tvBarrel } from '../tv/teletext';
+import { useLanguage } from '../../i18n/LanguageContext';
 import './EchoOverlay.css';
 
 // =====================================================================
@@ -15,14 +16,7 @@ import './EchoOverlay.css';
 // past ECHO.wrap it jumps back by ECHO.loop to the very same frame (an endless tape).
 // =====================================================================
 
-const LABELS = {
-  booking: 'Booking i koncerty: booking@yfl.pl (kopiuj)',
-  biznes: 'Biznes i współprace: biznes@yfl.pl (kopiuj)',
-  ig: 'Instagram',
-  yt: 'YouTube',
-  sp: 'Spotify',
-  shop: 'Sklep YFL'
-};
+// Localized labels live in src/i18n/translations.js (t.contact.labels).
 
 // screen point -> (u, v) on the glass (0..1, v up), inverse of the bilinear corner patch
 function glassUv(x, y, q) {
@@ -70,8 +64,11 @@ async function copyText(text) {
 }
 
 export default function EchoOverlay({ storyVh, state }) {
+  const { t } = useLanguage();
+  const labels = t.contact.labels;
   const [h0, h1] = ECHO.hold;
   const active = useTransform(storyVh, (v) => (v > h0 - 4 && v < h1 + 2 ? 'auto' : 'none'));
+  const srVisibility = useTransform(storyVh, (v) => (v > h0 - 4 && v < h1 + 2 ? 'visible' : 'hidden'));
   const layerRef = useRef(null);
   const wrapping = useRef(false);
   const copyTimer = useRef(0);
@@ -169,7 +166,7 @@ export default function EchoOverlay({ storyVh, state }) {
     [state]
   );
 
-  // the hover is re-checked every frame (the picture can move under a still pointer)
+  // the hover is re-checked on scroll updates while the pointer rests on the CRT glass (no idle rAF!)
   const lastPt = useRef(null);
   const setHover = useCallback(
     (pt) => {
@@ -184,16 +181,9 @@ export default function EchoOverlay({ storyVh, state }) {
     },
     [actionAt, state]
   );
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      const v = storyVh.get();
-      if (lastPt.current && v > h0 - 4 && v < h1 + 2) setHover(lastPt.current);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [storyVh, h0, h1, setHover]);
+  useMotionValueEvent(storyVh, 'change', (v) => {
+    if (lastPt.current && v > h0 - 4 && v < h1 + 2) setHover(lastPt.current);
+  });
 
   const onMove = (e) => {
     lastPt.current = { clientX: e.clientX, clientY: e.clientY };
@@ -228,18 +218,18 @@ export default function EchoOverlay({ storyVh, state }) {
       onPointerLeave={onLeave}
       onClick={onClick}
     >
-      <motion.section className="echo-sr" aria-label="Kontakt" style={{ pointerEvents: active }}>
-        <h2>Kontakt</h2>
+      <motion.section className="echo-sr" aria-label={t.contact.srHeading} style={{ pointerEvents: active, visibility: srVisibility }}>
+        <h2>{t.contact.srHeading}</h2>
         <ul>
-          {Object.keys(LABELS).map((id) => (
+          {Object.keys(labels).map((id) => (
             <li key={id}>
               {TTX_ACTIONS[id].href ? (
                 <a href={TTX_ACTIONS[id].href} target="_blank" rel="noopener noreferrer">
-                  {LABELS[id]}
+                  {labels[id]}
                 </a>
               ) : (
                 <button type="button" onClick={() => run(id)}>
-                  {LABELS[id]}
+                  {labels[id]}
                 </button>
               )}
             </li>

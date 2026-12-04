@@ -103,7 +103,7 @@ export default function HeroTile({ photo, cover, state }) {
     mat.uniforms.uReveal.value = t.reveal;
     const st = state.current;
     const autoClean = st.touch && st.vh > BEATS.textIn[1] + 8 && st.turn < 0.1;
-    const target = autoClean ? 1 : 0;
+    const target = autoClean || st.hover ? 1 : 0;
     mat.uniforms.uHover.value += (target - mat.uniforms.uHover.value) * Math.min(1, dt * (autoClean ? 2.5 : 6));
     mat.uniforms.uTime.value += dt;
     mat.uniforms.uRestCenter.value.copy(t.restCenter);

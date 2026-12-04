@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
+import { whenStoryReady } from '../storyReady';
 
 // =====================================================================
 // S8: THE TV ROOM. The LOST MEDIA box with its price was a picture on an old CRT.
@@ -386,29 +387,66 @@ export default function TvRoom({ state }) {
         });
         return g.scene;
       });
-    Promise.all([
-      model('/tv/models/Television_01/Television_01_1k.gltf', 0.55, 1.25, true),
-      model('/tv/models/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', 0.6, 1.1),
-      tex('dirty_tiles_diff_1k.jpg'),
-      tex('dirty_tiles_nor_gl_1k.jpg'),
-      tex('dirty_tiles_arm_1k.jpg'),
-      tex('old_linoleum_flooring_01_diff_1k.jpg'),
-      tex('old_linoleum_flooring_01_nor_gl_1k.jpg'),
-      tex('old_linoleum_flooring_01_arm_1k.jpg')
-    ])
-      .then(([tvScene, cabScene, wd, wn, wa, fd, fn, fa]) => {
-        if (!alive) return;
-        mats.wall.uniforms.tDiff.value = wd;
-        mats.wall.uniforms.tNor.value = wn;
-        mats.wall.uniforms.tArm.value = wa;
-        mats.floor.uniforms.tDiff.value = fd;
-        mats.floor.uniforms.tNor.value = fn;
-        mats.floor.uniforms.tArm.value = fa;
-        setProps({ tv: tvScene, cabinet: cabScene });
-      })
-      .catch(() => {});
+    let timer = 0;
+    const loadedTextures = [];
+    const loadedScenes = [];
+    const startLoad = () => {
+      if (!alive) return;
+      Promise.all([
+        model('/tv/models/Television_01/Television_01_1k.gltf', 0.55, 1.25, true),
+        model('/tv/models/painted_wooden_cabinet/painted_wooden_cabinet_1k.gltf', 0.6, 1.1),
+        tex('dirty_tiles_diff_1k.webp'),
+        tex('dirty_tiles_nor_gl_1k.webp'),
+        tex('dirty_tiles_arm_1k.webp'),
+        tex('old_linoleum_flooring_01_diff_1k.webp'),
+        tex('old_linoleum_flooring_01_nor_gl_1k.webp'),
+        tex('old_linoleum_flooring_01_arm_1k.webp')
+      ])
+        .then(([tvScene, cabScene, wd, wn, wa, fd, fn, fa]) => {
+          const allTex = [wd, wn, wa, fd, fn, fa].filter(Boolean);
+          if (!alive) {
+            allTex.forEach((t) => t.dispose());
+            [tvScene, cabScene].forEach((sc) =>
+              sc?.traverse((o) => {
+                if (!o.isMesh) return;
+                o.geometry?.dispose();
+                o.material?.dispose();
+              })
+            );
+            return;
+          }
+          loadedTextures.push(...allTex);
+          loadedScenes.push(tvScene, cabScene);
+          mats.wall.uniforms.tDiff.value = wd;
+          mats.wall.uniforms.tNor.value = wn;
+          mats.wall.uniforms.tArm.value = wa;
+          mats.floor.uniforms.tDiff.value = fd;
+          mats.floor.uniforms.tNor.value = fn;
+          mats.floor.uniforms.tArm.value = fa;
+          setProps({ tv: tvScene, cabinet: cabScene });
+        })
+        .catch(() => {});
+    };
+    whenStoryReady().then(() => {
+      if (!alive) return;
+      timer = setTimeout(startLoad, 450);
+    });
     return () => {
       alive = false;
+      clearTimeout(timer);
+      loadedTextures.forEach((t) => t.dispose());
+      loadedScenes.forEach((sc) =>
+        sc?.traverse((o) => {
+          if (!o.isMesh) return;
+          o.geometry?.dispose();
+          if (o.material?.uniforms) {
+            o.material.uniforms.tDiff?.value?.dispose?.();
+            o.material.uniforms.tNor?.value?.dispose?.();
+            o.material.uniforms.tArm?.value?.dispose?.();
+          }
+          o.material?.dispose();
+        })
+      );
     };
   }, [mats]);
 
@@ -495,9 +533,7 @@ export default function TvRoom({ state }) {
     const ro = new ResizeObserver(measure);
     ro.observe(probe);
     const header = document.querySelector('.header-container');
-    const banner = document.querySelector('.fan-banner');
     if (header) ro.observe(header);
-    if (banner) ro.observe(banner);
     window.addEventListener('resize', measure);
     window.visualViewport?.addEventListener('resize', measure);
     return () => {
@@ -624,13 +660,14 @@ export default function TvRoom({ state }) {
     // --- teletext: redraw when something on the page changes ---
     if (chan > 0.3 && chan < 1.7) {
       const narrow = aspect < 0.9;
-      const clock = new Intl.DateTimeFormat('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
+      const lang = s.lang || 'pl';
+      const clock = new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
       // (the page comes in like real teletext once the set has switched to it: scrubbed)
       const build = Math.min(Math.max(((s.vh ?? 0) - (ECHO.chan1[1] - 6)) / 18, 0), 1);
-      const key = `${narrow}|${clock}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}|${build.toFixed(3)}`;
+      const key = `${lang}|${narrow}|${clock}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}|${build.toFixed(3)}`;
       if (key !== redraw.key) {
         redraw.key = key;
-        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied, build });
+        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied, build, lang });
         ttxTex.needsUpdate = true;
       }
     }

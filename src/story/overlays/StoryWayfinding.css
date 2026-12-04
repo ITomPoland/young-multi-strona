@@ -1,0 +1,183 @@
+/* Hero scroll cue & minimal chapter progress rail */
+
+.hero-scroll-cue {
+  position: absolute;
+  left: 50%;
+  bottom: var(--safe-bottom);
+  translate: -50% 0;
+  z-index: 4;
+}
+
+.hero-scroll-cue-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.5rem 1rem 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: rgba(228, 238, 242, 0.86);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.85);
+  transition: color 0.25s ease;
+}
+
+.hero-scroll-cue-btn:hover,
+.hero-scroll-cue-btn:focus-visible {
+  color: #ffffff;
+}
+
+.hero-scroll-cue-line {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: clamp(26px, 4.2dvh, 44px);
+  background: rgba(228, 238, 242, 0.22);
+  overflow: hidden;
+}
+
+.hero-scroll-cue-pulse {
+  position: absolute;
+  left: 0;
+  top: -45%;
+  width: 100%;
+  height: 45%;
+  background: linear-gradient(180deg, transparent, rgb(140, 217, 242), #ffffff);
+  animation: heroScrollPulse 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes heroScrollPulse {
+  0% {
+    transform: translateY(0%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(330%);
+    opacity: 0;
+  }
+}
+
+/* ---------- Desktop chapter progress rail (right edge) ---------- */
+.chapter-rail {
+  position: absolute;
+  right: max(0.65rem, calc(var(--grid-margin) * 0.42));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  pointer-events: auto;
+}
+
+.chapter-rail-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.chapter-rail-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0.35rem 0.25rem;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  cursor: pointer;
+  color: rgba(228, 238, 242, 0.55);
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chapter-rail-label {
+  opacity: 0;
+  transform: translateX(4px);
+  pointer-events: none;
+  white-space: nowrap;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.9);
+  transition: opacity 0.22s ease, transform 0.22s ease, color 0.22s ease;
+}
+
+.chapter-rail-btn:hover .chapter-rail-label,
+.chapter-rail-btn:focus-visible .chapter-rail-label {
+  opacity: 1;
+  transform: translateX(0);
+  color: #ffffff;
+}
+
+.chapter-rail-tick {
+  display: block;
+  width: 10px;
+  height: 1.5px;
+  background: rgba(228, 238, 242, 0.32);
+  transition: width 0.28s var(--ease-smooth), background-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.chapter-rail-item.is-active .chapter-rail-tick {
+  width: 22px;
+  background: rgb(140, 217, 242);
+  box-shadow: 0 0 10px rgba(140, 217, 242, 0.65);
+}
+
+.chapter-rail-btn:hover .chapter-rail-tick,
+.chapter-rail-btn:focus-visible .chapter-rail-tick {
+  width: 18px;
+  background: #ffffff;
+}
+
+/* ---------- Mobile bottom progress hairline ---------- */
+.mobile-story-progress {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: env(safe-area-inset-bottom, 0px);
+  height: 2px;
+  background: rgba(228, 238, 242, 0.08);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.mobile-story-progress-bar {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(140, 217, 242, 0.55), rgb(140, 217, 242));
+}
+
+@media (max-width: 900px) {
+  .chapter-rail {
+    display: none;
+  }
+
+  .mobile-story-progress {
+    display: block;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-scroll-cue-pulse {
+    animation: none;
+    top: 25%;
+    opacity: 0.85;
+  }
+}

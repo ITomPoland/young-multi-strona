@@ -108,9 +108,6 @@ export default function GridOverlay() {
         </span>
       </div>
       <div className="grid-gap grid-gap--bottom" />
-      <div className="grid-zone grid-zone--bottom">
-        <span>FAN BANNER · --fan-banner-h</span>
-      </div>
       <div className="grid-margin grid-margin--l" />
       <div className="grid-margin grid-margin--r" />
     </div>

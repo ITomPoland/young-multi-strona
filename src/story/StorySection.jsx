@@ -8,9 +8,11 @@ import AlbumsOverlay from './overlays/AlbumsOverlay';
 import AboutOverlay from './overlays/AboutOverlay';
 import MerchOverlay from './overlays/MerchOverlay';
 import EchoOverlay from './overlays/EchoOverlay';
+import StoryWayfinding from './overlays/StoryWayfinding';
 import { usePerformance } from '../context/PerformanceContext';
 import { useDebris, usePixelReveal } from './overlays/scrubText';
 import { Chars, PixelFilters } from './overlays/TextMask';
+import { useLanguage } from '../i18n/LanguageContext';
 import './StorySection.css';
 
 const StoryCanvas = lazy(() => import('./StoryCanvas'));
@@ -18,6 +20,7 @@ const StoryCanvas = lazy(() => import('./StoryCanvas'));
 // The story canvas starts at the very top of the page and also draws the hero
 // (Multi, the type, the dust): one renderer from the first frame to the end.
 const StorySection = React.forwardRef(function StorySection({ storyVh, startAnimation = false }, ref) {
+  const { lang, t } = useLanguage();
   const stateRef = useRef(null);
   if (!stateRef.current) stateRef.current = createStoryState();
   const slotRef = useRef(null);
@@ -28,12 +31,17 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
     stateRef.current.heroStart = startAnimation;
   }, [startAnimation]);
 
+  useEffect(() => {
+    stateRef.current.lang = lang;
+  }, [lang]);
+
   const [turnStart] = CHAPTER_RANGES.turn;
   const [inA, inB] = BEATS.textIn;
 
   // --- DOM overlay timing (scroll-scrubbed, reversible): it lands as the camera catches the tile ---
   // (the text itself comes and goes by masks and the letter wave below: the layer only switches)
   const overlayOpacity = useTransform(storyVh, [inA - 8, inA - 5, turnStart, turnStart + 4], [0, 1, 1, 0]);
+  const overlayVisibility = useTransform(overlayOpacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const titleBackRef = useRef(null);
   const titleFrontRef = useRef(null);
   const metaRef = useRef(null);
@@ -131,7 +139,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 transition={{ duration: 1.35, delay: 0.05, ease: [0.76, 0, 0.24, 1] }}
               >
                 <Suspense fallback={null}>
-                  <StoryCanvas storyVh={storyVh} state={stateRef} slotRef={slotRef} tier={tier} />
+                  <StoryCanvas storyVh={storyVh} state={stateRef} slotRef={slotRef} startAnimation={startAnimation} tier={tier} />
                 </Suspense>
               </motion.div>
             </>
@@ -144,7 +152,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
           {/* === S3: the single (DOM = crisp, clickable, indexable) === */}
           <motion.div
             className="story-single"
-            style={{ opacity: overlayOpacity, pointerEvents: interactive }}
+            style={{ opacity: overlayOpacity, visibility: overlayVisibility, pointerEvents: interactive }}
           >
             <div className="story-single-grid">
               <motion.p ref={titleBackRef} className="story-title story-title--back" aria-hidden="true" style={{ x: titleBackX }}>
@@ -157,7 +165,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 href={LATEST_RELEASE.youtubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Obejrzyj teledysk ${LATEST_RELEASE.artists} — ${LATEST_RELEASE.fullTitle} na YouTube`}
+                aria-label={t.single.watchAria(LATEST_RELEASE.artists, LATEST_RELEASE.fullTitle)}
                 onMouseEnter={() => (stateRef.current.hover = true)}
                 onMouseLeave={() => (stateRef.current.hover = false)}
                 onFocus={() => (stateRef.current.hover = true)}
@@ -175,12 +183,12 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                   {LATEST_RELEASE.artists} — {LATEST_RELEASE.fullTitle}
                 </h2>
                 <div className="story-meta-group">
-                  <span className="story-kicker" data-px="">Nowy singiel, {LATEST_RELEASE.releaseDate}</span>
+                  <span className="story-kicker" data-px="">{t.single.kicker(LATEST_RELEASE.releaseDate)}</span>
                   <span className="story-artist" data-px="">{LATEST_RELEASE.artistsLine}</span>
-                  <span className="story-credits" data-px="">z albumu {LATEST_RELEASE.albumLine}</span>
-                  <span className="story-credits story-credits--muted" data-px="">prod. {LATEST_RELEASE.producersLine}</span>
+                  <span className="story-credits" data-px="">{t.single.fromAlbum(LATEST_RELEASE.albumLine)}</span>
+                  <span className="story-credits story-credits--muted" data-px="">{t.single.prodBy(LATEST_RELEASE.producersLine)}</span>
                 </div>
-                <nav className="story-streams" aria-label="Platformy streamingowe">
+                <nav className="story-streams" aria-label={t.single.streamsAria}>
                   {LATEST_RELEASE.platforms.map((p) => (
                     <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" className="story-stream" data-px="">
                       <span>{p.name}</span>
@@ -192,17 +200,20 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
             </div>
           </motion.div>
 
-          {/* === S5: album ring === */}
-          {webgl && <AlbumsOverlay storyVh={storyVh} state={stateRef} />}
+          {/* === S5: album ring (also renders in no-WebGL fallback so content is never missing) === */}
+          <AlbumsOverlay storyVh={storyVh} state={stateRef} />
 
           {/* === S6 hold: o mnie (the scan's read-out) === */}
-          {webgl && <AboutOverlay storyVh={storyVh} state={stateRef} />}
+          <AboutOverlay storyVh={storyVh} state={stateRef} />
 
           {/* === S7: LOST MEDIA CD (DVD Box pre-order showcase) === */}
-          {webgl && <MerchOverlay storyVh={storyVh} state={stateRef} />}
+          <MerchOverlay storyVh={storyVh} state={stateRef} />
 
           {/* === S8: back in the first room, the tape rewinds -> kontakt (VCR menu) === */}
           <EchoOverlay storyVh={storyVh} state={stateRef} />
+
+          {/* === Wayfinding: Hero scroll cue + subtle chapter progress rail === */}
+          <StoryWayfinding storyVh={storyVh} startAnimation={startAnimation} />
         </div>
       </section>
 

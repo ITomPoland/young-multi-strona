@@ -4,13 +4,13 @@ import './HamburgerMenuIcon.css';
 // by half the distance between the bars' centres, read from the same variables that size
 // them, so the X is exactly centred at every size (fixed px offsets broke it on phones).
 // No 'theme' prop: the header's mix-blend-mode handles light / dark.
-function HamburgerMenuIcon({ isOpen, onClick }) {
+function HamburgerMenuIcon({ isOpen, onClick, openLabel = 'Otwórz menu', closeLabel = 'Zamknij menu' }) {
   return (
     <button
       className={`hamburger-menu-icon${isOpen ? ' is-open' : ''}`}
       onClick={onClick}
       type="button"
-      aria-label={isOpen ? 'Zamknij menu' : 'Otwórz menu'}
+      aria-label={isOpen ? closeLabel : openLabel}
       aria-expanded={isOpen}
     >
       <span className="hamburger-bar top-bar" aria-hidden="true" />

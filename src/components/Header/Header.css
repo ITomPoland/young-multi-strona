@@ -1,3 +1,7 @@
+/* --- RESPONSIVE HEADER: fluid, no jumps between breakpoints ---
+   320px phone -> 4K TV. The header is the grid's top zone (--header-h, measured): slim
+   (~92px on a 1600 screen, ~64px on a phone) and on the grid's side margins, so the logo
+   and every chapter's text start on the same line. */
 .header-container {
   position: fixed;
   top: 0;
@@ -8,30 +12,47 @@
   justify-content: space-between;
   align-items: center;
 
-  padding: 2.5rem 3rem;
+  padding:
+    calc(var(--header-pad-y) + env(safe-area-inset-top, 0px))
+    calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
+    var(--header-pad-y)
+    calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
   box-sizing: border-box;
   z-index: 10000;
 
   background-color: transparent;
-
-  /* EXCLUSION blend mode - podobne do difference ale łagodniejsze */
   mix-blend-mode: exclusion;
 }
 
-/* --- LOGO --- */
-.header-logo {
-  height: 80px;
-  width: auto;
+/* --- LOGO (button for keyboard accessibility) --- */
+.header-logo-btn {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
   cursor: pointer;
+}
+
+/* The logo file has transparent padding round the mark (measured from its alpha: 20.5% left,
+   18.25% top, 23.25% bottom of its height). Pull it back so the MARK starts on the grid's
+   first column line and sits on the header's centre line like the other items. */
+.header-logo {
+  display: block;
+  height: var(--logo-h);
+  width: auto;
   filter: invert(1);
-  /* Białe logo */
+  margin-left: calc(var(--logo-h) * -0.205);
+  translate: 0 calc(var(--logo-h) * 0.025);
 }
 
 /* --- RIGHT ACTIONS (SHOP + HAMBURGER) --- */
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 2.2rem;
+  gap: 0;
 }
 
 .header-shop-link {
@@ -43,8 +64,8 @@
   text-decoration: none;
   font-family: var(--font-heading), sans-serif;
   font-weight: 700;
-  font-size: 1.15rem;
-  letter-spacing: 0.16em;
+  font-size: clamp(0.85rem, 0.68rem + 0.42vw, 1.7rem);
+  letter-spacing: clamp(0.12em, 0.1em + 0.3vw, 0.16em);
   text-transform: uppercase;
   padding-bottom: 0.2rem;
   transition: opacity 0.25s ease;
@@ -76,44 +97,13 @@
   transform: translate(3px, -3px);
 }
 
-/* --- RESPONSIVE DESIGN: fluid, no jumps between breakpoints ---
-   320px phone -> 4K TV. The header is the grid's top zone (--header-h, measured): slim
-   (~92px on a 1600 screen, ~64px on a phone) and on the grid's side margins, so the logo
-   and every chapter's text start on the same line. */
-/* (--header-pad-y, --logo-h: index.css, shared with the hero's type) */
-.header-container {
-  padding:
-    calc(var(--header-pad-y) + env(safe-area-inset-top, 0px))
-    calc(var(--grid-margin) + env(safe-area-inset-right, 0px))
-    var(--header-pad-y)
-    calc(var(--grid-margin) + env(safe-area-inset-left, 0px));
-}
-
-/* The logo file has transparent padding round the mark (measured from its alpha: 20.5% left,
-   18.25% top, 23.25% bottom of its height). Pull it back so the MARK starts on the grid's
-   first column line and sits on the header's centre line like the other items. */
-.header-logo {
-  height: var(--logo-h);
-  margin-left: calc(var(--logo-h) * -0.205);
-  translate: 0 calc(var(--logo-h) * 0.025);
-}
-
 /* SHOP ends on the right line of the second-to-last column; the menu button owns the last
    column (its bars sit on the grid's right edge) */
-.header-actions {
-  gap: 0;
-}
-
 .header-menu-icon-wrapper {
   display: flex;
   justify-content: flex-end;
   width: var(--col);
   margin-left: var(--grid-gutter);
-}
-
-.header-shop-link {
-  font-size: clamp(0.85rem, 0.68rem + 0.42vw, 1.7rem);
-  letter-spacing: clamp(0.12em, 0.1em + 0.3vw, 0.16em);
 }
 
 /* short landscape screens (phones sideways): keep the header slim */
