@@ -9,10 +9,6 @@ export const HALL_BACK_Z = -5.75;
 export const HALL_FRONT_Z = 0.92; // Front bottom edge of the giant DVD Box (z = +0.92 m)
 export const HALL_SIDE_X = 2.35;
 
-export const PLINTH_R = 0.285;
-export const PLINTH_H = 0.445;
-export const PLINTH_Z = 0.035;
-
 // Exact room-scale 3D DVD Box dimensions (bolted directly beneath Atrium floor!)
 export const DVD_W = 4.72; // Matches HALL_SIDE_X * 2 = 4.70 m
 export const DVD_H = HALL_FRONT_Z - HALL_BACK_Z; // 6.67 m (exact 1:1.41 DVD case ratio!)

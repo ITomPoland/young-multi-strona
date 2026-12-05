@@ -332,6 +332,16 @@ export default function StoryDirector({ storyVh, state }) {
     s.dvdJourney = journey;
     const breachT = clamp01((journey - 0.08) / 0.28);
     s.breach = Math.sin(breachT * Math.PI);
+    // "o mnie": the clinic is dithered like the hero (the head, its glass and the dots write
+    // alpha 0 and stay raw), from the scan until the camera is over the DVD box's cover
+    // (it lets go over the cover: the cover develops from the dither into the clean print, over
+    // a long stretch of the flight, and eased in time too, so a snap or a fast flick still
+    // gives a slow develop instead of a cut; the clinic is behind the cover by then)
+    const ditherTarget = smooth(REVEAL.scan[0] + 10, REVEAL.scan[1], vhReal) * (1 - smooth(0.3, 0.64, journey));
+    const ditherNow = s.clinicDitherK ?? ditherTarget;
+    // (a big jump, from the menu: no slow fade across it)
+    s.clinicDitherK = Math.abs(ditherTarget - ditherNow) > 0.6 ? ditherTarget : ditherNow + (ditherTarget - ditherNow) * (1 - Math.exp(-Math.min(dt, 0.1) * 2.2));
+    if (s.studioOn) s.clean = Math.min(s.clean, 1 - s.clinicDitherK);
 
     // --- the tile's print burns in while it tumbles toward us ---
     const e = easeOutCubic(clamp01((vh - (B + 3)) / (CAUGHT - (B + 3))));

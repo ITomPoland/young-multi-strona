@@ -180,6 +180,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uTextFront; // 0 = type behind Multi (landscape), 1 = in front (portrait / phones)
   uniform float uDustOn;
   uniform float uClean;     // 0 = dithered story look, 1 = clean image (album ring)
+  uniform float uRawDither; // 0..1: pixels marked raw (alpha < 0.5) join the dither too (the clinic's wide shot)
   uniform float uBreach;    // 0..1 floor-slab cross-section chromatic wipe during S6->S7
   uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
@@ -253,11 +254,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
     if (uBreach > 0.001) {
       // Crisp, restrained vertical chromatic parallax as the 12 cm concrete slab sweeps past the lens
       float caY = 0.0045 * uBreach;
+      vec4 mid = texture2D(tScene, sampleUv);
       centerTex = vec4(
         texture2D(tScene, clamp(sampleUv + vec2(0.0, caY), vec2(0.001), vec2(0.999))).r,
-        texture2D(tScene, sampleUv).g,
+        mid.g,
         texture2D(tScene, clamp(sampleUv - vec2(0.0, caY), vec2(0.001), vec2(0.999))).b,
-        1.0
+        mid.a // (keep the raw marks: forcing 1 here threw the dots into the dither in one frame)
       );
     }
 
@@ -295,7 +297,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec3 dithered = applyDigitalDither(soft, cellCoord, 0.0);
     // alpha < 1 marks pixels that must show raw colour (the hovered cover)
     vec3 raw = min(centerTex.rgb, vec3(1.0));
-    vec3 col = mix(raw, dithered, step(0.5, centerTex.a) * (1.0 - uClean));
+    vec3 col = mix(raw, dithered, max(step(0.5, centerTex.a), uRawDither) * (1.0 - uClean));
 
     // S3: the single's cover. The same brush as on the hero: where it passes, the dither gives
     // way to the clean, smeared, chromatic cover (a stain that follows the hand and fades)

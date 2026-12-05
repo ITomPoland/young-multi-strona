@@ -401,7 +401,8 @@ export default function LostMediaBox({ state }) {
     [mats]
   );
 
-  const smoothPose = useRef({ rx: -Math.PI / 2, ry: 0, open: 0, shiftX: 0, spinAngle: 0 });
+  // (rx / ry: the live part of the pose only, see below)
+  const smoothPose = useRef({ rx: 0, ry: 0, open: 0, shiftX: 0, spinAngle: 0 });
   const wasVisible = useRef(false);
 
   useFrame((frame, dt) => {
@@ -433,34 +434,34 @@ export default function LostMediaBox({ state }) {
     const targetOpen = open * holdT;
     const activeFlip = flip * holdT;
 
-    const targetRx =
-      THREE.MathUtils.lerp(-Math.PI / 2, 0.03, standT) +
-      (Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 + drag.dy) * holdT;
-    const baseRy = (open > 0.5 ? 0.06 : -0.14) * standT + activeFlip * Math.PI;
-    const targetRy = baseRy + (Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 + drag.dx) * holdT;
+    // The pose = the scroll's part (lying flat under the clinic's floor -> standing up), set
+    // exactly, + the live part (the pointer sway, dragging, the flip / open buttons), smoothed.
+    // The scroll's part must never be smoothed: lagging behind it, the box was caught still
+    // tilted as it landed back on the floor (scrolling up from S7) and snapped flat in a frame.
+    const baseRx = THREE.MathUtils.lerp(-Math.PI / 2, 0.03, standT);
+    const baseRy = (open > 0.5 ? 0.06 : -0.14) * standT;
+    const liveRx = (Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 + drag.dy) * holdT;
+    const liveRy = activeFlip * Math.PI + (Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 + drag.dx) * holdT;
     const targetShiftX = open * holdT * 1.15;
 
-    // The pose is smoothed (the pointer sway, the flip / open buttons), but it must never carry
-    // an old pose into a new pass: coming back into view (e.g. after the page has looped, when
-    // the last pose was the box standing at the end of S7) it starts exactly where it belongs,
-    // and while it lies flat under the atrium floor it is locked there (else a stale upright box
-    // would swing down through the "o mnie" room)
-    if (appearing || standT < 0.001) {
-      sp.rx = targetRx;
-      sp.ry = targetRy;
+    // (coming back into view, e.g. after the page has looped, it starts exactly where it
+    // belongs: no old pose carried into a new pass)
+    if (appearing) {
+      sp.rx = liveRx;
+      sp.ry = liveRy;
       sp.shiftX = targetShiftX;
-      if (appearing) sp.open = targetOpen;
+      sp.open = targetOpen;
     }
     const k = 1 - Math.exp(-d * 7.0);
-    sp.rx += (targetRx - sp.rx) * k;
-    sp.ry += (targetRy - sp.ry) * k;
+    sp.rx += (liveRx - sp.rx) * k;
+    sp.ry += (liveRy - sp.ry) * k;
     sp.open += (targetOpen - sp.open) * (1 - Math.exp(-d * 6.0));
     sp.shiftX += (targetShiftX - sp.shiftX) * k;
 
     // Base upright position of the whole rig
     const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + Math.sin(time * 0.9) * 0.10 * holdT;
     g.position.set(sp.shiftX, posY, DVD_CENTER_Z);
-    g.rotation.set(sp.rx, sp.ry, 0, 'YXZ');
+    g.rotation.set(baseRx + sp.rx, baseRy + sp.ry, 0, 'YXZ');
 
     const spinSpeed = 0.85 * Math.max(sp.open, 0.0);
     sp.spinAngle += spinSpeed * d;

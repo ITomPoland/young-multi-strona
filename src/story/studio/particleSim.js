@@ -116,6 +116,13 @@ const GLSL_TARGET = /* glsl */ `
   uniform float uTime;
   uniform float uSpin;
   uniform vec2 uBoxRot;
+  uniform mat3 uHeadRot;
+  uniform mat3 uHeadRotInv;
+  uniform float uCapR;
+  uniform vec2 uCapY;
+  uniform float uCapOn;
+  // the inside of the glass a dot can reach (its own size off the wall)
+  const float CAP_SKIN = 0.007;
 
   vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z); }
   vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
@@ -288,17 +295,24 @@ const SIM_VEL_FRAG = /* glsl */ `
       }
     }
 
-    // 4. Soft cylindrical containment field (keeps wildly flung particles gliding inside chamber)
-    vec3 cRel = pos - uShapeC;
-    float radXZ = length(cRel.xz);
-    float maxR = 0.27;
-    if (radXZ > maxR) {
-      vec2 radialDir = cRel.xz / max(radXZ, 1e-4);
-      float over = radXZ - maxR;
-      acc.xz -= radialDir * over * 48.0;
-      // Convert outward momentum into gentle tangential glide along the field boundary
-      vec2 tang = vec2(-radialDir.y, radialDir.x);
-      acc.xz += tang * over * 8.0;
+    // 4. THE CAPSULE'S GLASS: the dots are shut in. A thin cushion just before the wall, then
+    // they hit it: the outward part of the velocity bounces back (softly), the rest slides
+    // along the glass, and the hit lights the dot up (the contact reads on the glass)
+    vec3 pW = uHeadRot * pos;
+    float rW = length(pW.xz);
+    float wallR = uCapR - CAP_SKIN;
+    vec3 nWall = vec3(0.0);
+    if (uCapOn > 0.5) {
+      vec2 n2 = pW.xz / max(rW, 1e-4);
+      nWall = uHeadRotInv * vec3(n2.x, 0.0, n2.y);
+      float cushion = rW - (wallR - 0.025);
+      if (cushion > 0.0) acc -= nWall * cushion * 120.0;
+      // the floor (the grille) and the lid
+      float lo = pW.y - (uCapY.x + CAP_SKIN + 0.02);
+      float hi = pW.y - (uCapY.y - CAP_SKIN - 0.02);
+      vec3 upL = uHeadRotInv * vec3(0.0, 1.0, 0.0);
+      if (lo < 0.0) acc -= upL * lo * 120.0;
+      if (hi > 0.0) acc -= upL * hi * 120.0;
     }
 
     // Integrate velocity with frame-rate independent exponential damping
@@ -311,9 +325,29 @@ const SIM_VEL_FRAG = /* glsl */ `
     float newSpeed = length(vel);
     if (newSpeed > 2.2) vel *= 2.2 / newSpeed;
 
-    // Smoothed kinetic energy for shading / HDR bloom (drifters carry a gentle ambient glint)
+    // the bounce off the glass (after the integration: what is heading out at the wall)
+    float hit = 0.0;
+    if (uCapOn > 0.5) {
+      vec3 nextW = uHeadRot * (pos + vel * uDt);
+      float vn = dot(vel, nWall);
+      if (length(nextW.xz) > wallR && vn > 0.0) {
+        vel -= nWall * vn * 1.38; // (restitution 0.38: glass, not rubber)
+        hit = vn;
+      }
+      vec3 upL = uHeadRotInv * vec3(0.0, 1.0, 0.0);
+      float vy = dot(vel, upL);
+      if ((nextW.y < uCapY.x + CAP_SKIN && vy < 0.0) || (nextW.y > uCapY.y - CAP_SKIN && vy > 0.0)) {
+        vel -= upL * vy * 1.38;
+        hit = max(hit, abs(vy));
+      }
+      newSpeed = length(vel);
+    }
+
+    // Smoothed kinetic energy for shading / HDR bloom (drifters carry a gentle ambient glint);
+    // a hit on the glass flashes the dot (fast in, fades with the usual smoothing)
     float rawEnergy = clamp(max(newSpeed - 0.025, 0.0) * 2.0 + fly * 0.45 + isDrifter * smoothstep(0.03, 0.18, newSpeed) * 0.28, 0.0, 1.0);
     float energy = mix(velData.w, rawEnergy, clamp(uDt * 9.0, 0.0, 1.0));
+    energy = max(energy, clamp(hit * 3.0, 0.0, 1.0));
 
     gl_FragColor = vec4(vel, energy);
   }
@@ -361,6 +395,15 @@ const SIM_POS_FRAG = /* glsl */ `
     }
 
     pos += vel * uDt;
+    // never through the glass (the velocity pass bounces them; this catches the rest)
+    if (uCapOn > 0.5) {
+      vec3 pW = uHeadRot * pos;
+      float rW = length(pW.xz);
+      float wallR = uCapR - CAP_SKIN;
+      if (rW > wallR) pW.xz *= wallR / rW;
+      pW.y = clamp(pW.y, uCapY.x + CAP_SKIN, uCapY.y - CAP_SKIN);
+      pos = uHeadRotInv * pW;
+    }
     float nextLife = min(max(life, 0.005) + uDt * 2.8, 1.0);
 
     gl_FragColor = vec4(pos, nextLife);
@@ -588,7 +631,14 @@ export function createParticleSim(gl, size) {
     uDt: { value: 1 / 60 },
     uReset: { value: 1 },
     uScanY: { value: 1 },
-    uScanOn: { value: 0 }
+    uScanOn: { value: 0 },
+    // the capsule's glass (Clinic.jsx): world axis x = z = 0, radius, y range; the particles
+    // live in head space, so the head's rotation takes them to the world and back
+    uHeadRot: { value: new THREE.Matrix3() },
+    uHeadRotInv: { value: new THREE.Matrix3() },
+    uCapR: { value: 0.22 },
+    uCapY: { value: new THREE.Vector2(-0.34, 0.32) },
+    uCapOn: { value: 0 }
   };
 
   const velMat = new THREE.ShaderMaterial({

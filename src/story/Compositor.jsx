@@ -287,6 +287,7 @@ export default function Compositor({ state }) {
         uTextFront: { value: 0 },
         uDustOn: { value: 0 },
         uClean: { value: 0 },
+        uRawDither: { value: 0 },
         uBreach: { value: 0 },
         uLoupe: { value: new THREE.Vector4(0.5, 0.5, 0, 0.125) },
         uNoFilm: { value: 0 },
@@ -635,6 +636,7 @@ export default function Compositor({ state }) {
         hu.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
         hu.uDustOn.value = 0;
         hu.uClean.value = 0;
+        hu.uRawDither.value = 0;
         hu.uBreach.value = 0;
         hu.uLoupe.value.z = 0;
         hu.uNoFilm.value = 1;
@@ -718,6 +720,9 @@ export default function Compositor({ state }) {
     u.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
     u.uDustOn.value = dustOn ? 1 : 0;
     u.uClean.value = s.clean;
+    // the clinic's wide shot: the dots (and the glass's lines) go into the room's dither
+    // (30%: all the way, the small logo dissolves into noise; this keeps it legible, in the room)
+    u.uRawDither.value = studio && !tvMode ? 0.3 * (s.clinicWide ?? 0) : 0;
     u.uBreach.value = s.breach ?? 0;
 
     // 3D Crystal Magnifying Loupe: active on desktop over the centered LOST MEDIA DVD Box stage

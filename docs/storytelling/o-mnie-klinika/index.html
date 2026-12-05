@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O mnie w klinice: storyboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #07090b; --ink: #dfe9ee; --mute: #7f9299; --teal: #6fd3e0; --line: #1b2428; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 Inter, system-ui, sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; padding: 72px 32px 120px; }
+  h1 { font: 700 clamp(44px, 7vw, 96px)/0.95 Antonio, sans-serif; margin: 0 0 20px; letter-spacing: 0.005em; }
+  .lede { max-width: 640px; color: var(--mute); margin: 0 0 72px; }
+  .lede b { color: var(--ink); font-weight: 500; }
+  .shot { display: grid; grid-template-columns: 1fr 300px; gap: 32px; padding: 40px 0; border-top: 1px solid var(--line); }
+  .frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #000; }
+  .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ui { position: absolute; inset: auto 0 0 0; padding: 0 6% 3.6%; text-align: center; font-size: clamp(11px, 1.45vw, 17px); line-height: 1.4; text-shadow: 0 1px 8px #000; }
+  .ui .ch { font-size: 0.68em; margin-bottom: 0.7em; color: var(--ink); }
+  .ui .ch span { color: var(--teal); margin-right: 0.6em; }
+  .ui em { font-style: normal; color: var(--teal); }
+  .ui.stats { display: flex; justify-content: center; gap: 6%; text-align: left; }
+  .ui.stats b { display: block; font: 700 2.1em/1 Antonio, sans-serif; }
+  .ui.stats small { font-size: 0.62em; color: var(--mute); }
+  .name { position: absolute; top: 7%; left: 0; right: 0; text-align: center; font-size: clamp(9px, 1vw, 12px); text-shadow: 0 1px 6px #000; }
+  .num { font: 700 64px/0.9 Antonio, sans-serif; color: #2a383d; }
+  .meta h2 { font: 500 20px/1.3 Inter, sans-serif; margin: 10px 0 14px; }
+  .meta dl { margin: 0; display: grid; grid-template-columns: 70px 1fr; gap: 6px 12px; font-size: 13.5px; }
+  .meta dt { color: var(--mute); }
+  .meta dd { margin: 0; }
+  .meta p { font-size: 13.5px; color: var(--mute); margin: 14px 0 0; }
+  .pair { display: grid; grid-template-columns: 1.778fr 1fr; gap: 16px; align-items: end; }
+  .pair .cover { aspect-ratio: 1024 / 1440; }
+  .pair .cover img { object-fit: cover; }
+  .pair figcaption { font-size: 12.5px; color: var(--mute); margin-top: 8px; }
+  section.notes { border-top: 1px solid var(--line); padding-top: 40px; margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  section.notes h3 { font: 500 17px/1.3 Inter, sans-serif; margin: 0 0 12px; }
+  section.notes ul, section.notes ol { margin: 0; padding-left: 18px; color: var(--mute); font-size: 14px; }
+  section.notes li { margin-bottom: 8px; }
+  section.notes li b { color: var(--ink); font-weight: 500; }
+  @media (max-width: 900px) {
+    main { padding: 48px 16px 80px; }
+    .shot { grid-template-columns: 1fr; gap: 16px; }
+    .pair { grid-template-columns: 1fr; }
+    section.notes { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>O mnie<br>w klinice</h1>
+  <p class="lede">Neonowy cokół i betonowe atrium znikają. Skan dzieje się w <b>klinice z okładki Lost Media</b>, a kropki żyją w <b>kapsule</b>: stalowa podstawa, szklany cylinder w klatce z prętów, kable z pokrywy idą w ciemność, a po podłodze do konsoli z monitorami. Kapsuła świeci na podłogę, łóżko i krzesło, więc kropki należą do pokoju. Kadry są wyrenderowane w Blenderze z modeli Poly Haven, a pokój przeszedł przez ten sam dither co strona.</p>
+
+  <div class="shot">
+    <div class="frame">
+      <img src="f1.jpg" alt="Głowa z kropek w szklanej kapsule, za nią ciemna klinika">
+      <div class="name">Michał Rychlik</div>
+    </div>
+    <div class="meta">
+      <div class="num">01</div>
+      <h2>Głowa była w kapsule od początku</h2>
+      <dl><dt>Scroll</dt><dd>odjazd i skan (ok. 824–940 vh)</dd><dt>Kamera</dt><dd>dalej ten sam odjazd z okularów, kończy się w półzbliżeniu na szybę</dd></dl>
+      <p>Odjazd z okularów pokazuje twarz, a potem drugą szybę wokół głowy: Multi stoi w kapsule. Laser skanu zjeżdża z pierścienia pod pokrywą, więc to kapsuła go skanuje. Świetlówka nad nią raz cicho mruga i łapie, a z ciemności wychodzi klinika.</p>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="frame">
+      <img src="f2.jpg" alt="Pad z kropek w kapsule">
+      <div class="name">Michał Rychlik</div>
+      <div class="ui"><div class="ch"><span>(01)</span>Początek</div>Chłopak z <em>Głubczyc,</em> który zaczynał od gier. Ksywkę dał mu kanał <em>MultiGameplayGuy</em> — jeden z większych gamingowych na polskim YouTube.</div>
+    </div>
+    <div class="meta">
+      <div class="num">02</div>
+      <h2>Pad z prawdziwego modelu</h2>
+      <dl><dt>Scroll</dt><dd>rozdział 01</dd><dt>Kamera</dt><dd>dryfuje łukiem w lewo, bez zatrzymania</dd></dl>
+      <p>Kropki rozsiane po modelu <code>gamepad</code> z Poly Haven, w kolorach jego tekstury (szary plastik, czerwone przyciski), rzadko, tym samym ziarnem co głowa. Monitory na konsoli za kapsułą zaczynają świecić.</p>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="frame">
+      <img src="f3.jpg" alt="Winyl z kropek z etykietą Nowej Fali w kapsule">
+      <div class="name">Michał Rychlik</div>
+      <div class="ui"><div class="ch"><span>(02)</span>Nowa Fala</div>W 2017 debiut <em>„Nowa Fala”</em> wskoczył prosto na <em>pierwsze miejsce OLiS.</em> Skok z YouTube’a do trapu podzielił ludzi. Zrobił swoje.</div>
+    </div>
+    <div class="meta">
+      <div class="num">03</div>
+      <h2>Czarny winyl, etykieta z okładki</h2>
+      <dl><dt>Scroll</dt><dd>rozdział 02</dd><dt>Kamera</dt><dd>łuk przechodzi na prawo i lekko w górę</dd></dl>
+      <p>Zamiast srebrnej tarczy: ciemne rowki z turkusowym połyskiem, na etykiecie prawdziwa okładka „Nowej Fali”. Płyta się kręci, pochylona do kamery.</p>
+    </div>
+  </div>
+
+  <div class="shot">
+    <div class="frame">
+      <img src="f4.jpg" alt="Plan ogólny kliniki, w kapsule logo YFL">
+      <div class="ui stats"><div><b>4</b><small>albumy</small></div><div><b>2×</b><small>pierwsze miejsce OLiS</small></div><div><b>3×</b><small>platyna</small></div><div><b>2017</b><small>debiut</small></div></div>
+    </div>
+    <div class="meta">
+      <div class="num">04</div>
+      <h2>Young Family, potem cała klinika</h2>
+      <dl><dt>Scroll</dt><dd>rozdział 03 i liczby</dd><dt>Kamera</dt><dd>odjeżdża w plan ogólny i dochodzi do kąta okładki</dd></dl>
+      <p>W kapsule logo YFL. Na liczbach kamera jest już daleko: łóżko z prześcieradłem, konsola z monitorami, lampa na wysięgniku, wózek z chemią, stołek i puste szkolne krzesło. Kable leżą wszędzie.</p>
+    </div>
+  </div>
+
+  <div class="shot">
+    <figure class="pair" style="margin:0">
+      <div><div class="frame"><img src="f4.jpg" alt="Klinika w 3D, krzesło puste"></div><figcaption>Klinika w 3D: krzesło jest puste.</figcaption></div>
+      <div><div class="frame cover"><img src="okladka.jpg" alt="Okładka Lost Media, Multi na krześle"></div><figcaption>Okładka: Multi na tym krześle.</figcaption></div>
+    </figure>
+    <div class="meta">
+      <div class="num">05</div>
+      <h2>Byłeś w środku okładki</h2>
+      <dl><dt>Scroll</dt><dd>zejście do S7 (jak teraz)</dd><dt>Kamera</dt><dd>przez podłogę, obrót przy krawędzi, przelot nad okładką</dd></dl>
+      <p>Przejście zostaje to samo: podłoga to tył pudełka. Teraz jednak kamera przelatuje nad okładką z pokojem, w którym przed chwilą była, tylko na krześle siedzi Multi. Nie dokładamy nowego efektu, a przejście dostaje drugie znaczenie.</p>
+    </div>
+  </div>
+
+  <section class="notes">
+    <div>
+      <h3>Do decyzji</h3>
+      <ol>
+        <li><b>Kiedy widać kapsułę:</b> już przy odjeździe z okularów (druga szyba to kolejna warstwa odkrycia) albo dopiero po skanie, razem ze świetlówką.</li>
+        <li><b>Puste krzesło a okładka:</b> zostawić tylko jako odkrycie przy zejściu czy podkreślić je wcześniej, np. światłem z kapsuły w kadrze 04.</li>
+        <li><b>Monitory:</b> same szumy czy treść rozdziału (gameplay, okładka „Nowej Fali”, YFL).</li>
+      </ol>
+    </div>
+    <div>
+      <h3>Produkcja</h3>
+      <ul>
+        <li><b>Modele</b> (Poly Haven, CC0): old_bed_frame, industrial_storage_cart, television_02 ×2, Television_01, tool_cart, chemistry_set, retro_multimeter, desk_lamp_arm_01, metal_office_desk, classic_laptop, industrial_pipe_lamp, SchoolChair_01, metal_stool_02, mounted_fluorescent_lights, gamepad, concrete_floor_worn_001.</li>
+        <li><b>Kapsuła</b> jest moja, zrobiona w Blenderze. Całość pójdzie jako jeden GLB (Meshopt, WebP 1k) zamiast <code>Atrium.jsx</code>. Szacunkowo kilka MB, preloader i rozgrzewka już to obsłużą.</li>
+        <li><b>Skala:</b> podłoga kliniki musi trafić w tył pudełka DVD (S7), więc dopasuję skalę pokoju do obecnej wysokości podłogi.</li>
+        <li>Pad z modelu zamiast figur w <code>aboutShapes.js</code>, nowe kolory winylu, poprawka przepalenia przy YFL.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

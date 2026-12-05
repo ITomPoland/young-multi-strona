@@ -8,7 +8,8 @@ import { gpuClass } from '../quality/gpuInfo';
 import { ABOUT } from '../story.config';
 import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
 import { createParticleSim, packHeadParticles, packShapeTexture, SHAPE_CENTER } from './particleSim';
-import Atrium from './Atrium';
+import Clinic, { CAP_R, GLASS_Y0, GLASS_Y1 } from './Clinic';
+import { loadClinicAsset } from './clinicAsset';
 import InvertedShowroom from './InvertedShowroom';
 import MerchBackdropType from './MerchBackdropType';
 import { ATRIUM_FLOOR_Y, SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
@@ -133,7 +134,7 @@ const HEAD_FRAG = /* glsl */ `
       // inside, seen through the cut: a hot section at the line, dark a little below it
       // (the spot's falloff too: no glowing outline of the bust's cut-off bottom)
       vec3 cut = uRim * (exp(above / 0.005) * 1.8 + exp(above / 0.03) * 0.15) * uScanOn * spotK(vHead);
-      gl_FragColor = vec4(cut + vec3(0.004, 0.005, 0.006), 1.0);
+      gl_FragColor = vec4(cut + vec3(0.004, 0.005, 0.006), 0.0);
       return;
     }
     vec3 n = normalize(vN);
@@ -176,7 +177,7 @@ const HEAD_FRAG = /* glsl */ `
     col *= spotK(vHead);
     float band = exp(-pow(above / 0.0035, 2.0)) * uScanOn * spotK(vHead);
     col += uRim * band * 3.5;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, 0.0); // (alpha 0: raw, never dithered)
   }
 `;
 
@@ -191,7 +192,7 @@ const FRAME_FRAG = /* glsl */ `
     float spec = pow(max(dot(n, h), 0.0), 60.0);
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
     vec3 col = vec3(0.012) + vec3(0.9) * spec * 0.8 + uRim * rim * 0.35;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, 0.0);
   }
 `;
 
@@ -342,7 +343,7 @@ const LENS_FRAG = /* glsl */ `
     // after: the real rim of the lens
     float lvig = smoothstep(0.62, 1.0, length(rn) * 0.85) * uK;
     col *= 1.0 - svig * 0.48 - lvig * 0.28;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, 0.0); // (raw: the glass and its reflection are never dithered)
   }
 `;
 
@@ -368,7 +369,10 @@ const DOTS_VERT = /* glsl */ `
   uniform float uMorph; // 0 head, 1 pad, 2 vinyl, 3 YFL logo, 4 LOST MEDIA box
   uniform vec3 uShapeC;
   uniform float uSpin;
-  uniform vec3 uLabelCol; // the vinyl's label: Nowa Fala's colour
+  uniform vec3 uLabelCol; // the vinyl's label: Nowa Fala's colour (without the cover picture)
+  uniform sampler2D tLabel; // the Nowa Fala cover, on the label
+  uniform float uHasLabel;
+  uniform float uWide; // the clinic's wide shot: the shapes step back into the room
   varying vec3 vCol;
   varying float vA;
   varying float vBokeh;
@@ -378,19 +382,26 @@ const DOTS_VERT = /* glsl */ `
     if (i < 0.5) return headCol;
     float tone = 0.58 + 0.68 * fract(rnd * 17.0);
     if (i < 1.5) {
-      // the pad: dark obsidian body, crisp luminous buttons / dpad / sticks
-      if (padFeat > 0.75) return mix(vec3(0.95, 1.0, 1.0), uRim * 1.45, step(0.5, fract(rnd * 5.0)) * 0.65);
-      return padFeat > 0.25 ? vec3(0.42, 0.52, 0.58) * tone : vec3(0.20, 0.26, 0.30) * tone;
+      // the pad: the real model's colours (w: grey plastic = its brightness, 2 + brightness =
+      // the red buttons), a little cooler and dimmer than the texture so it sits in the room
+      float t2 = 0.82 + 0.3 * fract(rnd * 17.0);
+      if (padFeat > 1.5) return vec3(0.92, 0.26, 0.22) * (0.42 + 0.7 * (padFeat - 2.0)) * t2;
+      return vec3(0.84, 0.92, 0.97) * (0.08 + 0.72 * padFeat) * t2;
     }
     if (i < 2.5) {
       float r = d2.w;
       // grooves catch the overhead light in a clean specular band while the disc spins
       float sheen = pow(abs(cos(atan(d2.y, d2.x) + uSpin - 0.8)), 14.0);
-      vec3 grooves = vec3(0.24, 0.30, 0.35) * tone + vec3(0.88, 0.94, 1.0) * sheen * 0.95;
-      return r < 0.0482 ? uLabelCol * (0.78 + 0.48 * fract(rnd * 11.0)) : grooves;
+      // the vinyl: dark teal grooves, a cool sheen; the label is the Nowa Fala cover
+      // (the dither's mid teal: darker than that and the disc vanishes into the dark room)
+      vec3 grooves = vec3(0.13, 0.2, 0.23) * tone + vec3(0.55, 0.8, 0.88) * sheen * 0.8;
+      vec3 label = uHasLabel > 0.5
+        ? texture2D(tLabel, clamp(d2.xy / 0.0964 + 0.5, 0.0, 1.0)).rgb * (0.95 + 0.2 * fract(rnd * 11.0))
+        : uLabelCol * (0.78 + 0.48 * fract(rnd * 11.0));
+      return r < 0.0482 ? label : grooves;
     }
     if (i < 3.5) {
-      return vec3(0.96, 0.98, 1.0) * (0.76 + 0.34 * fract(rnd * 17.0));
+      return vec3(0.78, 0.86, 0.9) * (0.7 + 0.3 * fract(rnd * 17.0)); // (the palette's light, not white)
     }
     // S7 LOST MEDIA Collector's Box: obsidian archival body + crisp luminous edges/frame
     vec3 boxBody = vec3(0.18, 0.24, 0.28) * tone;
@@ -440,6 +451,8 @@ const DOTS_VERT = /* glsl */ `
     shown *= backVis;
     // Aura drifters stay delicate & translucent so they never clutter the portrait
     shown *= mix(1.0, 0.62, isDrifter * (1.0 - fly));
+    // (the wide shot: from 4 m the aura fills the logo's gaps; it fades, the letters read)
+    shown *= 1.0 - isDrifter * uWide * 0.95;
 
     // Optical depth-of-field bokeh relative to the centre of the face / active shape
     vec4 focusMv = viewMatrix * modelMatrix * vec4(uShapeC, 1.0);
@@ -448,7 +461,8 @@ const DOTS_VERT = /* glsl */ `
 
     float shimmer = 0.90 + 0.10 * sin(uTime * 3.8 + rnd * 62.8318);
     float sizeScale = (0.58 + 0.82 * rnd) * mix(1.0, 0.78, isDrifter) * (1.0 + bokeh * 1.45 + energy * 0.42 + fly * 0.2) * shimmer;
-    gl_PointSize = min(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 52.0) * step(0.005, shown);
+    // (a floor: from the wide shot's 4 m the dots fall under a pixel and the logo turns to noise)
+    gl_PointSize = clamp(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 1.35 * uDpr, 52.0) * step(0.005, shown);
 
     // Portrait & material lighting
     float key = max(dot(nW, normalize(vec3(-0.55, 0.55, 0.65))), 0.0);
@@ -473,6 +487,8 @@ const DOTS_VERT = /* glsl */ `
     vec3 hotCol = uRim * 1.45 + vec3(0.28, 0.36, 0.40);
     vCol = mix(vCol, hotCol, clamp(kineticGlow * 0.68, 0.0, 0.88));
     vCol *= 1.0 + kineticGlow * 0.45;
+    vCol = min(vCol, vec3(1.15)); // (a dense pour never blows out to a white blob)
+    vCol *= 1.0 - 0.15 * uWide;
 
     // Laser scan birth flare (S6 head)
     float scanBand = exp(-pow(above / 0.009, 2.0)) * uScanOn * spotK(hp);
@@ -514,6 +530,32 @@ const BACK_FRAG = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+// the pad's dots from the real model (clinicAsset: pad-dots.bin), spread over every particle:
+// each takes one of the model's dots (shuffled), a hair of jitter; w codes its colour for the
+// shader (grey plastic: its brightness; the red buttons: 2 + brightness)
+function padFromModel(pad, count) {
+  const pos = new Float32Array(count * 3);
+  const w = new Float32Array(count);
+  let a = 0x9e3779b9;
+  const rand = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let k = 0; k < count; k++) {
+    const i = Math.floor(rand() * pad.n);
+    for (let d = 0; d < 3; d++) pos[k * 3 + d] = pad.pos[i * 3 + d] + (rand() - 0.5) * 0.0024;
+    const r = pad.col[i * 3];
+    const g = pad.col[i * 3 + 1];
+    const b = pad.col[i * 3 + 2];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    w[k] = r > 0.22 && r > g * 1.5 && r > b * 1.5 ? 2 + lum : lum;
+  }
+  return { pos, w };
+}
 
 // ---------------- the dots: sampled on the head's surface ----------------
 function sampleDots(meshes, count) {
@@ -562,6 +604,8 @@ const _fitEuler = new THREE.Euler();
 const _fitScale = new THREE.Vector3();
 const _atriumCam = new THREE.Vector3();
 const _atriumPivot = new THREE.Vector3();
+const _wideCam = new THREE.Vector3();
+const _wideLook = new THREE.Vector3();
 const _camK1 = new THREE.Vector3();
 const _camK2 = new THREE.Vector3();
 const _camK3 = new THREE.Vector3();
@@ -585,7 +629,7 @@ export default function Studio({ state }) {
   const headGroup = useRef();
   const studioState = useRef({ cloudEnergy: 0 });
   const follow = useRef({
-    u: 0, v: 0, h: 0, hv: 0, journey: 0, journeyV: 0, yaw: 0, pitch: 0, m: 0, mv: 0,
+    u: 0, v: 0, h: 0, hv: 0, journey: 0, journeyV: 0, yaw: 0, pitch: 0, m: 0, mv: 0, w: 0, wv: 0,
     cx: 0, cy: 0, pointerSeen: false, cursorOn: 0, cursorSpd: 0,
     hasHit: false, prevHit: new THREE.Vector3(), swipeVel: new THREE.Vector3()
   });
@@ -693,7 +737,16 @@ export default function Studio({ state }) {
         transparent: true,
         depthTest: true,
         depthWrite: false,
-        blending: THREE.NormalBlending,
+        // colour: normal; alpha: every dot marks its pixels raw (alpha 0), so the compositor
+        // never dithers them over the clinic (a share-based alpha made faint, out-of-focus
+        // dots flicker between raw and dithered)
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.SrcAlphaFactor,
+        blendDst: THREE.OneMinusSrcAlphaFactor,
+        blendEquationAlpha: THREE.AddEquation,
+        blendSrcAlpha: THREE.ZeroFactor,
+        blendDstAlpha: THREE.ZeroFactor,
         uniforms: {
           ...scan,
           ...photo,
@@ -711,6 +764,9 @@ export default function Studio({ state }) {
           uShapeC: { value: SHAPE_CENTER.clone() },
           uSpin: { value: 0 },
           uLabelCol: { value: new THREE.Vector3(0.92, 0.56, 0.5) },
+          tLabel: { value: null },
+          uWide: { value: 0 },
+          uHasLabel: { value: 0 },
           uRim: rim
         }
       }),
@@ -812,6 +868,20 @@ export default function Studio({ state }) {
   // the face, then brought into the fit group's units. Rebuilt once the logo picture is in.
   const [logoImg, setLogoImg] = useState(null);
   const [logoTried, setLogoTried] = useState(false);
+  // the clinic round the capsule (and the real pad's dots): see clinicAsset.js
+  const [clinic, setClinic] = useState(null);
+  const [clinicTried, setClinicTried] = useState(false);
+  useEffect(() => {
+    let live = true;
+    loadClinicAsset().then((c) => {
+      if (!live) return;
+      setClinic(c);
+      setClinicTried(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     const im = new Image();
     im.onload = () => {
@@ -824,7 +894,7 @@ export default function Studio({ state }) {
   useEffect(() => {
     // Wait until both the head asset and YFL logo have settled so the 65k-particle
     // packing + shape sampling + GPGPU warmup only runs ONCE (during the preloader).
-    if (!assetTried || !logoTried) return;
+    if (!assetTried || !logoTried || !clinicTried) return;
     if (!sim) {
       state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
       return;
@@ -842,9 +912,12 @@ export default function Studio({ state }) {
 
     const sh = makeShapes(sim.count, logoImg, 11);
     const padFeatZ = PAD_FEATURE_Z * 0.86;
-    const target1 = packShapeTexture(sh.pad, sim.count, 0.86, (_x, _y, z) =>
-      z > padFeatZ ? 1.0 : z > padFeatZ * 0.7 ? 0.5 : 0.0
-    );
+    const realPad = clinic?.pad ? padFromModel(clinic.pad, sim.count) : null;
+    const target1 = realPad
+      ? packShapeTexture(realPad.pos, sim.count, 0.86, (_x, _y, _z, k) => realPad.w[k])
+      : packShapeTexture(sh.pad, sim.count, 0.86, (_x, _y, z) => (z > padFeatZ ? 1.0 : z > padFeatZ * 0.7 ? 0.5 : 0.0));
+    mats.dots.uniforms.tLabel.value = clinic?.label ?? null;
+    mats.dots.uniforms.uHasLabel.value = clinic?.label ? 1 : 0;
     const target2 = packShapeTexture(sh.vinyl, sim.count, 0.86, (x, y) => Math.hypot(x, y));
     const target3 = packShapeTexture(sh.logo, sim.count, 0.86);
 
@@ -865,8 +938,8 @@ export default function Studio({ state }) {
 
     // the studio is complete (its head, if there is one, and the shapes): the Compositor may
     // warm it up (compile + upload) now; each new version is warmed again
-    if (assetTried && logoTried) state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
-  }, [sim, gl, asset, assetTried, visorDots, parts, logoImg, logoTried, mats, state]);
+    state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
+  }, [sim, gl, asset, assetTried, visorDots, parts, logoImg, logoTried, clinic, clinicTried, mats, state]);
 
   // hand the scene + camera to the Compositor
   useEffect(() => {
@@ -931,6 +1004,8 @@ export default function Studio({ state }) {
       F.mv = 0;
       F.h = s.revHold ?? 0;
       F.hv = 0;
+      F.w = smooth(ABOUT.chapters[2][0] + 26, ABOUT.stats[0] + 12, s.vh ?? 0);
+      F.wv = 0;
       F.cx = s.pointer.x;
       F.cy = s.pointer.y;
       F.hasHit = false;
@@ -1019,12 +1094,45 @@ export default function Studio({ state }) {
     _atriumCam.x += Math.sin(time * 0.43) * 0.003 * drift;
     _atriumCam.y += Math.sin(time * 0.37 + 1.2) * 0.0022 * drift;
 
+    // the numbers: the camera pulls back into the whole clinic (the cover's angle: from the
+    // right, a little above), the YFL logo small in its capsule; the descent to S7 leaves
+    // from here. Narrow screens stand further back so the room still reads.
+    // (overlaps the YFL chapter: it starts while the logo forms and is still easing out as
+    // the numbers come in; a slow critically damped spring, so a snap or a fast flick of the
+    // wheel still makes one long glide, never a jump)
+    const wideTarget = smooth(ABOUT.chapters[2][0] + 26, ABOUT.stats[0] + 12, s.vh ?? 0);
+    const vhNow = s.vh ?? 0;
+    if (Math.abs(vhNow - (F.lastVh ?? vhNow)) > 60) {
+      F.w = wideTarget; // (a jump from the menu, a loop: no glide across the whole room)
+      F.wv = 0;
+    }
+    F.lastVh = vhNow;
+    for (let k = 0; k < n; k++) {
+      const wAcc = (wideTarget - F.w) * 1.7 * 1.7 - 2 * 1.7 * F.wv;
+      F.wv += wAcc * (d / n);
+      F.w += F.wv * (d / n);
+    }
+    const wideK = clamp01(F.w);
+    s.clinicWide = wideK;
+    if (wideK > 0.0001) {
+      const back = Math.pow(Math.max(1, 1.3 / aspect), 0.55);
+      _wideCam.set(0.55 + Math.sin(time * 0.21) * 0.02, 1.0 + 0.2 * (back - 1), 3.9 * back);
+      _wideLook.set(-0.18, -0.42, -0.85);
+      // the eye leads (the look settles first), the body follows on an ease-in-out: a dolly
+      // back and up, never a swing past the room
+      const look = 1 - Math.pow(1 - wideK, 2.2);
+      const body = wideK * wideK * (3 - 2 * wideK);
+      _atriumPivot.lerp(_wideLook, look);
+      _atriumCam.lerp(_wideCam, body);
+    }
+    const holdFov = THREE.MathUtils.lerp(atriumFov, 37, wideK * wideK * (3 - 2 * wideK));
+
     if (j <= 0.0004) {
       cam.position.copy(_atriumCam);
       cam.up.set(0, 1, 0);
       cam.lookAt(_atriumPivot);
       cam.rotateZ(Math.sin(Math.PI * smooth(0.04, 0.9, u)) * 4 * DEG);
-      cam.fov = atriumFov;
+      cam.fov = holdFov;
     } else {
       // === (B) ONE CONTINUOUS 5-POINT CATMULL-ROM 3D FLIGHT (ZERO POP-OUT, ZERO STOP!) ===
       // 1. j=0.00 -> 0.25: drops past the 36 cm black DVD edge (z = +0.92), rolling 180° immediately.
@@ -1075,7 +1183,7 @@ export default function Studio({ state }) {
       cam.lookAt(_pivot);
 
       const passBreath = Math.sin(j * Math.PI) * 5.2;
-      cam.fov = THREE.MathUtils.lerp(atriumFov, 34.0, smooth(0.08, 0.95, j)) + passBreath;
+      cam.fov = THREE.MathUtils.lerp(holdFov, 34.0, smooth(0.08, 0.95, j)) + passBreath;
     }
 
     // Dynamic near plane: 0.002 m at visor -> 0.06 m in Atrium & cover -> 0.22 m far hold
@@ -1137,6 +1245,7 @@ export default function Studio({ state }) {
     // --- scan + GPGPU living particle simulation ---
     const scanY = THREE.MathUtils.lerp(scanRange.current[0], scanRange.current[1], s.revScan);
     const scanOn = s.revScan > 0 ? 1 : 0;
+    studioState.current.scanY = scanY; // (the capsule's ring runs down with the laser)
     mats.head.uniforms.uScanY.value = scanY;
     mats.head.uniforms.uScanOn.value = scanOn;
     const du = mats.dots.uniforms;
@@ -1155,6 +1264,7 @@ export default function Studio({ state }) {
     }
     const spin = time * 0.9;
     du.uMorph.value = F.m;
+    du.uWide.value = s.clinicWide ?? 0;
     du.uSpin.value = spin;
     const lc = s.albumColors?.[0];
     if (lc) du.uLabelCol.value.set(lc[0], lc[1], lc[2]);
@@ -1210,6 +1320,12 @@ export default function Studio({ state }) {
       vu.uCursorOn.value = F.cursorOn;
       vu.uCursorSpd.value = F.cursorSpd;
       vu.uMorphVel.value = Math.abs(F.mv);
+      // the capsule's glass shuts the dots in (world space: the head's rotation gets them there)
+      sh.uHeadRot.value.setFromMatrix4(hg.matrixWorld);
+      sh.uHeadRotInv.value.copy(sh.uHeadRot.value).transpose();
+      sh.uCapR.value = CAP_R;
+      sh.uCapY.value.set(GLASS_Y0, GLASS_Y1);
+      sh.uCapOn.value = clinic ? 1 : 0;
 
       const needReset = simNeedsReset.current || jumped;
       // Pause GPGPU stepping once the camera has swept over the DVD cover and hidden the clinic
@@ -1229,8 +1345,8 @@ export default function Studio({ state }) {
         <planeGeometry args={[18, 12]} />
       </mesh>
 
-      {/* Klinika Lost Media — Brutalist Concrete Atrium (S6, above y = -0.68) */}
-      <Atrium state={state} studioState={studioState} />
+      {/* Klinika Lost Media: the clinic from the album's cover round the capsule (S6, above y = -0.68) */}
+      <Clinic state={state} studioState={studioState} asset={clinic} />
 
       {/* S7: the dark LOST MEDIA showroom, upside-down below y = -0.68 */}
       <InvertedShowroom state={state} />
