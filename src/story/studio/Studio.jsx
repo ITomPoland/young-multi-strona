@@ -1115,9 +1115,12 @@ export default function Studio({ state }) {
     const wideK = clamp01(F.w);
     s.clinicWide = wideK;
     if (wideK > 0.0001) {
-      const back = Math.pow(Math.max(1, 1.3 / aspect), 0.55);
-      _wideCam.set(0.55 + Math.sin(time * 0.21) * 0.02, 1.0 + 0.2 * (back - 1), 3.9 * back);
-      _wideLook.set(-0.18, -0.42, -0.85);
+      // (portrait: the room's 4 m never fit across, so it frames the capsule and its neighbours
+      // instead of shrinking the whole clinic to a strip: only a little further back, lower)
+      const portrait = clamp01((1.1 - aspect) / 0.6);
+      const back = Math.pow(Math.max(1, 1.3 / aspect), 0.28);
+      _wideCam.set(0.55 - 0.25 * portrait + Math.sin(time * 0.21) * 0.02, 1.0 - 0.18 * portrait, 3.9 * back);
+      _wideLook.set(-0.18 + 0.12 * portrait, -0.42 - 0.08 * portrait, -0.85);
       // the eye leads (the look settles first), the body follows on an ease-in-out: a dolly
       // back and up, never a swing past the room
       const look = 1 - Math.pow(1 - wideK, 2.2);
