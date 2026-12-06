@@ -168,6 +168,7 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
 
   return {
     hover: () => {},
+    toggle: (on) => microTick(0.075, on ? 1520 : 940),
     barrel: () => microTick(0.055, 1100),
     dvdAction,
     teletext: (kind) => {

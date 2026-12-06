@@ -6,6 +6,8 @@ import { tvBarrel } from '../../story/tv/teletext';
 import { createTeletext404, TTX404_ACTIONS } from './teletext404';
 import { hasWebGL } from '../../story/webgl';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { isReducedMotion } from '../../lib/reducedMotion';
+import { soundCue } from '../../audio/sound';
 import './NotFound.css';
 
 // =====================================================================
@@ -399,9 +401,11 @@ function Tv404Scene({ bridge, lang }) {
   );
 
   const buf = useMemo(() => new THREE.Vector2(), []);
+  const rayScratch = useMemo(() => ({ ro: new THREE.Vector3(), rd: new THREE.Vector3(), ndc: new THREE.Vector3() }), []);
   const smoothPtr = useRef({ x: 0, y: 0 });
 
   useFrame((frame, dt) => {
+    const reduce = isReducedMotion();
     const time = frame.clock.elapsedTime;
     if (startTime.current === 0) startTime.current = time;
     const elapsed = time - startTime.current;
@@ -415,8 +419,8 @@ function Tv404Scene({ bridge, lang }) {
 
     const b = bridge.current;
     const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.5);
-    smoothPtr.current.x += (b.px - smoothPtr.current.x) * k;
-    smoothPtr.current.y += (b.py - smoothPtr.current.y) * k;
+    smoothPtr.current.x += ((reduce ? 0 : b.px) - smoothPtr.current.x) * k;
+    smoothPtr.current.y += ((reduce ? 0 : b.py) - smoothPtr.current.y) * k;
 
     const sx = smoothPtr.current.x * (narrow ? 0.015 : 0.065);
     const sy = smoothPtr.current.y * (narrow ? 0.01 : 0.04);
@@ -428,7 +432,7 @@ function Tv404Scene({ bridge, lang }) {
     camera.updateMatrixWorld();
     mats.light.uCamLight.value.copy(camera.position);
 
-    // Project CRT glass corners to CSS px for hit-testing
+    // Project CRT glass corners to CSS px + exact bulged-glass hit UV
     const pts = [];
     for (const [cx, cy] of [
       [-1, -1],
@@ -440,24 +444,47 @@ function Tv404Scene({ bridge, lang }) {
       pts.push((_corner.x * 0.5 + 0.5) * size.width, (0.5 - _corner.y * 0.5) * size.height);
     }
     b.tvGlass = pts;
+    const viewW = Math.max(size.width, 1);
+    const viewH = Math.max(size.height, 1);
+    b.tvGlassUv = (cssX, cssY) => {
+      const { ro, rd, ndc } = rayScratch;
+      ro.copy(camera.position);
+      ndc.set((cssX / viewW) * 2 - 1, 1 - (cssY / viewH) * 2, 0.5).unproject(camera);
+      rd.copy(ndc).sub(ro).normalize();
+      if (Math.abs(rd.z) < 1e-6) return [-1, -1];
+      let zEst = GLASS_Z + BULGE * 0.5;
+      let uHit = -1;
+      let vHit = -1;
+      for (let it = 0; it < 5; it++) {
+        const t = (zEst - ro.z) / rd.z;
+        const wx = ro.x + rd.x * t;
+        const wy = ro.y + rd.y * t;
+        uHit = (wx - GLASS.x) / GLASS.w + 0.5;
+        vHit = (wy - GLASS.y) / GLASS.h + 0.5;
+        const nx = Math.min(Math.max(uHit * 2 - 1, -1), 1);
+        const ny = Math.min(Math.max(vHit * 2 - 1, -1), 1);
+        zEst = GLASS_Z + BULGE * (1 - nx * nx) * (1 - ny * ny);
+      }
+      return [uHit, vHit];
+    };
 
     gl.getDrawingBufferSize(buf);
     const glassPxH = Math.abs(pts[5] - pts[1]) * (buf.y / Math.max(size.height, 1));
     const gu = mats.glass.uniforms;
-    gu.uTime.value = time;
+    gu.uTime.value = reduce ? 0 : time;
     gu.uLines.value = THREE.MathUtils.clamp(glassPxH / 3.2, 70, 200);
 
-    // Occasional brief antenna static glitch
+    // Occasional brief antenna static glitch (disabled under prefers-reduced-motion)
     const cycle = time % 4.8;
-    const glitch = cycle > 4.55 ? Math.sin(((cycle - 4.55) / 0.25) * Math.PI) * 0.85 : 0;
+    const glitch = reduce ? 0 : cycle > 4.55 ? Math.sin(((cycle - 4.55) / 0.25) * Math.PI) * 0.85 : 0;
     gu.uGlitch.value = glitch;
 
     // Room glow alternates subtly between warm red P404 banner and cool blue CTA
-    mats.light.uGlowCol.value.copy(GLOW_404).lerp(GLOW_BLUE, 0.45 + 0.15 * Math.sin(time * 0.9));
-    mats.light.uGlowI.value = TV_EXPOSURE * (1 + Math.sin(time * 13.1) * 0.03 + glitch * 0.35);
+    mats.light.uGlowCol.value.copy(GLOW_404).lerp(GLOW_BLUE, reduce ? 0.45 : 0.45 + 0.15 * Math.sin(time * 0.9));
+    mats.light.uGlowI.value = TV_EXPOSURE * (reduce ? 1 : 1 + Math.sin(time * 13.1) * 0.03 + glitch * 0.35);
 
-    // Initial Teletext search build animation (0 -> 1 over 1.1s)
-    const build = Math.min(elapsed / 1.1, 1);
+    // Initial Teletext search build animation (instant under reduced motion)
+    const build = reduce ? 1 : Math.min(elapsed / 1.1, 1);
     const clock = new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', {
       hour: '2-digit',
       minute: '2-digit',
@@ -529,9 +556,11 @@ export default function NotFound() {
 
   const actionAt = useCallback((e) => {
     const b = bridge.current;
-    if (!b.tvGlass || !b.hitTest) return null;
+    if ((!b.tvGlassUv && !b.tvGlass) || !b.hitTest) return null;
     const rect = layerRef.current?.getBoundingClientRect();
-    const [u, v] = glassUv(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), b.tvGlass);
+    const px = e.clientX - (rect?.left ?? 0);
+    const py = e.clientY - (rect?.top ?? 0);
+    const [u, v] = b.tvGlassUv ? b.tvGlassUv(px, py) : glassUv(px, py, b.tvGlass);
     if (u < 0 || u > 1 || v < 0 || v > 1) return null;
     const [gu, gv] = tvBarrel(u, v, FISHEYE);
     if (gu < 0 || gu > 1 || gv < 0 || gv > 1) return null;
@@ -542,6 +571,7 @@ export default function NotFound() {
     (id) => {
       const a = TTX404_ACTIONS[id];
       if (!a) return;
+      soundCue('teletext', { kind: 'copy' });
       if (a.internal) {
         window.location.assign(homeHref);
         return;

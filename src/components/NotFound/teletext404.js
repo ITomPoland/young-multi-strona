@@ -214,7 +214,11 @@ export function createTeletext404() {
   const hitTest = (u, v) => {
     const c = u * page.cols;
     const r = v * page.rows;
-    for (const q of rects) if (c >= q.c0 && c < q.c1 && r >= q.r0 && r < q.r1) return q.action;
+    for (const q of rects) {
+      const padX = q.action === 'lang' ? 0.6 : 0;
+      const padY = q.action === 'lang' ? 0.45 : 0;
+      if (c >= q.c0 - padX && c < q.c1 + padX && r >= q.r0 - padY && r < q.r1 + padY) return q.action;
+    }
     return null;
   };
 

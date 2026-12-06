@@ -30,7 +30,7 @@
 }
 
 .sound-toggle[aria-pressed="false"] .sound-toggle__label {
-  opacity: 0.55;
+  opacity: 0.78;
 }
 
 /* the meter: five blocks rising left to right, lit by the level (like the VCR's audio meter);
@@ -48,7 +48,7 @@
   width: 0.2em;
   height: calc(var(--h) * 100%);
   background: currentColor;
-  opacity: 0.28;
+  opacity: 0.45;
 }
 
 .sound-toggle__meter i.is-lit {
@@ -56,8 +56,8 @@
 }
 
 .sound-toggle[aria-pressed="false"] .sound-toggle__meter i {
-  height: 0.12em;
-  opacity: 0.55;
+  height: 0.14em;
+  opacity: 0.75;
 }
 
 .sound-toggle:focus-visible {

@@ -15,15 +15,16 @@ import { soundCue } from '../../audio/sound';
 // =====================================================================
 
 export default function MerchOverlay({ storyVh, state }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  // Delay HUD entry until the camera finishes leaving the Clinic so Merch never flashes over S6
   const rootOpacity = useTransform(
     storyVh,
-    [MERCH.uiIn[0] + 4, MERCH.uiIn[0] + 10, MERCH.uiOut[1] - 4, MERCH.uiOut[1]],
+    [MERCH.uiIn[0] + 22, MERCH.uiIn[0] + 32, MERCH.uiOut[1] - 4, MERCH.uiOut[1]],
     [0, 1, 1, 0]
   );
   const visibility = useTransform(rootOpacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const interactive = useTransform(storyVh, (v) =>
-    v > MERCH.uiIn[0] + 4 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
+    v > MERCH.uiIn[0] + 24 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
   );
   // a tape head runs across each line of the bar and records it in; on the way out it wipes
   // them, leaving an echo for a moment (LOST MEDIA: a tape)
@@ -147,16 +148,22 @@ export default function MerchOverlay({ storyVh, state }) {
 
         <motion.div ref={ctrlRef} className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label={t.merch.ctrlAria}>
           <Tape>
-            <button type="button" data-sfx="off" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
+            <button type="button" data-sfx="off" aria-pressed={flipped} className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
               {flipped ? t.merch.flipFront : t.merch.flipBack}
             </button>
           </Tape>
           <Tape>
-            <button type="button" data-sfx="off" className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
+            <button type="button" data-sfx="off" aria-pressed={opened} className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
               {opened ? t.merch.openClose : t.merch.openBox}
             </button>
           </Tape>
         </motion.div>
+
+        <div className="story-sr-only">
+          {lang === 'eng'
+            ? 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Revealed singles include Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 and Power Up. Release date 11.12.2026.'
+            : 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Ujawnione single: Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 i Power Up. Premiera 11.12.2026.'}
+        </div>
 
         <div className="merch-buy">
           <Tape>

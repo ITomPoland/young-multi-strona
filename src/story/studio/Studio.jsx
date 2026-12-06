@@ -14,6 +14,7 @@ import InvertedShowroom from './InvertedShowroom';
 import MerchBackdropType from './MerchBackdropType';
 import { ATRIUM_FLOOR_Y, SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
 import { updateParticleAudio } from '../../audio/spatialBridge';
+import { isReducedMotion } from '../../lib/reducedMotion';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
@@ -1119,7 +1120,8 @@ export default function Studio({ state }) {
     _atriumPivot.copy(_lens).addScaledVector(_right, (0.13 * wide + 0.075 * (1 - wide)) * settle * (1 - hold) + 0.02 * hold);
     _atriumPivot.y -= THREE.MathUtils.lerp(settleYShift, holdYShift, hold) * settle;
     _atriumCam.copy(_atriumPivot).addScaledVector(_dir, dist);
-    const drift = smooth(0.3, 1.0, u) * (1 - smooth(0.0, 0.16, j));
+    const reduce = isReducedMotion();
+    const drift = reduce ? 0 : smooth(0.3, 1.0, u) * (1 - smooth(0.0, 0.16, j));
     _atriumCam.x += Math.sin(time * 0.43) * 0.003 * drift;
     _atriumCam.y += Math.sin(time * 0.37 + 1.2) * 0.0022 * drift;
 
@@ -1283,20 +1285,20 @@ export default function Studio({ state }) {
     mats.head.uniforms.uScanOn.value = scanOn;
     mats.head.uniforms.uCapOn.value = clinic ? 1 : 0;
     const du = mats.dots.uniforms;
-    du.uTime.value = time;
+    du.uTime.value = reduce ? 0 : time;
     du.uDpr.value = gl.getPixelRatio();
 
     // --- "o mnie": soft spring on scroll -> morph target ---
     const morphTarget = ABOUT.morph(s.vh ?? 0);
     const jumped = Math.abs(morphTarget - F.m) > 1.5;
-    if (jumped) {
+    if (jumped || reduce) {
       F.m = morphTarget;
       F.mv = 0;
     } else {
       F.mv += ((morphTarget - F.m) * 28 - F.mv * 8.5) * d;
       F.m += F.mv * d;
     }
-    const spin = time * 0.9;
+    const spin = reduce ? 0 : time * 0.9;
     du.uMorph.value = F.m;
     du.uWide.value = s.clinicWide ?? 0;
     du.uSpin.value = spin;

@@ -7,7 +7,8 @@
 
 .story-section {
   position: relative;
-  margin-top: -100vh; /* starts at the top of the page, over the sticky hero */
+  margin-top: -100vh;
+  /* starts at the top of the page, over the sticky hero */
   /* above the next section: it slides in underneath while the story's last shot plays,
      and is only uncovered once the story releases on its black frame */
   z-index: 3;
@@ -113,10 +114,8 @@
      height is short: the titles above and below must fit), its meta over columns 9-12 */
   --slot-span: 6;
   --meta-col: 9 / 13;
-  --slot-w: min(
-    calc(var(--col) * var(--slot-span) + var(--grid-gutter) * (var(--slot-span) - 1)),
-    calc((100dvh - var(--top) - var(--bottom) - var(--title-size) * 1.15) * 2)
-  );
+  --slot-w: min(calc(var(--col) * var(--slot-span) + var(--grid-gutter) * (var(--slot-span) - 1)),
+      calc((100dvh - var(--top) - var(--bottom) - var(--title-size) * 1.15) * 2));
   grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
   grid-template-rows: 1fr auto auto auto 1fr;
   column-gap: var(--grid-gutter);
@@ -130,7 +129,8 @@
 
   .story-single-grid {
     --slot-span: 4;
-    --meta-col: 6 / 9; /* (one empty column between the tile and the meta) */
+    --meta-col: 6 / 9;
+    /* (one empty column between the tile and the meta) */
   }
 
   .story-single-grid .story-single-slot,
@@ -180,8 +180,10 @@
 }
 
 .story-title--back {
-  margin-bottom: -0.3em; /* overlaps the tile's top edge */
-  margin-left: -0.04em; /* (optical: the A's stem on the margin) */
+  margin-bottom: -0.3em;
+  /* overlaps the tile's top edge */
+  margin-left: -0.04em;
+  /* (optical: the A's stem on the margin) */
   color: rgba(222, 238, 243, 0.94);
   text-shadow: 0 0.12em 0.5em rgba(3, 7, 9, 0.75);
 }
@@ -190,7 +192,8 @@
   /* right-aligned to the tile's edge (never past the margin) */
   width: var(--slot-w);
   text-align: right;
-  margin-top: -0.42em; /* overlaps the tile's bottom edge */
+  margin-top: -0.42em;
+  /* overlaps the tile's bottom edge */
   color: rgba(214, 234, 240, 0.16);
   -webkit-text-stroke: clamp(1.4px, 0.11vw, 3.2px) rgba(230, 246, 252, 0.96);
   text-shadow: 0 0.08em 0.5em rgba(3, 7, 9, 0.94);
@@ -201,7 +204,8 @@
   position: relative;
   display: block;
   width: var(--slot-w);
-  aspect-ratio: 2 / 1; /* the single's piece of wall: two glued tiles */
+  aspect-ratio: 2 / 1;
+  /* the single's piece of wall: two glued tiles */
   color: inherit;
   text-decoration: none;
   cursor: pointer;
@@ -242,7 +246,7 @@
   position: absolute;
   inset: -44% -38%;
   z-index: -1;
-  background: radial-gradient(closest-side, rgba(4, 9, 12, 0.78), rgba(4, 9, 12, 0));
+  background: radial-gradient(closest-side, rgba(4, 9, 12, 0.88), rgba(4, 9, 12, 0));
   pointer-events: none;
 }
 
@@ -264,7 +268,7 @@
 }
 
 .story-credits--muted {
-  color: rgba(186, 218, 228, 0.82);
+  color: rgba(204, 230, 238, 0.92);
 }
 
 .story-artist {
@@ -353,7 +357,8 @@
 }
 
 /* ---------- portrait / narrow: stacked, centered ---------- */
-@media (max-aspect-ratio: 1/1), (max-width: 860px) and (min-height: 521px) {
+@media (max-aspect-ratio: 1/1),
+(max-width: 860px) and (min-height: 521px) {
   .story-section {
     --title-size: clamp(2.2rem, min(14vw, 8.2dvh), 7.5rem);
   }
@@ -361,10 +366,8 @@
   .story-single-grid {
     --meta-col: 1 / -1;
     --meta-h: clamp(9rem, 24dvh, 16rem);
-    --slot-w: min(
-      100%,
-      calc((100dvh - var(--top) - var(--bottom) - var(--meta-h) - var(--title-size) * 1.35) * 2)
-    );
+    --slot-w: min(100%,
+        calc((100dvh - var(--top) - var(--bottom) - var(--meta-h) - var(--title-size) * 1.35) * 2));
     grid-template-rows: 1fr auto auto auto auto 1fr;
   }
 
@@ -415,21 +418,25 @@
   .story-section {
     --title-size: clamp(1.75rem, 10.5dvh, 3.2rem);
   }
+
   .story-credits {
     display: none;
   }
+
   .story-single-grid {
     --slot-w: min(46vw, calc((100dvh - var(--top) - var(--bottom) - var(--title-size) * 1.1) * 2));
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: 1fr auto auto auto 1fr;
     column-gap: clamp(1.2rem, 4vw, 2.5rem);
   }
+
   .story-single-grid .story-title--back,
   .story-single-grid .story-single-slot,
   .story-single-grid .story-title--front {
     grid-column: 1;
     justify-self: start;
   }
+
   .story-single-grid .story-meta {
     grid-column: 2;
     grid-row: 2 / 5;
@@ -440,15 +447,18 @@
     margin-bottom: 0;
     gap: 0.6rem;
   }
+
   .story-streams {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem 1rem;
   }
+
   .story-stream {
     font-size: clamp(0.8rem, 4.2dvh, 1.15rem);
     padding: 0;
   }
+
   .story-artist {
     font-size: clamp(0.95rem, 5dvh, 1.35rem);
   }
@@ -527,9 +537,9 @@
 .story-albums-index::before {
   content: '';
   position: absolute;
-  inset: -1.4rem -2.4rem -1.4rem -1.6rem;
+  inset: -1.6rem -2.6rem -1.6rem -1.8rem;
   z-index: -1;
-  background: linear-gradient(90deg, rgba(4, 8, 11, 0.76) 0%, rgba(4, 8, 11, 0.56) 76%, rgba(4, 8, 11, 0) 100%);
+  background: linear-gradient(90deg, rgba(4, 8, 11, 0.9) 0%, rgba(4, 8, 11, 0.78) 78%, rgba(4, 8, 11, 0) 100%);
   pointer-events: none;
 }
 
@@ -579,7 +589,7 @@
   font-family: var(--font-ui);
   font-weight: 500;
   font-size: var(--fs-small);
-  color: rgba(228, 238, 242, 0.56);
+  color: rgba(228, 238, 242, 0.76);
   text-shadow: var(--ink-shadow);
   transition: color 0.3s ease;
 }
@@ -612,7 +622,8 @@
   position: relative;
   display: block;
   height: calc(var(--fs-small) * 1.3 * (1 - var(--t)) + var(--big-fs) * 0.92 * var(--t));
-  overflow: clip; /* (the big title shows only as far as its row has opened) */
+  overflow: clip;
+  /* (the big title shows only as far as its row has opened) */
   overflow-clip-margin: 0.12em;
 }
 
@@ -634,7 +645,8 @@
 .story-albums-row-small {
   display: block;
   line-height: 1.3;
-  transform: translateY(calc(min(var(--t) * 4, 1) * -130%)); /* (gone before the flaps start) */
+  transform: translateY(calc(min(var(--t) * 4, 1) * -130%));
+  /* (gone before the flaps start) */
 }
 
 /* the album in focus, split-flap style (AlbumsOverlay sets each flap) */
@@ -653,7 +665,8 @@
 }
 
 .flap-w {
-  visibility: hidden; /* (keeps each cell its own letter's width while the flaps tick) */
+  visibility: hidden;
+  /* (keeps each cell its own letter's width while the flaps tick) */
 }
 
 .flap-c {
@@ -699,7 +712,8 @@
 
 .story-albums-detail {
   margin-top: calc(var(--unit) * 2);
-  min-height: calc(var(--fs-small) * 1.5 * 2); /* two lines, always */
+  min-height: calc(var(--fs-small) * 1.5 * 2);
+  /* two lines, always */
 }
 
 .story-albums-detail-in {
@@ -798,7 +812,7 @@
   z-index: 20;
   pointer-events: none;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   font-family: var(--font-ui);
   font-weight: 500;
@@ -860,10 +874,11 @@
 
 .album-scene-title {
   margin: var(--unit) 0 0;
+  padding-bottom: 0.06em;
   font-family: var(--font-title);
   font-weight: 700;
   font-size: clamp(2.2rem, min(6vw, 10dvh), 8rem);
-  line-height: 0.94;
+  line-height: 1.04;
   white-space: normal;
 }
 
@@ -981,7 +996,7 @@ a.album-track-inner {
   color: #c2d6e0;
 }
 
-.album-track.is-hidden .album-track-name > span[aria-hidden='true']:first-of-type {
+.album-track.is-hidden .album-track-name>span[aria-hidden='true']:first-of-type {
   color: rgba(80, 130, 145, 0.85);
 }
 
@@ -996,14 +1011,13 @@ a.album-track-inner {
   color: rgba(228, 238, 242, 0.5);
 }
 
-@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+@media (max-width: 760px),
+(max-aspect-ratio: 1/1) {
   .album-scene {
-    background: linear-gradient(
-      180deg,
-      rgba(3, 6, 8, 0.86) 0%,
-      rgba(3, 6, 8, 0.76) 44%,
-      rgba(3, 6, 8, 0.94) 100%
-    );
+    background: linear-gradient(180deg,
+        rgba(3, 6, 8, 0.86) 0%,
+        rgba(3, 6, 8, 0.76) 44%,
+        rgba(3, 6, 8, 0.94) 100%);
   }
 
   .album-scene-barrel {
@@ -1056,7 +1070,12 @@ a.album-track-inner {
   .album-scene-barrel {
     left: 43%;
     right: var(--pad-x);
-    top: 52%;
+    top: 50%;
+  }
+
+  .album-track-name {
+    font-size: clamp(1.15rem, 6.2dvh, 1.85rem);
+    line-height: 1.02;
   }
 
   .album-track-name {
@@ -1085,7 +1104,7 @@ a.album-track-inner {
   color: var(--album-tint, #c2d6e0);
 }
 
-.album-track.is-active .album-track-name > span[aria-hidden='true']:first-of-type {
+.album-track.is-active .album-track-name>span[aria-hidden='true']:first-of-type {
   text-shadow: 0 0 1.2em color-mix(in srgb, var(--album-tint, #c2d6e0) 45%, transparent);
 }
 
@@ -1106,7 +1125,8 @@ a.album-track-inner {
   opacity: 0;
   pointer-events: none;
   color: #eef4f6;
-  --about-key: rgb(140, 217, 242); /* the studio's turquoise rim light */
+  --about-key: rgb(140, 217, 242);
+  /* the studio's turquoise rim light */
 }
 
 .about-realname {
@@ -1219,6 +1239,7 @@ a.album-track-inner {
 }
 
 @media (max-width: 1099px) {
+
   .about-story,
   .about-realname {
     --span: var(--grid-cols);
@@ -1226,7 +1247,8 @@ a.album-track-inner {
 }
 
 /* phones / tall screens: the sentence on the bottom line, a size down */
-@media (max-width: 767px), (max-aspect-ratio: 1/1) {
+@media (max-width: 767px),
+(max-aspect-ratio: 1/1) {
   .about-story {
     min-height: 7.5em;
   }
@@ -1318,8 +1340,8 @@ body.is-merch-dragging {
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
   column-gap: var(--grid-gutter);
-  /* the last lines of all three (the limited-box link, the buttons, Zamów) on one baseline */
-  align-items: last baseline;
+  /* bottom edges and underlines of all three columns (limited link, Flip/Open, Zamów) align identically */
+  align-items: end;
 }
 
 /* what it is: columns 1-4 */
@@ -1361,15 +1383,18 @@ body.is-merch-dragging {
 }
 
 .merch-link,
-.merch-order {
+.merch-order,
+.merch-btn {
+  display: inline-block;
   font-family: var(--font-ui);
   font-weight: 500;
   font-size: var(--fs-small);
+  line-height: 1.35;
   color: #eef4f6;
   text-decoration: none;
   text-shadow: var(--ink-shadow);
+  padding: 0 0 2px;
   border-bottom: 1px solid rgba(238, 244, 246, 0.35);
-  padding-bottom: 2px;
   transition: color 0.25s ease, border-color 0.25s ease;
 }
 
@@ -1379,15 +1404,18 @@ body.is-merch-dragging {
 }
 
 .merch-link:hover,
-.merch-order:hover {
+.merch-order:hover,
+.merch-btn:hover,
+.merch-btn.is-on {
   color: var(--merch-key);
-  border-color: currentColor;
+  border-bottom-color: currentColor;
 }
 
 .merch-link:focus-visible,
-.merch-order:focus-visible {
+.merch-order:focus-visible,
+.merch-btn:focus-visible {
   color: var(--merch-key);
-  border-color: currentColor;
+  border-bottom-color: currentColor;
   outline: 2px solid var(--merch-key);
   outline-offset: 4px;
 }
@@ -1399,26 +1427,17 @@ body.is-merch-dragging {
   display: grid;
   grid-template-columns: subgrid;
   justify-items: start;
+  align-items: end;
 }
 
 .merch-btn {
-  all: unset;
+  appearance: none;
+  background: none;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  margin: 0;
   cursor: pointer;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-small);
-  color: rgba(238, 244, 246, 0.82);
-  text-shadow: var(--ink-shadow);
-  padding: var(--unit) 0;
-  border-bottom: 1px solid transparent;
-  transition: color 0.25s ease, border-color 0.25s ease;
-}
-
-.merch-btn:hover,
-.merch-btn:focus-visible,
-.merch-btn.is-on {
-  color: #ffffff;
-  border-bottom-color: var(--merch-key);
 }
 
 /* the price and the order: columns 10-12, right-aligned */
@@ -1453,7 +1472,8 @@ body.is-merch-dragging {
 }
 
 /* portrait / narrow phones (4 columns): what it is on top, then controls + price/order */
-@media (max-width: 699px) and (max-aspect-ratio: 1/1), (max-width: 580px) {
+@media (max-width: 699px) and (max-aspect-ratio: 1/1),
+(max-width: 580px) {
   .merch-bar {
     row-gap: calc(var(--unit) * 1.5);
   }
@@ -1506,7 +1526,7 @@ body.is-merch-dragging {
   .merch-order,
   .merch-btn {
     font-size: clamp(0.68rem, 2.8dvh, 0.82rem);
-    padding: calc(var(--unit) * 0.4) 0;
+    padding: 0 0 2px;
   }
 
   .merch-ctrl {

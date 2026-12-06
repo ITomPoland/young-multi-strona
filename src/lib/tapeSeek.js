@@ -9,14 +9,26 @@ import { scrollToStoryVh, storyVhToScroll } from '../story/useStoryScroll';
 const GLIDE_MAX_VH = 120; // up to this far: an ordinary glide
 
 let handler = null;
+let redirectHandler = null;
 let busy = false;
 let pending = null;
+const targetListeners = new Set();
+
+// Subscribe to seek target vh so late 3D scenes can mount immediately under the noise cover
+export function subscribeSeekTarget(fn) {
+  targetListeners.add(fn);
+  return () => targetListeners.delete(fn);
+}
 
 // TapeSeek registers itself here; it calls done() once the picture is back
-export function registerTapeSeek(fn) {
+export function registerTapeSeek(fn, onRedirect = null) {
   handler = fn;
+  redirectHandler = onRedirect;
   return () => {
-    if (handler === fn) handler = null;
+    if (handler === fn) {
+      handler = null;
+      redirectHandler = null;
+    }
   };
 }
 
@@ -28,8 +40,13 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 // label: the chapter's name for the counter (optional)
 export function seekToVh(vh, { label = '', glide = 1.4 } = {}) {
+  targetListeners.forEach((fn) => fn(vh));
   if (busy) {
-    // Queue the latest rapid chapter click instead of silently dropping it
+    // Redirect the active seek immediately while under cover instead of waiting for a full cycle
+    if (redirectHandler?.({ to: vh, label })) {
+      pending = null;
+      return;
+    }
     pending = { vh, label, glide };
     return;
   }

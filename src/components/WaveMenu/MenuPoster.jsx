@@ -115,6 +115,8 @@ export default function MenuPoster({ items, currentId, onPick, onLayout, vw, vh 
         }
         baseline -= fs[r] * inkBox('H', FONT, fs[r]).asc + g;
       }
+      // Visual top-to-bottom, left-to-right DOM order so keyboard Tab matches reading order
+      out.sort((a, b) => a.top - b.top || a.left - b.left);
       setPlaced(out);
     };
     fit();

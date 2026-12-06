@@ -23,7 +23,7 @@ const INTEGRATED_START_DPR = 0.9;
 export default function AdaptiveQuality({ state, maxDpr, minDpr = DITHER_MIN_DPR }) {
   const gl = useThree((t) => t.gl);
   const setDpr = useThree((t) => t.setDpr);
-  const q = useMemo(() => ({ c: null, settleAt: 0 }), []);
+  const q = useMemo(() => ({ c: null, settleAt: 0, t: 0, n: 0, sum: 0, worst: 0 }), []);
 
   useEffect(() => {
     const { integrated, name } = gpuClass(gl);
@@ -40,14 +40,31 @@ export default function AdaptiveQuality({ state, maxDpr, minDpr = DITHER_MIN_DPR
     const c = q.c;
     const p = state.current.perf;
     if (!c || !p) return;
-    // Pause while the preloader runs (heavy 3D shader/texture warm-up) + 1.2s grace on reveal
+    // Live telemetry for ?perf independent of adaptation settle/pause windows
+    const ms = delta * 1000;
+    if (!document.hidden && ms > 0 && ms <= 250) {
+      q.t += delta;
+      q.n++;
+      q.sum += ms;
+      q.worst = Math.max(q.worst, ms);
+      if (q.t >= 0.5 && q.n > 0) {
+        const avg = q.sum / q.n;
+        p.fps = 1000 / avg;
+        p.ms = avg;
+        p.worst = q.worst;
+        q.t = q.n = q.sum = q.worst = 0;
+      }
+    }
+    // Pause adaptation while the preloader runs (heavy 3D shader/texture warm-up) + 1.2s grace on reveal
     const started = Boolean(state.current.heroStart);
     if (started && !q.settleAt) q.settleAt = performance.now() + 1200;
     const paused = document.hidden || !state.current.active || !started || performance.now() < q.settleAt || q.pinned;
     if (stepQuality(c, delta, paused)) setDpr(c.dpr);
-    p.fps = c.fps;
-    p.ms = c.ms;
-    p.worst = c.worstMs;
+    if (c.fps > 0) {
+      p.fps = c.fps;
+      p.ms = c.ms;
+      p.worst = c.worstMs;
+    }
     p.dpr = c.dpr;
     p.glow = c.glow;
   });

@@ -120,7 +120,7 @@ export const SOUNDS = [
     rolloff: 0.55,
     reverb: 0.5,
     at: album(i) - 10,
-    atBack: album(i) + 10,
+    atBack: i === 4 ? album(i) + 6 : album(i) + 10,
     dir: 'both',
     back: 'same',
     hyst: 12,

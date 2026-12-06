@@ -13,8 +13,8 @@ let engine = null; // the loaded module
 let loading = null;
 let started = false;
 // UI audio state mirrored outside the engine so mute/unmute (or enabling sound while
-// an album dialog is already open) never loses the active album/track selection.
-const uiState = { albumOpen: false, track: null };
+// an overlay/menu/seek is already active) never leaves stale filters or loses track state.
+const uiState = { albumOpen: false, track: null, menuOpen: false, seeking: false };
 
 function stored() {
   try {
@@ -79,13 +79,22 @@ export function soundCue(type, data) {
   if (type === 'album') {
     uiState.albumOpen = Boolean(data?.open);
     if (!uiState.albumOpen) uiState.track = null;
-    if (engine && !isSoundOn()) engine.syncAlbumState?.(uiState);
+    if (engine && !isSoundOn()) engine.syncUiState?.(uiState);
   } else if (type === 'album-track') {
     uiState.track =
       data?.hidden || data?.trackIdx == null
         ? { albumId: data?.albumId ?? null, trackIdx: null, hidden: true }
         : { albumId: data.albumId, trackIdx: data.trackIdx, hidden: false };
-    if (engine && !isSoundOn()) engine.syncAlbumState?.(uiState);
+    if (engine && !isSoundOn()) engine.syncUiState?.(uiState);
+  } else if (type === 'menu') {
+    uiState.menuOpen = Boolean(data?.open);
+    if (engine && !isSoundOn()) engine.syncUiState?.(uiState);
+  } else if (type === 'seek-start') {
+    uiState.seeking = true;
+    if (engine && !isSoundOn()) engine.syncUiState?.(uiState);
+  } else if (type === 'seek-end') {
+    uiState.seeking = false;
+    if (engine && !isSoundOn()) engine.syncUiState?.(uiState);
   }
   if (engine && isSoundOn()) engine.cue(type, data);
 }

@@ -22,12 +22,23 @@ function detectLanguage(request) {
   const cookieLang = parseCookie(request.headers.get('Cookie'), 'ym_lang');
   if (cookieLang === 'pl' || cookieLang === 'eng') return cookieLang;
 
-  // Respect explicit browser language preference (e.g. English-speaking juror in Poland -> /eng)
+  // Respect explicit browser language preferences sorted by q-value (matches navigator.languages)
   const accept = (request.headers.get('Accept-Language') || '').trim().toLowerCase();
   if (accept) {
-    const primary = accept.split(',')[0].trim();
-    if (/^pl\b/.test(primary)) return 'pl';
-    if (/^[a-z]{2,3}\b/.test(primary)) return 'eng';
+    const parsed = accept
+      .split(',')
+      .map((part) => {
+        const [tagPart, ...params] = part.trim().split(';');
+        const qParam = params.find((p) => p.trim().startsWith('q='));
+        const q = qParam ? parseFloat(qParam.trim().slice(2)) : 1;
+        return { tag: tagPart.trim(), q: Number.isFinite(q) ? q : 0 };
+      })
+      .filter((item) => item.tag && item.q > 0)
+      .sort((a, b) => b.q - a.q);
+    for (const { tag } of parsed) {
+      if (/^pl\b/.test(tag)) return 'pl';
+      if (/^[a-z]{2,3}\b/.test(tag)) return 'eng';
+    }
   }
 
   // Fallback: Cloudflare IP geolocation
@@ -102,6 +113,11 @@ function rewriteHtml(resp, { lang, is404, origin }) {
         else if (isEng) el.setAttribute('href', `${origin}/eng`);
       }
     })
+    .on('link[rel="manifest"]', {
+      element(el) {
+        if (isEng) el.setAttribute('href', '/manifest-eng.json');
+      }
+    })
     .on('meta[name="description"]', {
       element(el) {
         if (isEng) el.setAttribute('content', ENG_META.description);
@@ -161,7 +177,14 @@ function rewriteHtml(resp, { lang, is404, origin }) {
             .replaceAll(
               'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt do bookingu.',
               ENG_META.description
-            );
+            )
+            .replaceAll(
+              'Polski raper z Głubczyc. Debiutancki album „Nowa Fala” (2017) wszedł na 1. miejsce OLiS. Związany z Young Family Label (YFL).',
+              'Polish rapper from Głubczyce. Debut album "Nowa Fala" (2017) debuted at #1 on the OLiS chart. Founder of Young Family Label (YFL).'
+            )
+            .replaceAll('"jobTitle": "Raper"', '"jobTitle": "Rapper"')
+            .replaceAll('"name": "Polska"', '"name": "Poland"')
+            .replaceAll('"availableLanguage": "pl"', '"availableLanguage": ["en", "pl"]');
           chunk.replace(localized);
           jsonLdBuf = '';
         } else {

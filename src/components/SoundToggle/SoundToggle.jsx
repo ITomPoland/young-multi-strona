@@ -43,6 +43,7 @@ const SoundToggle = forwardRef(function SoundToggle({ label }, ref) {
     const onKey = (e) => {
       if (e.key !== 'm' && e.key !== 'M') return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (document.getElementById('boot') || document.getElementById('root')?.inert) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
       toggleSound();

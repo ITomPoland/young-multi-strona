@@ -12,11 +12,11 @@ import { createTapeNoise } from '../../lib/tapeNoise';
 import { soundCue } from '../../audio/sound';
 import './TapeSeek.css';
 
-const IN_S = 0.34;
-const OUT_S = 0.5;
-const HOLD_MIN_S = 0.5; // under cover at least this long (the counter's run, the springs settle)
-const HOLD_MAX_S = 1.4;
-const STEADY_FRAMES = 4; // ...and until this many frames in a row came in under STEADY_MS
+const IN_S = 0.24;
+const OUT_S = 0.34;
+const HOLD_MIN_S = 0.3; // under cover at least this long (the counter's run, the springs settle)
+const HOLD_MAX_S = 0.85;
+const STEADY_FRAMES = 3; // ...and until this many frames in a row came in under STEADY_MS
 const STEADY_MS = 30;
 
 const easeIn = (t) => t * t * t;
@@ -28,17 +28,49 @@ export default function TapeSeek() {
   const [job, setJob] = useState(null);
   const canvasRef = useRef(null);
   const modeRef = useRef(null);
+  const labelRef = useRef(null);
   const counterRef = useRef(null);
   const osdRef = useRef(null);
+  const activeRef = useRef(null);
 
-  useEffect(() => registerTapeSeek((j) => setJob(j)), []);
+  useEffect(
+    () =>
+      registerTapeSeek(
+        (j) => setJob(j),
+        ({ to, label }) => {
+          const cur = activeRef.current;
+          if (!cur || cur.phase === 'out') return false;
+          cur.from = cur.to;
+          cur.to = to;
+          cur.forward = to > cur.from;
+          if (modeRef.current) modeRef.current.textContent = cur.forward ? '▶▶ FF' : '◀◀ REW';
+          if (labelRef.current) labelRef.current.textContent = label || '';
+          if (cur.phase === 'hold') {
+            jumpTo(storyVhToScroll(to));
+            cur.phaseT = 0;
+            cur.holdSteady = 0;
+          }
+          return true;
+        }
+      ),
+    []
+  );
 
   useEffect(() => {
     if (!job) return undefined;
     const noise = createTapeNoise(canvasRef.current);
-    const forward = job.to > job.from;
-    modeRef.current.textContent = forward ? '▶▶ FF' : '◀◀ REW';
-    counterRef.current.textContent = timecode(job.from);
+    const runState = {
+      from: job.from,
+      to: job.to,
+      forward: job.to > job.from,
+      phase: 'in',
+      phaseT: 0,
+      holdSteady: 0
+    };
+    activeRef.current = runState;
+    modeRef.current.textContent = runState.forward ? '▶▶ FF' : '◀◀ REW';
+    if (labelRef.current) labelRef.current.textContent = job.label || '';
+    counterRef.current.textContent = timecode(runState.from);
 
     lockScroll();
     // the sound of it (audio/engine: the whir rises, the world sinks, STOP clunks at the end)
@@ -48,10 +80,7 @@ export default function TapeSeek() {
       soundOn = false;
       soundCue('seek-end');
     };
-    soundCue('seek-start', { forward });
-    let phase = 'in';
-    let phaseT = 0;
-    let holdSteady = 0;
+    soundCue('seek-start', { forward: runState.forward });
     let last = performance.now();
     let raf = 0;
     let frame = 0;
@@ -70,38 +99,37 @@ export default function TapeSeek() {
       raf = requestAnimationFrame(tick);
       const dtMs = now - last;
       last = now;
-      phaseT += Math.min(dtMs, 50) / 1000;
+      runState.phaseT += Math.min(dtMs, 50) / 1000;
       const t = now / 1000;
-      if (phase === 'in') {
-        const k = clamp01(phaseT / IN_S);
+      if (runState.phase === 'in') {
+        const k = clamp01(runState.phaseT / IN_S);
         draw(easeIn(k) * 1.04, t);
         if (k >= 1) {
           // fully covered: go there now
-          jumpTo(storyVhToScroll(job.to));
-          phase = 'hold';
-          phaseT = 0;
-          holdSteady = 0;
+          jumpTo(storyVhToScroll(runState.to));
+          runState.phase = 'hold';
+          runState.phaseT = 0;
+          runState.holdSteady = 0;
         }
-      } else if (phase === 'hold') {
+      } else if (runState.phase === 'hold') {
         // (the first frames after the jump are the heavy ones: count steady frames only after them)
-        holdSteady = dtMs < STEADY_MS ? holdSteady + 1 : 0;
-        const run = clamp01(phaseT / HOLD_MIN_S);
-        counterRef.current.textContent = timecode(job.from + (job.to - job.from) * easeInOut(run));
-        // the whir follows the counter's speed (the derivative of its ease, 0..1)
-        soundCue('seek-rate', { forward, k: run < 1 ? Math.min(1, (run < 0.5 ? 12 * run * run : 12 * (1 - run) * (1 - run)) / 3) : 0 });
+        runState.holdSteady = dtMs < STEADY_MS ? runState.holdSteady + 1 : 0;
+        const run = clamp01(runState.phaseT / HOLD_MIN_S);
+        counterRef.current.textContent = timecode(runState.from + (runState.to - runState.from) * easeInOut(run));
         draw(1.04, t);
-        if ((phaseT >= HOLD_MIN_S && holdSteady >= STEADY_FRAMES) || phaseT >= HOLD_MAX_S) {
-          counterRef.current.textContent = timecode(job.to);
+        if ((runState.phaseT >= HOLD_MIN_S && runState.holdSteady >= STEADY_FRAMES) || runState.phaseT >= HOLD_MAX_S) {
+          counterRef.current.textContent = timecode(runState.to);
           soundEnd();
-          phase = 'out';
-          phaseT = 0;
+          runState.phase = 'out';
+          runState.phaseT = 0;
         }
       } else {
-        const k = clamp01(phaseT / OUT_S);
+        const k = clamp01(runState.phaseT / OUT_S);
         draw((1 - easeOut(k)) * 1.04, t);
         if (k >= 1) {
           cancelAnimationFrame(raf);
           raf = 0;
+          activeRef.current = null;
           unlockScroll();
           setJob(null);
           requestAnimationFrame(() => job.done());
@@ -111,6 +139,7 @@ export default function TapeSeek() {
     raf = requestAnimationFrame(tick);
     return () => {
       soundEnd();
+      if (activeRef.current === runState) activeRef.current = null;
       if (raf) {
         cancelAnimationFrame(raf);
         unlockScroll();
@@ -126,7 +155,7 @@ export default function TapeSeek() {
       <div ref={osdRef} className="tape-seek__osd">
         <span ref={modeRef} className="tape-seek__mode" />
         <span className="tape-seek__readout">
-          {job.label && <span className="tape-seek__label">{job.label}</span>}
+          <span ref={labelRef} className="tape-seek__label">{job.label || ''}</span>
           <span ref={counterRef} className="tape-seek__counter" />
         </span>
       </div>

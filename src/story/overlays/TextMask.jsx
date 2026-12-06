@@ -33,7 +33,7 @@ export function PixelFilters() {
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
       <defs>
         {PIXEL_STEPS.map((n) => (
-          <filter key={n} id={`px-${n}`} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <filter key={n} id={`px-${n}`} x="-10%" y="-15%" width="120%" height="130%" colorInterpolationFilters="sRGB">
             <feFlood x={Math.floor(n / 2) - 1} y={Math.floor(n / 2) - 1} width="2" height="2" />
             <feComposite width={n} height={n} />
             <feTile result="dots" />

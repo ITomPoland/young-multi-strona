@@ -57,7 +57,8 @@ export const TRANSLATIONS = {
       kicker: (date) => `Nowy singiel, ${date}`,
       fromAlbum: (album) => `z albumu ${album}`,
       prodBy: (producers) => `prod. ${producers}`,
-      streamsAria: 'Platformy streamingowe'
+      streamsAria: 'Platformy streamingowe',
+      allPlatforms: 'Wszystkie serwisy'
     },
     albums: {
       sectionTitle: 'Dyskografia',
@@ -70,7 +71,7 @@ export const TRANSLATIONS = {
       close: 'ZAMKNIJ',
       releaseKicker: (year) => `Premiera ${year}`,
       albumKicker: (year) => `Album, ${year}`,
-      tracksRevealed: (shown, count) => `${shown} / ${count} UTWORÓW ODSŁONIĘTYCH`,
+      tracksRevealed: (shown) => `${shown} UJAWNIONYCH SINGLI · PEŁNA TRACKLISTA (20 UTW.) WKRÓTCE`,
       tracksCount: (count) => `${count} UTWORÓW`,
       listenAlbum: 'Posłuchaj na Spotify',
       preorderAlbum: 'Zamów w przedsprzedaży',
@@ -229,7 +230,8 @@ export const TRANSLATIONS = {
       kicker: (date) => `New single, ${date}`,
       fromAlbum: (album) => `from the album ${album}`,
       prodBy: (producers) => `prod. ${producers}`,
-      streamsAria: 'Streaming platforms'
+      streamsAria: 'Streaming platforms',
+      allPlatforms: 'All platforms'
     },
     albums: {
       sectionTitle: 'Discography',
@@ -242,7 +244,7 @@ export const TRANSLATIONS = {
       close: 'CLOSE',
       releaseKicker: (year) => `Release ${year}`,
       albumKicker: (year) => `Album, ${year}`,
-      tracksRevealed: (shown, count) => `${shown} / ${count} TRACKS REVEALED`,
+      tracksRevealed: (shown) => `${shown} SINGLES REVEALED · FULL TRACKLIST (20 TRACKS) TBA`,
       tracksCount: (count) => `${count} TRACKS`,
       listenAlbum: 'Listen on Spotify',
       preorderAlbum: 'Pre-order CD',
@@ -330,7 +332,7 @@ export const TRANSLATIONS = {
         copyBtn: '[COPY]',
         copyShort: 'COPY',
         copied: 'COPIED ✓',
-        shopLabel: 'SKLEP.YFL.PL',
+        shopLabel: 'SHOP · YFL.PL',
         fastextShop: 'SHOP',
         footer: 'YOUNG MULTI · SITE BY ITOM.DEV'
       }

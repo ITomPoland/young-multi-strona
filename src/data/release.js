@@ -24,6 +24,6 @@ export const LATEST_RELEASE = {
       url: 'https://music.apple.com/pl/album/za-ka%C5%BCdym-ra2em-single/6836876495'
     },
     { id: 'ytmusic', name: 'YouTube Music', url: 'https://music.youtube.com/watch?v=KMQQtlTJvMo' },
-    { id: 'smartlink', name: 'Tidal / All', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
+    { id: 'smartlink', name: 'All platforms', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
   ]
 };

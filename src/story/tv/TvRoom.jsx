@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { isReducedMotion } from '../../lib/reducedMotion';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
 import { markTvWarm } from '../storyReady';
@@ -522,6 +523,7 @@ export default function TvRoom({ state }) {
   );
 
   const buf = useMemo(() => new THREE.Vector2(), []);
+  const rayScratch = useMemo(() => ({ ro: new THREE.Vector3(), rd: new THREE.Vector3(), ndc: new THREE.Vector3() }), []);
 
   // the layout grid's safe area (between the header zone and the fan banner), measured with a
   // probe that uses the same CSS vars: the camera frames the TV inside it, not under the header
@@ -662,6 +664,31 @@ export default function TvRoom({ state }) {
     }
     s.tvGlass = pts;
     s.tvK = FISHEYE * crt;
+    const curBulge = u.uBulge.value;
+    const viewW = Math.max(size.width, 1);
+    const viewH = Math.max(size.height, 1);
+    // Exact analytical intersection with the bulged CRT glass z(u,v) = GLASS_Z + uBulge*(1-nx^2)*(1-ny^2)
+    s.tvGlassUv = (cssX, cssY) => {
+      const { ro, rd, ndc } = rayScratch;
+      ro.copy(cam.position);
+      ndc.set((cssX / viewW) * 2 - 1, 1 - (cssY / viewH) * 2, 0.5).unproject(cam);
+      rd.copy(ndc).sub(ro).normalize();
+      if (Math.abs(rd.z) < 1e-6) return [-1, -1];
+      let zEst = GLASS_Z + curBulge * 0.5;
+      let uHit = -1;
+      let vHit = -1;
+      for (let it = 0; it < 5; it++) {
+        const t = (zEst - ro.z) / rd.z;
+        const wx = ro.x + rd.x * t;
+        const wy = ro.y + rd.y * t;
+        uHit = (wx - GLASS.x) / GLASS.w + 0.5;
+        vHit = (wy - GLASS.y) / GLASS.h + 0.5;
+        const nx = Math.min(Math.max(uHit * 2 - 1, -1), 1);
+        const ny = Math.min(Math.max(vHit * 2 - 1, -1), 1);
+        zEst = GLASS_Z + curBulge * (1 - nx * nx) * (1 - ny * ny);
+      }
+      return [uHit, vHit];
+    };
     const glassPxH = Math.abs(pts[5] - pts[1]) * (buf.y / Math.max(size.height, 1));
     u.uLines.value = THREE.MathUtils.clamp(glassPxH / 3.2, 70, 200);
 
@@ -670,8 +697,9 @@ export default function TvRoom({ state }) {
     if (chan < 1) L.uGlowCol.value.copy(GLOW_A).lerp(GLOW_B, smooth(0.45, 0.55, chan));
     else L.uGlowCol.value.copy(GLOW_B).lerp(GLOW_C, smooth(1.45, 1.55, chan));
     const nz = Math.max(Math.sin(Math.PI * clamp01(chan)), Math.sin(Math.PI * clamp01(chan - 1)));
+    const flicker = isReducedMotion() ? 0 : Math.sin(time * 13.1) * 0.03 + Math.sin(time * 3.7) * 0.02 + nz * 0.5;
     // (exposure: the room is dithered like the hero, so it has to sit in the dither's mid-tones)
-    L.uGlowI.value = TV_EXPOSURE * (1 + Math.sin(time * 13.1) * 0.03 + Math.sin(time * 3.7) * 0.02 + nz * 0.5) * (0.4 + 0.6 * smooth(0.05, 0.5, pull));
+    L.uGlowI.value = TV_EXPOSURE * (1 + flicker) * (0.4 + 0.6 * smooth(0.05, 0.5, pull));
 
     // --- teletext: redraw when something on the page changes ---
     if (chan > 0.3 && chan < 1.7) {

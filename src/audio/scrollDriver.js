@@ -121,13 +121,13 @@ export function createScrollDriver(api) {
       const tvPos = getAnchorPos('tv');
       const openK = smooth(0.05, 0.85, pull);
       const diveOut = 1 - smooth(1.45, 1.98, chan) * (0.35 + 0.65 * dive);
-      m.gain = lerp(0.46, 0.62, openK) * diveOut;
+      m.gain = lerp(0.38, 0.56, openK) * diveOut;
       m.hpHz = 28;
       m.lpHz = expLerp(520, 16000, openK);
-      m.tau = 0.22;
+      m.tau = 0.28;
       m.pos = tvPos;
-      m.refDist = 1.6;
-      m.rolloff = 0.35;
+      m.refDist = lerp(12.0, 1.6, openK);
+      m.rolloff = lerp(0.45, 0.35, openK);
 
       const ch2In = smooth(1.45, 1.98, chan) * (0.4 + 0.6 * dive);
       h.gain = ch2In * 0.48;

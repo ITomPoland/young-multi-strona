@@ -430,6 +430,7 @@
     }
 
     var t0 = performance.now();
+    var reduceBoot = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     var target = 0, shown = 0, playing = false, cutDone = false, raf = 0;
     function tick(now) {
       raf = requestAnimationFrame(tick);
@@ -440,9 +441,9 @@
       shown += (goal - shown) * 0.07;
       countEl.textContent = tc(TAPE * (1 - shown));
       // (never below level 1: the last level is the live hero's)
-      var k = Math.max(1, Math.min(STEPS, Math.ceil((1 - shown) * STEPS - 0.001)));
+      var k = reduceBoot ? 1 : Math.max(1, Math.min(STEPS, Math.ceil((1 - shown) * STEPS - 0.001)));
       if (k !== level) draw(k);
-      if (modeIn) modeEl.style.visibility = Math.floor(now / 330) % 2 ? 'hidden' : 'visible';
+      if (modeIn) modeEl.style.visibility = reduceBoot ? 'visible' : (Math.floor(now / 330) % 2 ? 'hidden' : 'visible');
     }
     // the cut: the picture goes in one frame (the canvas under it shows the same one); the VCR
     // display stays on the live picture a beat, then dithers off it piece by piece

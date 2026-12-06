@@ -8,7 +8,7 @@
 
 ## CZĘŚĆ 1: 3 POZOSTAŁE POZYCJE Z AUDYTU (NASTĘPNA RUNDA POPRAWKOWA)
 
-- [ ] **`NEXT-01` (`FIX-21`) — Brakujący plik audio dla utworu #19 `Hollywood (feat. Young Jacob, Raff J.R)` w `NOWA FALA`**
+- [x] **`NEXT-01` (`FIX-21`) — Brakujący plik audio dla utworu #19 `Hollywood (feat. Young Jacob, Raff J.R)` w `NOWA FALA`** *(Zrealizowane: pobrano oficjalny 30s preview Deezera → `art/audio/raw/nowa-fala/18.mp3` + wygenerowano `18.webm`/`18.m4a` i zaktualizowano `manifest.json`)*
   - **Powód:** Wydanie Apple Music/iTunes (`1316959644`) ma tylko 19 utworów (bez `Hollywood`), więc `prepare-tracks.mjs` nie miał źródła.
   - **Jak domknąć:** Wrzucić lokalny plik audio do `art/audio/raw/nowa-fala/18.wav` (lub `.mp3`) i uruchomić `node scripts/audio/prepare-tracks.mjs` → automatycznie wygeneruje `public/audio/tracks/nowa-fala/18.webm` + `18.m4a` i dopisze wpis `"18"` do `public/audio/tracks/manifest.json`.
 
@@ -16,7 +16,7 @@
   - **Powód:** Wewnętrzny `Clock` używany przez `@react-three/fiber` v9 na Three.js `0.187`.
   - **Jak domknąć:** Po wyjściu wersji `@react-three/fiber` migrującej do `THREE.Timer` podbić zależność i zweryfikować 0 ostrzeżeń w konsoli.
 
-- [ ] **`NEXT-03` (`FIX-40`) — Precyzja rzutowania szkła CRT z uwzględnieniem wybrzuszenia `BULGE = 0.018 m`**
+- [x] **`NEXT-03` (`FIX-40`) — Precyzja rzutowania szkła CRT z uwzględnieniem wybrzuszenia `BULGE = 0.018 m`** *(Zrealizowane w Rundzie 2 jako `R2-17`: analityczne przecięcie promienia z wypukłym szkłem `z(u,v) = GLASS_Z + uBulge*(1-nx^2)*(1-ny^2)` w `TvRoom.jsx` i `NotFound.jsx`)*
   - **Plik:** `src/story/tv/TvRoom.jsx:658-663`
   - **Jak domknąć:** Zastąpić płaską projekcję 4 narożników szkła raycastingiem bezpośrednio przeciwko wypukłej geometrii `geos.glass` (eliminuje teoretyczne ~1.3–2.4% przesunięcie w samym środku kineskopu).
 

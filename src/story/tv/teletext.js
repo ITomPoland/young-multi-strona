@@ -36,7 +36,7 @@ import { TRANSLATIONS } from '../../i18n/translations';
 function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
   const tx = (TRANSLATIONS[lang] || TRANSLATIONS.pl).contact.teletext;
   const cols = narrow ? 24 : 40;
-  const rows = narrow ? 18 : 22;
+  const rows = narrow ? 19 : 22;
   const L = [];
   const mail = (id, v) => (copied === id ? tx.copied : v);
   const dots = (label, page, width) => label + ' ' + '.'.repeat(Math.max(1, width - label.length - page.length - 2)) + ' ' + page;

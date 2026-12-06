@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ECHO } from '../story.config';
 import { isScrollLocked, shiftScroll } from '../../lib/scrollLock';
@@ -65,7 +65,7 @@ async function copyText(text) {
 }
 
 export default function EchoOverlay({ storyVh, state }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const labels = t.contact.labels;
   const [h0, h1] = ECHO.hold;
   const active = useTransform(storyVh, (v) => (v > h0 - 4 && v < h1 + 2 ? 'auto' : 'none'));
@@ -73,6 +73,7 @@ export default function EchoOverlay({ storyVh, state }) {
   const layerRef = useRef(null);
   const wrapping = useRef(false);
   const copyTimer = useRef(0);
+  const [copiedMsg, setCopiedMsg] = useState('');
 
   // the endless tape: past the wrap point, the same frame sits `loop` higher up the page
   const onScroll = useCallback((v) => {
@@ -97,20 +98,24 @@ export default function EchoOverlay({ storyVh, state }) {
     let lastUpKeyAt = 0;
     let settledAtTop = performance.now();
     let wasAtTop = atTop();
+    let arrivalBurstAt = 0;
     const trackTop = () => {
       const nowTop = atTop();
       if (nowTop && !wasAtTop) {
-        settledAtTop = performance.now();
+        const now = performance.now();
+        settledAtTop = now;
+        arrivalBurstAt = now;
         wheelAccum = 0;
       } else if (!nowTop) {
         wheelAccum = 0;
         lastUpKeyAt = 0;
+        arrivalBurstAt = 0;
       }
       wasAtTop = nowTop;
     };
     const wrapUp = () => {
       const now = performance.now();
-      if (now - lastWrap < 600) return;
+      if (now - lastWrap < 750) return;
       lastWrap = now;
       wheelAccum = 0;
       lastUpKeyAt = 0;
@@ -123,14 +128,23 @@ export default function EchoOverlay({ storyVh, state }) {
         return;
       }
       const now = performance.now();
-      // Ignore residual upward momentum right after reaching 0px, and require deliberate intent
-      // (~110px accumulated upward delta) so a light trackpad brush never warps to the end.
-      if (now - settledAtTop < 350) return;
-      if (now - wheelAt > 420) wheelAccum = 0;
+      // If we just arrived at 0px via an upward flick, swallow the entire continuous momentum burst
+      // until the user pauses, so fast scrolling back to top NEVER teleports to the end of the page.
+      if (arrivalBurstAt && now - arrivalBurstAt < 280) {
+        arrivalBurstAt = now;
+        settledAtTop = now;
+        wheelAccum = 0;
+        return;
+      }
+      arrivalBurstAt = 0;
+      // Require settling at 0px (>= 750ms) and deliberate intent (~420px accumulated upward delta)
+      // so a single mouse-wheel notch (-120px) or light trackpad brush never warps to CRT Contact.
+      if (now - settledAtTop < 750) return;
+      if (now - wheelAt > 480) wheelAccum = 0;
       wheelAt = now;
       const step = e.deltaMode === 1 ? Math.abs(e.deltaY) * 32 : Math.abs(e.deltaY);
       wheelAccum += step;
-      if (wheelAccum >= 110) wrapUp();
+      if (wheelAccum >= 420) wrapUp();
     };
     let touchY = null;
     const onTouchStart = (e) => {
@@ -141,7 +155,7 @@ export default function EchoOverlay({ storyVh, state }) {
       const y = e.touches?.[0]?.clientY;
       if (touchY == null || y == null) return;
       // finger moving down at the top = trying to scroll up past the start
-      if (y - touchY > 48 && atTop() && ready() && performance.now() - settledAtTop >= 300) {
+      if (y - touchY > 72 && atTop() && ready() && performance.now() - settledAtTop >= 500) {
         touchY = y;
         wrapUp();
       }
@@ -176,9 +190,11 @@ export default function EchoOverlay({ storyVh, state }) {
   const actionAt = useCallback(
     (e) => {
       const s = state?.current;
-      if (!s?.tvGlass || !s.ttxHit || Math.abs((s.tvChan ?? 0) - 1) > 0.05) return null;
+      if ((!s?.tvGlassUv && !s?.tvGlass) || !s?.ttxHit || Math.abs((s.tvChan ?? 0) - 1) > 0.05) return null;
       const rect = layerRef.current?.getBoundingClientRect();
-      const [u, v] = glassUv(e.clientX - (rect?.left ?? 0), e.clientY - (rect?.top ?? 0), s.tvGlass);
+      const px = e.clientX - (rect?.left ?? 0);
+      const py = e.clientY - (rect?.top ?? 0);
+      const [u, v] = s.tvGlassUv ? s.tvGlassUv(px, py) : glassUv(px, py, s.tvGlass);
       if (u < 0 || u > 1 || v < 0 || v > 1) return null;
       const [gu, gv] = tvBarrel(u, v, s.tvK ?? 0);
       if (gu < 0 || gu > 1 || gv < 0 || gv > 1) return null;
@@ -199,15 +215,17 @@ export default function EchoOverlay({ storyVh, state }) {
       if (await copyText(a.copy)) {
         soundCue('teletext', { kind: 'copy' });
         if (s?.ttx) s.ttx.copied = id;
+        setCopiedMsg(lang === 'eng' ? `Copied ${a.copy} to clipboard` : `Skopiowano ${a.copy} do schowka`);
         clearTimeout(copyTimer.current);
         copyTimer.current = setTimeout(() => {
           if (s?.ttx?.copied === id) s.ttx.copied = null;
+          setCopiedMsg('');
         }, 2200);
       } else {
         window.location.href = `mailto:${a.copy}`;
       }
     },
-    [state]
+    [state, lang]
   );
 
   // the hover is re-checked on scroll updates while the pointer rests on the CRT glass (no idle rAF!)
@@ -281,6 +299,9 @@ export default function EchoOverlay({ storyVh, state }) {
             </li>
           ))}
         </ul>
+        <div className="story-sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {copiedMsg}
+        </div>
       </motion.section>
     </motion.div>
   );

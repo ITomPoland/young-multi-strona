@@ -149,13 +149,12 @@ async function downloadFile(url, dest) {
   writeFileSync(dest, Buffer.from(ab));
 }
 
-// Local master override lookup: art/audio/raw/<albumId>/<idx>.* or <02>.*
+// Local master override lookup: art/audio/raw/<albumId>/<0-based-idx>.*
 function findLocalOverride(albumId, idx) {
   const dir = join(RAW_DIR, albumId);
   if (!existsSync(dir)) return null;
   const files = readdirSync(dir);
-  const p2 = String(idx + 1).padStart(2, '0');
-  const hit = files.find((f) => new RegExp(`^(${idx}|${p2})(?:@|\\.|_|\\s|-)`, 'i').test(f));
+  const hit = files.find((f) => new RegExp(`^${idx}(?:@|\\.|_|\\s|-)`, 'i').test(f));
   return hit ? join(dir, hit) : null;
 }
 

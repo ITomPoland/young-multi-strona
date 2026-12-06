@@ -58,7 +58,7 @@ function Scramble({ text, delay, live, className, style }) {
   return (
     <span className={className} aria-hidden="true" style={{ ...style, position: 'relative' }}>
       <span style={{ visibility: 'hidden' }}>{text}</span>
-      <span style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>{s}</span>
+      <span style={{ position: 'absolute', inset: 0 }}>{s}</span>
     </span>
   );
 }
@@ -173,20 +173,22 @@ export default function AlbumScene({ album, tint, onClose }) {
     const measure = () => {
       const h = root?.clientHeight || window.innerHeight;
       const w = root?.clientWidth || window.innerWidth;
+      const shortLandscape = h <= 520 && w > h;
       const compact = w <= h || h <= 520;
       const bTop = barrel?.offsetTop ?? h * 0.5;
       const layout = computeTrackLayout(items);
       metrics.viewW = w;
       metrics.viewH = h;
       metrics.compact = compact;
-      metrics.R = Math.max(h * (compact ? 0.32 : 0.42), compact ? 150 : 260);
+      metrics.shortLandscape = shortLandscape;
+      metrics.R = shortLandscape ? Math.max(h * 0.44, 170) : Math.max(h * (compact ? 0.32 : 0.42), compact ? 150 : 260);
       metrics.H = layout.step;
       metrics.offsets = layout.offsets;
       offsetsRef.current = layout.offsets;
       metrics.infoGap = barrel && info && barrel.offsetLeft === info.offsetLeft ? info.offsetTop - bTop : Infinity;
-      metrics.topLimit = topBar ? topBar.offsetTop + topBar.offsetHeight - bTop + 16 : -Infinity;
+      metrics.topLimit = topBar ? topBar.offsetTop + topBar.offsetHeight - bTop + (shortLandscape ? 8 : 16) : -Infinity;
       // Keep tracks inside the visible viewport on short mobile landscape screens (e.g. 844x390)
-      metrics.bottomLimit = h <= 520 ? h - bTop - 20 : Infinity;
+      metrics.bottomLimit = h <= 520 ? h - bTop - 12 : Infinity;
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -209,7 +211,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       curve += reduce ? 0.04 - curve : (Math.max(want, 0.04) - curve) * (want > curve ? 1 - Math.exp(-dt * 10) : relax);
       gap += reduce ? 1 - gap : (1 - gap) * relax;
       fade += reduce ? 1 - fade : (1 - fade) * (1 - Math.exp(-dt * 4));
-      const { viewH, compact, infoGap, topLimit, bottomLimit } = metrics;
+      const { viewH, compact, shortLandscape, infoGap, topLimit, bottomLimit } = metrics;
       const Rb = metrics.R / Math.max(curve, 1e-3);
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
@@ -219,15 +221,23 @@ export default function AlbumScene({ album, tint, onClose }) {
         const ty = Rb * Math.sin(a);
         const tz = -Rb * (1 - Math.cos(a));
         const vis = Math.abs(a) < Math.PI / 2 ? Math.cos(a) : 0;
-        const band = Math.max(0, 1 - Math.abs(ty) / (viewH * (compact ? 0.34 : 0.52)));
+        const bandSpread = shortLandscape ? 0.48 : compact ? 0.36 : 0.52;
+        const band = Math.max(0, 1 - Math.abs(ty) / (viewH * bandSpread));
         const infoFade = Math.min(1, Math.max(0, (infoGap - ty - H * 0.5) / H));
         const topFade = Math.min(1, Math.max(0, (ty - H * 0.4 - topLimit) / (H * 0.85)));
         const bottomFade = Math.min(1, Math.max(0, (bottomLimit - ty - H * 0.45) / (H * 0.85)));
         el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
         const edge = compact ? Math.sqrt(band) : band;
-        const op = fade * vis * (0.2 + 0.8 * edge) * infoFade * topFade * bottomFade;
+        const floor = shortLandscape ? 0.34 : 0.28;
+        const op = fade * vis * (floor + (1 - floor) * edge) * infoFade * topFade * bottomFade;
         el.style.opacity = op.toFixed(3);
-        el.style.pointerEvents = op < 0.14 ? 'none' : '';
+        const hidden = op < 0.14;
+        el.style.pointerEvents = hidden ? 'none' : '';
+        const link = el.querySelector('a.album-track-inner');
+        if (link) {
+          const wantTab = hidden ? -1 : 0;
+          if (link.tabIndex !== wantTab) link.tabIndex = wantTab;
+        }
       }
       const a = nearestTrack(offsets, pos);
       if (a !== shownActive) {
@@ -278,7 +288,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       }
       if (e.key === 'Tab' && el) {
         const focusables = [...el.querySelectorAll('a[href], button:not(:disabled)')].filter(
-          (node) => node.offsetParent !== null
+          (node) => node.offsetParent !== null && node.tabIndex >= 0 && !node.closest('[aria-hidden="true"]')
         );
         if (!focusables.length) return;
         e.preventDefault();
@@ -286,7 +296,7 @@ export default function AlbumScene({ album, tint, onClose }) {
         const next = e.shiftKey
           ? idx <= 0 ? focusables.length - 1 : idx - 1
           : idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1;
-        focusables[next].focus();
+        focusables[next].focus({ preventScroll: true });
         return;
       }
       if (e.key === 'ArrowDown' || e.key === 'PageDown') stepBy(1);
@@ -324,7 +334,6 @@ export default function AlbumScene({ album, tint, onClose }) {
       exit={{ opacity: 0, transition: { duration: 0.35 } }}
     >
       <div className="album-scene-top">
-        <span>{t.albums.sceneTop(album.year)}</span>
         <button ref={closeRef} type="button" className="album-scene-close" onClick={onClose}>
           {t.albums.close} <span aria-hidden="true">✕</span>
         </button>
@@ -361,7 +370,17 @@ export default function AlbumScene({ album, tint, onClose }) {
           const trackUrl = album.trackUrls?.[i] || (album.upcoming && !!track && track.toUpperCase().startsWith(LATEST_RELEASE.fullTitle) ? LATEST_RELEASE.smartLink : null);
           const isLink = Boolean(track && trackUrl);
           const Tag = isLink ? 'a' : 'div';
-          const linkProps = isLink ? { href: trackUrl, target: '_blank', rel: 'noopener noreferrer' } : {};
+          const linkProps = isLink
+            ? {
+                href: trackUrl,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                onFocus: () => {
+                  const offs = offsetsRef.current;
+                  if (offs[i] != null) target.current = offs[i];
+                }
+              }
+            : {};
           return (
             <li
               key={i}
@@ -390,10 +409,6 @@ export default function AlbumScene({ album, tint, onClose }) {
           );
         })}
       </ol>
-
-      <div className="album-scene-hint" aria-hidden="true">
-        {t.albums.hint}
-      </div>
     </motion.div>
   );
 }

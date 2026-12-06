@@ -69,13 +69,13 @@
 
 .tt-hero-cue-label {
   font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  letter-spacing: 0.18em;
+  font-weight: 600;
+  font-size: max(var(--fs-label), 0.75rem);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  line-height: 1;
+  line-height: 1.1;
   white-space: nowrap;
-  opacity: 0.74;
+  opacity: 0.92;
   transition: opacity 0.25s ease, transform 0.35s var(--ease-smooth);
 }
 
@@ -180,7 +180,18 @@
     z-index: 9992;
     pointer-events: none;
     color: #ffffff;
-    mix-blend-mode: exclusion;
+  }
+
+  .tt-mob::after {
+    content: '';
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + 1.5rem);
+    background: linear-gradient(to top, rgba(3, 6, 9, 0.78) 0%, rgba(3, 6, 9, 0.38) 55%, rgba(3, 6, 9, 0) 100%);
+    pointer-events: none;
+    z-index: -1;
   }
 }
 

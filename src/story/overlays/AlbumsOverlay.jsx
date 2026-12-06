@@ -5,6 +5,7 @@ import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from '../story.conf
 import { storyVhToScroll } from '../useStoryScroll';
 import { requestOpen, requestClose } from '../sceneState';
 import { glideTo, lockScroll, unlockScroll } from '../../lib/scrollLock';
+import { soundCue } from '../../audio/sound';
 import { subscribeCloseAlbum } from '../../lib/modalState';
 import { inkLeftEm } from '../../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
@@ -217,7 +218,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
     const headerEl = document.querySelector('.header-container');
     if (headerEl) ro.observe(headerEl);
     window.addEventListener('resize', scheduleMeasure);
-    document.fonts?.ready.then(scheduleMeasure).catch(() => {});
+    document.fonts?.ready.then(scheduleMeasure).catch(() => { });
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
@@ -228,6 +229,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const openerRef = useRef(null);
 
   const close = useCallback(({ restoreFocus = true } = {}) => {
+    soundCue('album', { open: false });
     if (!state.current.scene?.target) {
       setOpen(-1);
       return;
@@ -249,14 +251,17 @@ export default function AlbumsOverlay({ storyVh, state }) {
   }, [state]);
 
   const handleSceneClose = useCallback(() => close({ restoreFocus: true }), [close]);
+  const settlingUntil = useRef(0);
 
   // Menu/Header navigation explicitly closes any open album (even within openSlack)
   useEffect(() => subscribeCloseAlbum(() => close({ restoreFocus: false })), [close]);
 
   useMotionValueEvent(storyVh, 'change', (v) => {
     // the page moved anyway while a scene was open (menu jump, focus): let it go
-    // (measured from the album it settles on, with room for the distance it was off at the click)
-    if (open >= 0 && Math.abs(v - openVh.current) > openSlack.current) close({ restoreFocus: false });
+    // (skip while our own openAlbum glide is still settling onto the clicked album)
+    if (open >= 0 && performance.now() > settlingUntil.current && Math.abs(v - openVh.current) > openSlack.current) {
+      close({ restoreFocus: false });
+    }
     const f = albumFocus(v);
     const i = Math.round(f);
     // only name an album while the camera is (almost) on it
@@ -278,34 +283,46 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const visibility = useTransform(opacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const album = focus >= 0 ? ALBUMS[focus] : null;
 
-  const openAlbum = useCallback((e) => {
-    if (focus < 0 || open >= 0) return;
+  const openAlbum = useCallback((targetIdx, e) => {
+    const i = typeof targetIdx === 'number' ? targetIdx : focus;
+    if (i < 0 || i >= ALBUMS.length || open >= 0) return;
+    const evt = e && e.currentTarget ? e : null;
     const activeEl = document.activeElement;
     openerRef.current =
-      activeEl instanceof HTMLElement &&
-      activeEl !== document.body &&
-      !e.currentTarget.classList.contains('story-albums-hit')
-        ? activeEl
-        : null;
-    const frame = e.currentTarget.closest('.story-sticky')?.getBoundingClientRect();
+      evt?.currentTarget instanceof HTMLElement && !evt.currentTarget.classList.contains('story-albums-hit')
+        ? evt.currentTarget
+        : activeEl instanceof HTMLElement && activeEl !== document.body
+          ? activeEl
+          : null;
+    const frame = evt?.currentTarget?.closest('.story-sticky')?.getBoundingClientRect();
     let x = 0.2;
     let y = 0;
     // pointer click: pull from where it was clicked (keyboard: from the middle)
-    if (frame && e.detail > 0) {
-      x = ((e.clientX - frame.left) / frame.width) * 2 - 1;
-      y = -(((e.clientY - frame.top) / frame.height) * 2 - 1);
+    if (frame && evt.detail > 0) {
+      x = ((evt.clientX - frame.left) / frame.width) * 2 - 1;
+      y = -(((evt.clientY - frame.top) / frame.height) * 2 - 1);
     }
-    const i = focus;
     const at = FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
     // the panel sets off at once; if the camera is a little off the album (stopped half-way,
     // or LOST MEDIA already turning into the glass) it settles onto it during the flight
     // instead of first: no wait between the click and the move
     requestOpen(state.current, i, x, y);
     openVh.current = at;
-    openSlack.current = 12 + Math.abs(storyVh.get() - at);
+    openSlack.current = 18 + Math.abs(storyVh.get() - at);
+    settlingUntil.current = performance.now() + 1100;
     lockScroll();
     // (after the lock: stopping Lenis cancels a glide in progress; a forced one still runs)
-    if (Math.abs(storyVh.get() - at) > 1) glideTo(storyVhToScroll(at), { duration: 0.9 });
+    if (Math.abs(storyVh.get() - at) > 1) {
+      glideTo(storyVhToScroll(at), {
+        duration: 0.9,
+        onComplete: () => {
+          settlingUntil.current = 0;
+          openSlack.current = 18;
+        }
+      });
+    } else {
+      settlingUntil.current = 0;
+    }
     setOpen(i);
   }, [focus, open, state, storyVh]);
 
@@ -319,71 +336,72 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
   const canOpen = album && open < 0;
   const goTo = useCallback((i) => glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH)), []);
-  const handleSelect = useCallback((i, e) => (i === focus ? openAlbum(e) : goTo(i)), [focus, openAlbum, goTo]);
+  const handleSelect = useCallback((i, e) => (i === focus ? openAlbum(i, e) : goTo(i)), [focus, openAlbum, goTo]);
   // the album's own colour (read from its cover by the Tower), for its accents
   const tintOf = (i) => {
     const c = state.current.albumColors?.[i];
     return c ? cssColor(c) : undefined;
   };
+  const detailIdx = near;
 
   return (
     <>
-    <motion.div className="story-albums" style={{ opacity, visibility }}>
-      <h2 className="story-sr-only">{t.albums.sectionTitle}</h2>
+      <motion.div className="story-albums" style={{ opacity, visibility }}>
+        <h2 className="story-sr-only">{t.albums.sectionTitle}</h2>
 
-      {/* the whole frame is the album while one is in focus */}
-      {canOpen && (
-        <button type="button" className="story-albums-hit" onClick={openAlbum} tabIndex={-1} aria-hidden="true" />
-      )}
+        {/* the whole frame is the album while one is in focus */}
+        {canOpen && (
+          <button type="button" className="story-albums-hit" onClick={(e) => openAlbum(focus, e)} tabIndex={-1} aria-hidden="true" />
+        )}
 
-      <div
-        ref={indexRef}
-        className={`story-albums-index${open >= 0 ? ' is-hidden' : ''}`}
-        style={{ '--album-tint': tintOf(near) }}
-      >
-        <ol className="story-albums-list">
-          {ALBUMS.map((a, i) => (
-            <AlbumRow
-              key={a.id}
-              album={a}
-              i={i}
-              storyVh={storyVh}
-              on={i === near}
-              focused={i === focus}
-              onSelect={handleSelect}
-              tAlbums={t.albums}
-              fontsReady={fontsReady}
-            />
-          ))}
-        </ol>
-        {/* always takes its room (two lines), so nothing above it moves when it changes */}
-        <div className="story-albums-detail">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={ALBUMS[near].id}
-              className="story-albums-detail-in"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <p className="story-albums-note">{t.albums.notes[ALBUMS[near].id] || ALBUMS[near].note}</p>
-              <button
-                type="button"
-                className="story-albums-open"
-                onClick={(e) => (near === focus ? openAlbum(e) : goTo(near))}
+        <div
+          ref={indexRef}
+          className={`story-albums-index${open >= 0 ? ' is-hidden' : ''}`}
+          style={{ '--album-tint': tintOf(near) }}
+        >
+          <ol className="story-albums-list">
+            {ALBUMS.map((a, i) => (
+              <AlbumRow
+                key={a.id}
+                album={a}
+                i={i}
+                storyVh={storyVh}
+                on={i === near}
+                focused={i === focus}
+                onSelect={handleSelect}
+                tAlbums={t.albums}
+                fontsReady={fontsReady}
+              />
+            ))}
+          </ol>
+          {/* always takes its room (two lines), so nothing above it moves when it changes */}
+          <div className="story-albums-detail">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={ALBUMS[detailIdx].id}
+                className="story-albums-detail-in"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               >
-                {ALBUMS[near].upcoming ? t.albums.playTape : t.albums.tracklist}
-                <span aria-hidden="true"> ↗</span>
-              </button>
-            </motion.div>
-          </AnimatePresence>
+                <p className="story-albums-note">{t.albums.notes[ALBUMS[detailIdx].id] || ALBUMS[detailIdx].note}</p>
+                <button
+                  type="button"
+                  className="story-albums-open"
+                  onClick={(e) => openAlbum(detailIdx, e)}
+                >
+                  {ALBUMS[detailIdx].upcoming ? t.albums.playTape : t.albums.tracklist}
+                  <span aria-hidden="true"> ↗</span>
+                </button>
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
-      </div>
 
-    </motion.div>
-    {/* outside the list's layer: it must never inherit the list's fade (opened as it fades) */}
-    <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={handleSceneClose} />}</AnimatePresence>
+      </motion.div>
+      {/* outside the list's layer: it must never inherit the list's fade (opened as it fades) */}
+      <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={handleSceneClose} />}</AnimatePresence>
     </>
   );
 }

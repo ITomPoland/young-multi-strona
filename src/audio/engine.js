@@ -501,6 +501,7 @@ function setBedsState(targets, dt = 1 / 60) {
       if (targetGain > 0.004) b = ensureBed(id);
       if (!b) continue;
     }
+    b.targetGain = targetGain;
     if (targetGain > 0.004 && b.el.paused && E.on && !document.hidden) {
       playMediaSafe(b);
     }
@@ -758,7 +759,11 @@ export function cue(type, d = {}) {
       E.synth.barrel();
       break;
     case 'toggle':
-      play('ui-click', { bus: 'ui', gain: 0.62, detune: d.on ? 240 : -320, max: 2 });
+      if (loaded.has('ui-click')) {
+        play('ui-click', { bus: 'ui', gain: 0.62, detune: d.on ? 240 : -320, max: 2 });
+      } else {
+        E.synth.toggle?.(Boolean(d.on));
+      }
       break;
     case 'dvd-action':
       E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on));
@@ -784,11 +789,23 @@ export function level() {
 let wiredGlobal = false;
 let gestureWait = null;
 
+function resumeActiveMedia() {
+  if (!E.on || document.hidden) return;
+  if (E.music && !E.music.dead && E.music.el.paused) E.music.el.play().catch(() => {});
+  if (E.track && !E.track.dead && E.track.el.paused) E.track.el.play().catch(() => {});
+  for (const b of Object.values(E.beds)) {
+    if (!b.dead && (b.targetGain ?? 0) > 0.002 && b.el.paused) b.el.play().catch(() => {});
+  }
+}
+
 function resumeOnGesture() {
   if (gestureWait || !E.ctx) return;
   const evs = ['pointerdown', 'keydown', 'touchend'];
   gestureWait = () => {
-    if (E.on && !document.hidden) E.ctx.resume().catch(() => {});
+    if (E.on && !document.hidden) {
+      E.ctx.resume().then(resumeActiveMedia, () => {});
+      resumeActiveMedia();
+    }
     evs.forEach((ev) => window.removeEventListener(ev, gestureWait, true));
     gestureWait = null;
   };
@@ -807,11 +824,7 @@ function wireGlobal() {
       E.ctx.suspend().catch(() => {});
     } else if (E.on) {
       E.ctx.resume().then(
-        () => {
-          E.music?.el.play().catch(() => {});
-          E.track?.el.play().catch(() => {});
-          for (const b of Object.values(E.beds)) if (b.silentFor < 10) b.el.play().catch(() => {});
-        },
+        () => resumeActiveMedia(),
         () => resumeOnGesture()
       );
       if (E.ctx.state !== 'running') resumeOnGesture();
@@ -913,12 +926,19 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => disposeEngine());
 }
 
-export function syncAlbumState(albumState) {
-  if (!albumState) return;
-  E.albumOpen = Boolean(albumState.albumOpen);
-  E.selectedTrack = albumState.track ? { ...albumState.track } : null;
-  if (E.graph) setFxEvent('album', E.albumOpen);
+export function syncUiState(uiState) {
+  if (!uiState) return;
+  E.albumOpen = Boolean(uiState.albumOpen);
+  E.selectedTrack = uiState.track ? { ...uiState.track } : null;
+  if (E.graph) {
+    setFxEvent('album', E.albumOpen);
+    setFxEvent('menu', Boolean(uiState.menuOpen));
+    setFxEvent('seek', Boolean(uiState.seeking));
+  }
+  E.driver?.freeze(Boolean(uiState.seeking));
 }
+
+export const syncAlbumState = syncUiState;
 
 export async function setOn(on, { fromToggle = false, instant = false, albumState = null } = {}) {
   if (on) {
@@ -941,6 +961,9 @@ export async function setOn(on, { fromToggle = false, instant = false, albumStat
     hold(E.graph.master.gain, E.ctx.currentTime);
     E.graph.master.gain.setTargetAtTime(1, E.ctx.currentTime, instant ? 0.22 : 0.35);
     setFxEvent('album', E.albumOpen);
+    setFxEvent('menu', Boolean(albumState?.menuOpen));
+    setFxEvent('seek', Boolean(albumState?.seeking));
+    E.driver.freeze(Boolean(albumState?.seeking));
     // Prime Hero bed right away so music blooms simultaneously with the gate sound!
     if (instant && !E.albumOpen) ensureBed('bed-hero');
     E.driver.start();
