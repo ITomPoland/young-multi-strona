@@ -5,6 +5,7 @@ import { isScrollLocked, shiftScroll } from '../../lib/scrollLock';
 import { storyVhToScroll } from '../useStoryScroll';
 import { TTX_ACTIONS, tvBarrel } from '../tv/teletext';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { soundCue } from '../../audio/sound';
 import './EchoOverlay.css';
 
 // =====================================================================
@@ -154,6 +155,7 @@ export default function EchoOverlay({ storyVh, state }) {
         return;
       }
       if (await copyText(a.copy)) {
+        soundCue('teletext', { kind: 'copy' });
         if (s?.ttx) s.ttx.copied = id;
         clearTimeout(copyTimer.current);
         copyTimer.current = setTimeout(() => {
@@ -189,6 +191,7 @@ export default function EchoOverlay({ storyVh, state }) {
     lastPt.current = { clientX: e.clientX, clientY: e.clientY };
     const id = actionAt(e);
     const s = state?.current;
+    if (id && s?.ttx && s.ttx.hover !== id) soundCue('teletext', { kind: 'hover' });
     if (s?.ttx) s.ttx.hover = id;
     const el = layerRef.current;
     if (el) {
@@ -213,6 +216,7 @@ export default function EchoOverlay({ storyVh, state }) {
     <motion.div
       ref={layerRef}
       className="echo-overlay"
+      data-sfx="off"
       style={{ pointerEvents: active }}
       onPointerMove={onMove}
       onPointerLeave={onLeave}

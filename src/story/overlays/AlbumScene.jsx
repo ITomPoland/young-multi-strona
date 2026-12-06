@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { LATEST_RELEASE } from '../../data/release';
 import { inkLeftEm } from '../../lib/inkMetrics';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { soundCue } from '../../audio/sound';
 
 // =====================================================================
 // THE ALBUM SCENE (DOM half). The 3D cover has flown onto the view and dissolved into the
@@ -80,6 +81,12 @@ export default function AlbumScene({ album, tint, onClose }) {
   const [active, setActive] = useState(0);
   const count = album.tracklist.length;
 
+  // the panel flies onto the screen (and back): audio/engine muffles the world under it
+  useEffect(() => {
+    soundCue('album', { open: true });
+    return () => soundCue('album', { open: false });
+  }, []);
+
   // --- the barrel ---
   useEffect(() => {
     const items = itemsRef.current;
@@ -138,6 +145,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       }
       const a = Math.round(pos / H);
       if (a !== shownActive) {
+        if (a >= 0 && a < count) soundCue('barrel');
         shownActive = a;
         setActive(a);
       }

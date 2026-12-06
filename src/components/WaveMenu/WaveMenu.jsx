@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { lockScroll, unlockScroll, jumpTo, glideTo } from '../../lib/scrollLock';
+import { soundCue } from '../../audio/sound';
 import { anchorVh } from '../../story/story.config';
 import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
 import { blobPath, drawDither, farthestCorner } from './waveShapes';
@@ -160,6 +161,7 @@ export default function WaveMenu({ isOpen, onClose }) {
     const s = st.current;
     s.tween?.kill();
     s.phase = 'opening';
+    soundCue('menu', { open: true });
     measureReveals();
     setupCanvas();
     rootRef.current?.focus({ preventScroll: true });
@@ -190,6 +192,7 @@ export default function WaveMenu({ isOpen, onClose }) {
     const s = st.current;
     s.tween?.kill();
     s.phase = 'closing';
+    soundCue('menu', { open: false });
     const target = targetRef.current;
     targetRef.current = null;
 
