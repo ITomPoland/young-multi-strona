@@ -752,9 +752,12 @@ export function createParticleSim(gl, size) {
       runPass(renderer, 0, true);
       return;
     }
-    // 2 sub-steps on large dt (> 25ms) keeps spring & curl noise rock-steady at 30–144 Hz
+    // 2 sub-steps only below ~30 fps. (It was from 22 ms: a GPU that could not quite hold 45 fps
+    // then paid the whole sim twice, ~4 ms more on an integrated chip, and stayed slow. One
+    // semi-implicit step is stable well past that: the stiffest force here, the glass's cushion
+    // with the spring, is ω ≈ 13 rad/s, h·ω ≈ 0.45 at 34 ms against the limit of 2.)
     const clamped = Math.min(Math.max(dt, 0.001), 0.05);
-    const steps = clamped > 0.022 ? 2 : 1;
+    const steps = clamped > 0.034 ? 2 : 1;
     const h = clamped / steps;
     for (let s = 0; s < steps; s++) {
       runPass(renderer, h, false);
