@@ -72,6 +72,17 @@ export function glideTo(y, { duration = 1.4, onComplete } = {}) {
   }
 }
 
+// The story snap (SmoothScroll) runs when a scroll comes to rest. Something that moved the page
+// itself (the timeline's search, let go) asks for it here: the page then finishes a transition
+// exactly as it would after the wheel.
+let storySnap = null;
+export function registerStorySnap(fn) {
+  storySnap = fn;
+}
+export function requestStorySnap() {
+  storySnap?.();
+}
+
 export function getLenis() {
   return lenis;
 }

@@ -105,3 +105,20 @@ export function inkLeftEm(text, font = TITLE_FONT) {
   const ch = [...String(text).trimStart()][0];
   return ch ? inkBox(ch, font).left : 0;
 }
+
+// The small UI face (Inter 500): labels, the tape counter's chapter names
+export const UI_FONT = (px) => `500 ${px}px Inter`;
+
+// How far (in em) a right-aligned line's last letter's INK stops short of its advance (its right
+// side bearing): pull the line right by this (plus any trailing letter-spacing, which CSS adds
+// after the last letter too) so the ink ends on the column line, not the glyph box.
+export function inkRightEm(text, font = TITLE_FONT) {
+  const chars = [...String(text).trimEnd()];
+  const ch = chars[chars.length - 1];
+  if (!ch) return 0;
+  const box = inkBox(ch, font);
+  if (!canvas) canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = font(1000);
+  return ctx.measureText(ch).width / 1000 - (box.width - box.left);
+}

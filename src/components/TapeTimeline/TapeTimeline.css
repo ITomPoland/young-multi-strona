@@ -1,0 +1,739 @@
+/* The tape counter (TapeTimeline.jsx): the page's scrollbar and its chapter navigation.
+   Player chrome: over the story and the tape seek's noise, under the menu and the header. */
+.tape-timeline {
+  --tt-c0: #080a0c;
+  --tt-c1: #284650;
+  --tt-c2: #c2d6e0;
+  --tt-ink: #e4eef2;
+  --tt-hit: 28px; /* the track's hit area (WCAG 2.5.8: >= 24 px) */
+  --tt-x: calc(var(--grid-margin) / 2); /* the track's centre, from the right edge */
+  position: fixed;
+  inset: 0;
+  z-index: 9992;
+  pointer-events: none;
+}
+
+/* the search's tracking noise (only while dragging fast) */
+.tt-noise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  opacity: 0;
+  z-index: -1;
+}
+
+.tt-noise.is-on {
+  opacity: 1;
+}
+
+/* the VCR display: Antonio for the counter, Inter caps for the names (as the tape seek) */
+.tt-osd {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  white-space: nowrap;
+  color: var(--tt-ink);
+  text-shadow: 0 0 0.6em rgba(140, 217, 242, 0.55), 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+  line-height: 1;
+}
+
+.tt-mode,
+.tt-count {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: calc(var(--fs-label) * 1.55);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-name,
+.tt-tick-text,
+.tt-cue-hint,
+.tt-mob-name,
+.tt-mob-cue {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em; /* (TapeTimeline: LABEL_TRACKING) */
+  text-transform: uppercase;
+  color: var(--tt-c2);
+}
+
+.tt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   DESKTOP: the vertical track in the right margin
+   ===================================================================== */
+.tt-desk,
+.tt-mob {
+  display: none;
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .tt-desk {
+    display: block;
+  }
+}
+
+@media not all and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .tt-mob {
+    display: block;
+  }
+}
+
+.tt-track {
+  position: fixed;
+  top: var(--safe-top);
+  bottom: var(--safe-bottom);
+  right: calc(var(--tt-x) - var(--tt-hit) / 2);
+  width: var(--tt-hit);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+
+.tt-desk.is-cue .tt-track {
+  pointer-events: none;
+}
+
+.tt-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  translate: -50% 0;
+  transform-origin: 50% 100%; /* the cue winds up into it from the bottom corner */
+  transition: width 0.2s var(--ease-smooth);
+}
+
+.tt-desk:hover .tt-rail,
+.tt-desk.is-drag .tt-rail,
+.tt-track:focus-visible .tt-rail {
+  width: 12px;
+}
+
+.tt-base,
+.tt-clip,
+.tt-played {
+  position: absolute;
+  inset: 0;
+}
+
+.tt-clip {
+  overflow: hidden;
+}
+
+.tt-seg {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.tt-seg-core,
+.tt-seg-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.tt-seg-core {
+  left: 50%;
+  width: 2px;
+  translate: -50% 0;
+}
+
+.tt-seg-fill {
+  left: 0;
+  right: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* to play: a quiet line; on hover its body in the dark tone */
+.tt-seg--base .tt-seg-core {
+  width: 1px;
+  background: rgba(194, 214, 224, 0.42);
+}
+
+.tt-seg--base .tt-seg-fill {
+  background: rgba(40, 70, 80, 0.55);
+}
+
+/* played: the light tone; on hover the body is dithered (the site's 4x4 Bayer, ~2.7 px cells) */
+.tt-seg--played .tt-seg-core {
+  background: var(--tt-c2);
+}
+
+.tt-seg--played .tt-seg-fill {
+  background:
+    repeating-conic-gradient(var(--tt-c2) 0 25%, var(--tt-c1) 0 50%) 0 0 / 5.4px 5.4px;
+}
+
+.tt-desk:hover .tt-seg-fill,
+.tt-desk.is-drag .tt-seg-fill,
+.tt-track:focus-visible .tt-seg-fill {
+  opacity: 1;
+}
+
+/* the chapters' borders: ticks in the dark tone, reaching out left of the line */
+.tt-tickmark {
+  position: absolute;
+  right: 50%;
+  width: 9px;
+  height: 2px;
+  margin-top: -2px;
+  background: var(--tt-c1);
+  transition: width 0.2s var(--ease-smooth);
+}
+
+.tt-tickmark:first-of-type {
+  margin-top: 0;
+}
+
+.tt-desk:hover .tt-tickmark,
+.tt-desk.is-drag .tt-tickmark {
+  width: 14px;
+}
+
+/* the playhead: the tape's head across the line */
+.tt-head {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 12px;
+  height: 2px;
+  margin: -1px 0 0 -6px;
+  background: var(--tt-ink);
+  box-shadow: 0 0 6px rgba(140, 217, 242, 0.7);
+  transition: width 0.2s var(--ease-smooth), margin 0.2s var(--ease-smooth);
+}
+
+.tt-desk:hover .tt-head,
+.tt-desk.is-drag .tt-head,
+.tt-track:focus-visible .tt-head {
+  width: 20px;
+  margin-left: -10px;
+}
+
+.tt-hoverline {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 20px;
+  height: 1px;
+  margin-left: -10px;
+  background: var(--tt-ink);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tt-desk:hover .tt-hoverline {
+  opacity: 0.7;
+}
+
+.tt-desk.is-drag .tt-hoverline {
+  opacity: 0;
+}
+
+/* the playhead's display, its last letter's ink on the grid's right line */
+.tt-label,
+.tt-preview {
+  position: fixed;
+  top: 0;
+  right: var(--grid-margin);
+  transition: opacity 0.15s ease;
+}
+
+.tt-label.is-near {
+  opacity: 0.25;
+}
+
+.tt-desk[data-mode='wind'] .tt-mode {
+  animation: tt-blink 0.66s steps(1) infinite;
+}
+
+@keyframes tt-blink {
+  50% {
+    visibility: hidden;
+  }
+}
+
+.tt-preview {
+  opacity: 0;
+}
+
+.tt-desk:hover .tt-preview {
+  opacity: 0.8;
+}
+
+.tt-desk.is-drag .tt-preview,
+.tt-desk.is-cue .tt-preview {
+  opacity: 0;
+}
+
+/* the chapters at their ticks: shown on hover / focus. Each button reaches from its name to
+   the track, so the pointer can move between them */
+.tt-chapters ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tt-tick {
+  position: fixed;
+  top: 0;
+  right: calc(var(--tt-x) + var(--tt-hit) / 2);
+  translate: 0 -50%;
+}
+
+.tt-tick-btn {
+  appearance: none;
+  display: flex;
+  align-items: flex-start;
+  height: 24px;
+  margin: 0;
+  padding: 0 calc(var(--tt-x) - var(--tt-hit) / 2) 0 1rem;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.tt-tick-text {
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.tt-tick-code {
+  color: rgba(194, 214, 224, 0.55);
+}
+
+.tt-desk:hover .tt-tick-btn,
+.tt-desk.is-drag .tt-tick-btn,
+.tt-chapters:focus-within .tt-tick-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tt-desk.is-cue .tt-tick-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* (a keyboard reaches them at the hero too) */
+.tt-desk.is-cue .tt-chapters:focus-within .tt-tick-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tt-tick.is-near .tt-tick-btn {
+  opacity: 0;
+}
+
+.tt-tick-btn:hover .tt-tick-text,
+.tt-tick-btn:focus-visible .tt-tick-text,
+.tt-tick-btn[aria-current] .tt-tick-text {
+  color: var(--tt-ink);
+}
+
+.tt-tick-btn:focus-visible {
+  outline: none;
+}
+
+.tt-tick-btn:focus-visible .tt-tick-text {
+  outline: 2px solid var(--tt-ink);
+  outline-offset: 4px;
+}
+
+.tt-track:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: -4px 2px;
+  border: 1px solid rgba(228, 238, 242, 0.6);
+}
+
+/* ---- the hero's cue: the start of the tape ----
+   Two columns wide, standing on the safe area's bottom line, from the second-to-last column
+   line to the track: there the tape turns the corner up into the margin. */
+.tt-cue {
+  position: fixed;
+  left: calc(var(--grid-margin) + (var(--col) + var(--grid-gutter)) * (var(--grid-cols) - 2));
+  right: calc(var(--tt-x) - 1px);
+  bottom: var(--safe-bottom);
+  pointer-events: auto;
+}
+
+.tt-cue.is-wound {
+  pointer-events: none;
+}
+
+.tt-cue-btn {
+  appearance: none;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 calc(var(--grid-gutter) * 0.5);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--tt-ink);
+  text-shadow: 0 0 0.6em rgba(140, 217, 242, 0.55), 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.tt-cue-btn:focus-visible {
+  outline: none;
+}
+
+.tt-cue-btn:focus-visible .tt-cue-read {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.tt-cue-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--grid-gutter) * 0.4);
+}
+
+.tt-cue-hint {
+  line-height: 1;
+}
+
+.tt-cue-read {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(1.25rem, 0.9rem + 0.9vw, 2.25rem);
+  line-height: 0.82;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tt-cue-btn:hover .tt-cue-hint {
+  color: var(--tt-ink);
+}
+
+/* the tape itself: the horizontal stretch; it winds into the corner (scaleX from the right) */
+.tt-cue-tape {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--tt-c2);
+  transform-origin: 100% 50%;
+}
+
+/* =====================================================================
+   TOUCH / NARROW: the counter line in the bottom margin
+   ===================================================================== */
+.tt-mob-cue {
+  position: fixed;
+  left: var(--grid-margin);
+  bottom: var(--safe-bottom);
+  line-height: 1;
+  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.tt-mob-bar {
+  appearance: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* the whole bottom zone (index.css --tape-zone: with the gap above it, 44 px): the safe
+     area, and every chapter's UI in it, ends above */
+  height: max(44px, calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + var(--zone-gap)));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tt-mob-bar:focus-visible {
+  outline: none;
+}
+
+.tt-mob-bar:focus-visible .tt-mob-row {
+  outline: 2px solid var(--tt-ink);
+  outline-offset: 4px;
+}
+
+/* the row sits in the tape zone's middle */
+.tt-mob-row {
+  position: absolute;
+  left: var(--grid-margin);
+  right: var(--grid-margin);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) / 2);
+  translate: 0 50%;
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  color: var(--tt-ink);
+  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+}
+
+.tt-mob-count {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: var(--fs-small);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-mob-name {
+  min-width: 5.2em;
+  text-align: right;
+  line-height: 1;
+}
+
+.tt-mob-line {
+  position: relative;
+  flex: 1;
+  height: 2px;
+}
+
+.tt-mob-base,
+.tt-mob-played {
+  position: absolute;
+  inset: 0;
+}
+
+.tt-mob-base {
+  top: 0.5px;
+  bottom: 0.5px;
+  background: rgba(194, 214, 224, 0.4);
+}
+
+.tt-mob-played {
+  background: var(--tt-c2);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+/* the chapters' borders: a cut in the line */
+.tt-mob-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tt-c1);
+}
+
+.tt-mob-head {
+  position: absolute;
+  left: 0;
+  top: -5px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--tt-ink);
+  box-shadow: 0 0 6px rgba(140, 217, 242, 0.7);
+}
+
+/* =====================================================================
+   THE INDEX (touch): a teletext page
+   ===================================================================== */
+.ttx-index {
+  --ttx-black: #05070a;
+  --ttx-blue: #2a3dff;
+  --ttx-yellow: #ffe83d;
+  --ttx-cyan: #3dfff2;
+  --ttx-white: #f2f6f8;
+  --ttx-red: #ff3b3b;
+  position: fixed;
+  inset: 0;
+  z-index: 10003;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  background: var(--ttx-black);
+  pointer-events: auto;
+  font-family: 'VT323', 'Courier New', monospace;
+  color: var(--ttx-white);
+  overscroll-behavior: contain;
+}
+
+.ttx-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 40rem;
+  padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) var(--grid-margin) calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  box-sizing: border-box;
+  font-size: clamp(1.25rem, 5.6vw, 1.75rem);
+  line-height: 1;
+}
+
+.ttx-top {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.ttx-w {
+  color: var(--ttx-white);
+}
+
+.ttx-c {
+  color: var(--ttx-cyan);
+}
+
+.ttx-y {
+  color: var(--ttx-yellow);
+}
+
+.ttx-band {
+  margin: 0.6em 0 0;
+  padding: 0.15em 0.4em 0.05em;
+  background: var(--ttx-blue);
+  color: var(--ttx-yellow);
+  font: inherit;
+  font-size: 2em;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.ttx-now {
+  margin: 0.6em 0 0.4em;
+  text-transform: uppercase;
+}
+
+.ttx-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ttx-item {
+  appearance: none;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0.25em;
+  border: 0;
+  background: none;
+  color: var(--ttx-white);
+  font: inherit;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ttx-code {
+  color: var(--ttx-cyan);
+}
+
+.ttx-dots {
+  flex: 1;
+  min-width: 0;
+  height: 1em;
+  overflow: hidden;
+  opacity: 0.8;
+}
+
+.ttx-dots::before {
+  content: '..........................................................';
+  white-space: nowrap;
+}
+
+.ttx-page-no {
+  color: var(--ttx-yellow);
+}
+
+.ttx-item[aria-current] {
+  background: var(--ttx-yellow);
+  color: var(--ttx-black);
+}
+
+.ttx-item[aria-current] .ttx-code,
+.ttx-item[aria-current] .ttx-page-no {
+  color: var(--ttx-black);
+}
+
+.ttx-item:focus-visible,
+.ttx-key:focus-visible {
+  outline: 2px solid var(--ttx-white);
+  outline-offset: 2px;
+  border-radius: 0;
+}
+
+.ttx-fastext {
+  display: flex;
+  margin-top: auto;
+  padding-top: 0.5em;
+}
+
+.ttx-key {
+  appearance: none;
+  flex: 1;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  text-transform: uppercase;
+  color: var(--ttx-black);
+  cursor: pointer;
+}
+
+.ttx-key--red {
+  background: var(--ttx-red);
+}
+
+.ttx-key--cyan {
+  background: var(--ttx-cyan);
+}
+
+/* short landscape: the chapters in two columns, the page fits without scrolling */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .ttx-page {
+    max-width: none;
+    font-size: clamp(1rem, 4.2vh, 1.5rem);
+  }
+
+  .ttx-band {
+    margin-top: 0.3em;
+    font-size: 1.5em;
+  }
+
+  .ttx-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-desk[data-mode='wind'] .tt-mode {
+    animation: none;
+  }
+}

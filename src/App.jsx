@@ -9,6 +9,7 @@ import PixelCursor from './components/PixelCursor/PixelCursor';
 import SmoothScroll from './components/SmoothScroll/SmoothScroll';
 import GridOverlay from './components/GridOverlay/GridOverlay';
 import TapeSeek from './components/TapeSeek/TapeSeek';
+import TapeTimeline from './components/TapeTimeline/TapeTimeline';
 import StoryErrorBoundary from './components/ErrorBoundary/StoryErrorBoundary';
 import useAdaptiveFavicon from './hooks/useAdaptiveFavicon';
 import StorySection from './story/StorySection';
@@ -90,6 +91,9 @@ function HomePage() {
 
         {/* long jumps along the story: the tape winds (lib/tapeSeek) */}
         <TapeSeek />
+
+        {/* the scrollbar: the tape counter, the chapters on its timeline */}
+        <TapeTimeline />
 
         {/* the menu: a wave out of the hamburger */}
         <WaveMenu isOpen={isMenuOpen} onClose={closeMenu} />

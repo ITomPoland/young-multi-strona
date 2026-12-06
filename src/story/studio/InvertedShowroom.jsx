@@ -112,7 +112,7 @@ export default function InvertedShowroom({ state }) {
 
     const onDown = (e) => {
       if ((state.current.studioJourney ?? state.current.dvdJourney ?? 0) < 0.7) return;
-      if (e.target && e.target.closest && e.target.closest('a, button, .story-merch-dock, .header-container, .chapter-rail')) return;
+      if (e.target && e.target.closest && e.target.closest('a, button, .story-merch-dock, .header-container, .tape-timeline')) return;
       dragging = true;
       axisLock = e.pointerType === 'touch' ? null : 'spin';
       startX = lastX = e.clientX;

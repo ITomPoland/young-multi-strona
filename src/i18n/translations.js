@@ -21,7 +21,15 @@ export const TRANSLATIONS = {
       scrollCue: 'Przewiń, aby odkryć'
     },
     rail: {
-      navAria: 'Rozdziały historii',
+      navAria: 'Rozdziały',
+      sliderAria: 'Taśma: pozycja w historii',
+      announce: (n, total, label) => `Rozdział ${n} z ${total}: ${label}`,
+      backToStart: 'Powrót do początku',
+      indexOpen: 'Spis rozdziałów',
+      indexTitle: 'Rozdziały',
+      indexNow: 'Teraz',
+      indexStart: 'Początek',
+      close: 'Zamknij',
       chapters: [
         { id: 'hero', label: 'Start' },
         { id: 'nowa-piosenka', label: 'Singiel' },
@@ -184,7 +192,15 @@ export const TRANSLATIONS = {
       scrollCue: 'Scroll to explore'
     },
     rail: {
-      navAria: 'Story chapters',
+      navAria: 'Chapters',
+      sliderAria: 'Tape: position in the story',
+      announce: (n, total, label) => `Chapter ${n} of ${total}: ${label}`,
+      backToStart: 'Back to the start',
+      indexOpen: 'Chapter index',
+      indexTitle: 'Chapters',
+      indexNow: 'Now',
+      indexStart: 'Start',
+      close: 'Close',
       chapters: [
         { id: 'hero', label: 'Start' },
         { id: 'nowa-piosenka', label: 'Single' },

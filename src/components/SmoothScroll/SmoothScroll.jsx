@@ -2,7 +2,7 @@ import { useLayoutEffect } from 'react';
 import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { registerLenis, isScrollLocked } from '../../lib/scrollLock';
+import { registerLenis, isScrollLocked, registerStorySnap } from '../../lib/scrollLock';
 import { snapTarget } from '../../story/story.config';
 import { scrollToStoryVh, storyVhToScroll } from '../../story/useStoryScroll';
 
@@ -92,6 +92,10 @@ const SmoothScroll = () => {
             if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) onInput();
         };
         lenis.on('scroll', onScroll);
+        registerStorySnap(() => {
+            clearTimeout(idle);
+            idle = setTimeout(trySnap, IDLE_MS);
+        });
         window.addEventListener('wheel', onInput, { passive: true });
         window.addEventListener('touchstart', onTouchStart, { passive: true });
         window.addEventListener('touchend', onTouchEnd, { passive: true });
@@ -113,6 +117,7 @@ const SmoothScroll = () => {
             window.removeEventListener('touchcancel', onTouchEnd);
             window.removeEventListener('keydown', onKey);
             gsap.ticker.remove(tickerCallback);
+            registerStorySnap(null);
             registerLenis(null);
             lenis.destroy();
         };

@@ -75,4 +75,17 @@ function run(el, { out = false, duration = 0.45, delay = 0 } = {}) {
 }
 
 export const ditherIn = (el, opts) => run(el, { ...opts, out: false });
+
+// Scroll-linked: show `amount` (0..1) of the element through the same dither frames (17 steps;
+// the style is written only when the step changes). 0 hides it.
+export function ditherAt(el, amount) {
+  if (!el) return;
+  const k = Math.round(Math.min(Math.max(amount, 0), 1) * 16);
+  if (el.__ditherK === k) return;
+  if (el.__ditherK === undefined) prepare(el);
+  el.__ditherK = k;
+  el.classList.remove('dither-pre');
+  el.style.visibility = k <= 0 ? 'hidden' : '';
+  setFrame(el, k);
+}
 export const ditherOut = (el, opts) => run(el, { ...opts, out: true });

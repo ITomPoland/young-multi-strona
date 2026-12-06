@@ -3,6 +3,7 @@ import './Header.css';
 import logoYFL from '../../assets/logoyflczarne.avif?format=webp';
 import HamburgerMenuIcon from '../HamburgerMenuIcon/HamburgerMenuIcon';
 import { seekToVh } from '../../lib/tapeSeek';
+import { chapterCode } from '../../lib/tapeClock';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { onHeroPlay } from '../../story/storyReady';
 import { ditherIn } from '../../lib/ditherReveal';
@@ -29,7 +30,7 @@ function Header({ onMenuClick, isMenuOpen, onCloseClick }) {
   const handleLogoClick = () => {
     if (isMenuOpen && onCloseClick) onCloseClick();
     if (window.scrollY <= 1) return;
-    seekToVh(0, { label: `01 · ${t.rail.chapters[0].label}`, glide: 1.5 });
+    seekToVh(0, { label: `${chapterCode(0)} · ${t.rail.chapters[0].label}`, glide: 1.5 });
   };
 
   return (
