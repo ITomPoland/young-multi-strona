@@ -152,15 +152,22 @@
 }
 
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  /* The wrapper makes no box of its own (its parts are all position: fixed): a full-viewport
+     layer in exclusion made the browser read back and blend the whole screen on every frame
+     (~4-5 ms of GPU on an integrated chip). Each part blends on its own instead, the same
+     exclusion over the same backdrop: they never overlap (a label near the head is hidden). */
   .tt-desk {
     --tt-hit: 28px;
     --tt-x: calc(var(--grid-margin) / 2);
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 9992;
+    display: contents;
     pointer-events: none;
     color: #ffffff;
+  }
+
+  .tt-desk > .tt-track,
+  .tt-desk > .tt-readout,
+  .tt-desk .tt-tick {
+    z-index: 9992;
     mix-blend-mode: exclusion;
   }
 }
