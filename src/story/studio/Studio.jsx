@@ -1387,7 +1387,10 @@ export default function Studio({ state }) {
             <mesh geometry={asset.head} material={mats.head} />
             {asset.visor && (
               <>
-                <mesh geometry={asset.visor} material={visorMat} />
+                {/* drawn before the head (three sorts opaque meshes by material age, which put the
+                    head first): in the dive the visor fills the screen and the depth test now
+                    drops the head's pixels behind it, ~11 ms of shading on an integrated GPU */}
+                <mesh geometry={asset.visor} material={visorMat} renderOrder={-1} />
                 <object3D ref={visorAnchor} />
               </>
             )}
