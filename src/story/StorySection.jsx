@@ -8,7 +8,8 @@ import {
   markHeroVideoReady,
   markStoryReady,
   markStoryWarm,
-  markTvWarm
+  markTvWarm,
+  onHeroPlay
 } from './storyReady';
 import { hasWebGL } from './webgl';
 import AlbumsOverlay from './overlays/AlbumsOverlay';
@@ -25,16 +26,21 @@ const StoryCanvas = lazy(() => import('./StoryCanvas'));
 
 // The story canvas starts at the very top of the page and also draws the hero
 // (Multi, the type, the dust): one renderer from the first frame to the end.
-const StorySection = React.forwardRef(function StorySection({ storyVh, startAnimation = false }, ref) {
+const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
   const { lang, t } = useLanguage();
   const stateRef = useRef(null);
   if (!stateRef.current) stateRef.current = createStoryState();
   const slotRef = useRef(null);
   const [webgl] = useState(hasWebGL);
 
-  useEffect(() => {
-    stateRef.current.heroStart = startAnimation;
-  }, [startAnimation]);
+  // the hero starts at PLAY (storyReady), not with the app's render (see Preloader)
+  useEffect(
+    () =>
+      onHeroPlay(() => {
+        stateRef.current.heroStart = true;
+      }),
+    []
+  );
 
   useEffect(() => {
     stateRef.current.lang = lang;
@@ -150,17 +156,13 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
                 className="hero-video-source"
                 aria-hidden="true"
               />
-              {/* the hero's entrance (was on the old hero canvas) */}
-              <motion.div
-                className="story-canvas-intro"
-                initial={{ opacity: 0.01, scale: 1.08 }}
-                animate={startAnimation ? { opacity: 1, scale: 1 } : { opacity: 0.01, scale: 1.08 }}
-                transition={{ duration: 1.35, delay: 0.05, ease: [0.76, 0, 0.24, 1] }}
-              >
+              {/* (under the boot screen, index.html #boot, the canvas already draws the hero:
+                  at PLAY the boot is cut away over the very same picture, no fade) */}
+              <div className="story-canvas-intro">
                 <Suspense fallback={null}>
                   <StoryCanvas storyVh={storyVh} state={stateRef} slotRef={slotRef} />
                 </Suspense>
-              </motion.div>
+              </div>
             </>
           ) : (
             <motion.div className="story-fallback-bg" style={{ opacity: fallbackOpacity }} />
@@ -232,7 +234,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
           <EchoOverlay storyVh={storyVh} state={stateRef} />
 
           {/* === Wayfinding: Hero scroll cue + subtle chapter progress rail === */}
-          <StoryWayfinding storyVh={storyVh} startAnimation={startAnimation} />
+          <StoryWayfinding storyVh={storyVh} />
         </div>
       </section>
 
@@ -240,4 +242,6 @@ const StorySection = React.forwardRef(function StorySection({ storyVh, startAnim
   );
 });
 
-export default StorySection;
+// memo: opening the menu (App state) must not re-render the whole story's DOM tree; that
+// re-render was most of the first open's dropped frames
+export default React.memo(StorySection);

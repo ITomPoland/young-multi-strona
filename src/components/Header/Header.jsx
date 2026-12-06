@@ -1,29 +1,43 @@
-import { motion } from 'framer-motion';
+import { useEffect, useRef } from 'react';
 import './Header.css';
 import logoYFL from '../../assets/logoyflczarne.avif?format=webp';
 import HamburgerMenuIcon from '../HamburgerMenuIcon/HamburgerMenuIcon';
-import { glideTo } from '../../lib/scrollLock';
+import { seekToVh } from '../../lib/tapeSeek';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { onHeroPlay } from '../../story/storyReady';
+import { ditherIn } from '../../lib/ditherReveal';
 
-function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false }) {
+function Header({ onMenuClick, isMenuOpen, onCloseClick }) {
   const { t } = useLanguage();
+  const logoRef = useRef(null);
+  const shopRef = useRef(null);
+  const menuRef = useRef(null);
+
+  // It comes in at PLAY like the rest of the frame: each piece develops through the hero's
+  // Bayer dither, one after another (logo, shop, menu), while YOUNG MULTI locks its tracking.
+  // No React render on those frames (a class and a CSS mask, lib/ditherReveal).
+  useEffect(
+    () =>
+      onHeroPlay(() => {
+        ditherIn(logoRef.current, { delay: 0.55, duration: 0.42 });
+        ditherIn(shopRef.current, { delay: 0.72, duration: 0.42 });
+        ditherIn(menuRef.current, { delay: 0.86, duration: 0.42 });
+      }),
+    []
+  );
 
   const handleLogoClick = () => {
     if (isMenuOpen && onCloseClick) onCloseClick();
     if (window.scrollY <= 1) return;
-    glideTo(0, { duration: 1.5 });
+    seekToVh(0, { label: `01 · ${t.rail.chapters[0].label}`, glide: 1.5 });
   };
 
   return (
-    <motion.header
-      className="header-container"
-      initial={{ y: -60, opacity: 0 }}
-      animate={startAnimation ? { y: 0, opacity: 1 } : { y: -60, opacity: 0 }}
-      transition={{ duration: 0.8, delay: 0.7 }}
-    >
+    <header className="header-container">
       <button
+        ref={logoRef}
         type="button"
-        className="header-logo-btn"
+        className="header-logo-btn dither-pre"
         onClick={handleLogoClick}
         aria-label={t.header.logoAlt}
       >
@@ -32,17 +46,18 @@ function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false 
 
       <nav className="header-actions" aria-label={t.menu.navAria}>
         <a
+          ref={shopRef}
           href="https://sklep.yfl.pl"
           target="_blank"
           rel="noopener noreferrer"
-          className="header-shop-link"
+          className="header-shop-link dither-pre"
           aria-label={t.header.shopAria}
         >
           <span>{t.header.shopLabel}</span>
           <span className="header-shop-arrow" aria-hidden="true">↗</span>
         </a>
 
-        <div className="header-menu-icon-wrapper">
+        <div ref={menuRef} className="header-menu-icon-wrapper dither-pre">
           <HamburgerMenuIcon
             isOpen={isMenuOpen}
             onClick={isMenuOpen ? onCloseClick : onMenuClick}
@@ -51,7 +66,7 @@ function Header({ onMenuClick, isMenuOpen, onCloseClick, startAnimation = false 
           />
         </div>
       </nav>
-    </motion.header>
+    </header>
   );
 }
 

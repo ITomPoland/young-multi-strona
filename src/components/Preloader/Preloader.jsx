@@ -1,149 +1,84 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import './Preloader.css';
-import logoWhite from '../../assets/logoyflbiale.avif?format=webp';
-import { getLoadProgress, whenAppReady } from '../../story/storyReady';
+import { useEffect } from 'react';
+import { getLoadProgress, whenAppReady, playHero } from '../../story/storyReady';
+import { lockScroll, unlockScroll } from '../../lib/scrollLock';
 
-const containerVariants = {
-  initial: { opacity: 1 },
-  exit: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1, delayChildren: 0.2 }
-  }
-};
-
-const blindVariants = {
-  initial: { scaleY: 1 },
-  exit: {
-    scaleY: 0,
-    transition: {
-      duration: 0.9,
-      ease: [0.76, 0, 0.24, 1]
-    }
-  }
-};
-
-// Logo moves up WITH the middle blind
-const logoExitVariant = {
-  initial: { y: 0, opacity: 1 },
-  animate: { y: 0, opacity: 1 },
-  exit: {
-    y: '-120vh',
-    opacity: 1,
-    transition: {
-      duration: 0.9,
-      delay: 0.3,
-      ease: [0.76, 0, 0.24, 1]
-    }
-  }
-};
-
+// The preloader IS the hero's first frame, still loading (index.html #boot: drawn before any
+// JavaScript arrives). The tape rewinds to its start: the hero's frame in the hero's dither,
+// its pixels halving as the work gets done, the VCR counter running back to 0:00:00. This
+// component only feeds it the real progress (fonts, the hero's video, every scene compiled and
+// warmed on the GPU behind it), then asks it to PLAY: the counter lands on 0:00:00, the boot's
+// pixels are the WebGL dither's own, and the live hero takes over the same picture while the
+// boot is cut away over it (playHero: its type develops, Multi moves). Between the two the tape
+// stops on 0:00:00 and asks: with sound / without (the click is the gesture audio needs).
+// onComplete (the app's own render) runs a moment before, under the boot.
 function Preloader({ onComplete }) {
-  const [progress, setProgress] = useState(0);
-
   useEffect(() => {
-    let isCancelled = false;
-    let progressInterval;
+    let cancelled = false;
+    let handedOver = false;
+    let timer = 0;
+    const boot = window.__boot;
 
-    const runSequence = async () => {
-      window.scrollTo(0, 0);
-      document.body.style.overflow = 'hidden';
-      document.documentElement.style.overflow = 'hidden';
-
-      // Keep the blinds closed while fonts, hero video, World, Tower, Studio GPGPU particles,
-      // TvRoom glTFs, and GPU shader/texture warm-up finish so the reveal & hero run smoothly.
-      const minDuration = 950;
-      const start = Date.now();
-      let ready = false;
-      let displayed = 0;
-
-      progressInterval = setInterval(() => {
-        if (isCancelled) return;
-        const elapsed = Date.now() - start;
-        const timeP = Math.min(elapsed / minDuration, 1);
-        const realP = getLoadProgress();
-        // Smoothly follow actual warm-up milestones (never race to 100% before GPU is warm)
-        const target = ready ? 100 : Math.min(96, (timeP * 0.35 + realP * 0.65) * 96);
-        displayed += (target - displayed) * 0.22;
-        if (ready && displayed > 99.4) displayed = 100;
-        setProgress(displayed);
-        if (displayed >= 100) clearInterval(progressInterval);
-      }, 30);
-
-      await Promise.all([
-        document.fonts.ready,
-        new Promise((resolve) => setTimeout(resolve, minDuration)),
-        whenAppReady(7000).then(() => {
-          ready = true;
-        })
-      ]);
-
-      if (isCancelled) return;
-
-      clearInterval(progressInterval);
-      setProgress(100);
-
-      document.body.style.overflow = '';
-      document.documentElement.style.overflow = '';
-      window.scrollTo(0, 0);
-
-      // Give the browser & GPU two clean frames after restoring overflow / finishing warm-up
-      // before kicking off the 5-blind reveal animation so the first reveal frame is 0-hitch.
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      if (isCancelled) return;
-
-      if (onComplete) onComplete();
+    // the page holds still under the boot. Not by overflow: hidden: the scrollbar coming back at
+    // the hand-over narrowed the page, the grid moved and the hero's type was laid out again
+    // (pixel-scanned at new sizes) right on the frames after PLAY
+    window.scrollTo(0, 0);
+    lockScroll();
+    let locked = true;
+    const release = () => {
+      if (!locked) return;
+      locked = false;
+      unlockScroll();
     };
 
-    runSequence();
+    // real progress, never ahead of the work (the boot eases its own counter towards it)
+    timer = setInterval(() => boot?.progress(getLoadProgress()), 60);
+
+    Promise.all([
+      document.fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, 900)), // (the rewind is seen, even when cached)
+      whenAppReady(7000)
+    ]).then(async () => {
+      if (cancelled) return;
+      clearInterval(timer);
+      window.scrollTo(0, 0);
+      // the app's UI starts now, under the boot (its entrance waits ~0.7 s, so none of it shows
+      // yet): its re-render must not land on the frames where Multi starts moving.
+      // (it unmounts this component: from here on the sequence runs to PLAY regardless)
+      handedOver = true;
+      onComplete?.();
+      // ...then STOP + the gate once the frames are steady again (two in a row under 24 ms)
+      await new Promise((resolve) => {
+        const t0 = performance.now();
+        let last = t0;
+        let calm = 0;
+        let frames = 0;
+        const step = (now) => {
+          calm = now - last < 24 ? calm + 1 : 0;
+          last = now;
+          frames += 1;
+          // (at least 4 frames: the app's render lands in the first ones)
+          if ((frames >= 4 && calm >= 2) || now - t0 > 700) resolve();
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      });
+      // the tape is rewound: STOP, and the sound gate (index.html). The pick is PLAY.
+      const onPlay = () => {
+        playHero();
+        release();
+      };
+      if (window.__boot) window.__boot.ready(onPlay);
+      else onPlay();
+    });
 
     return () => {
-      isCancelled = true;
-      if (progressInterval) clearInterval(progressInterval);
-      document.body.style.overflow = '';
-      document.documentElement.style.overflow = '';
+      if (!handedOver) cancelled = true;
+      clearInterval(timer);
+      if (!handedOver) release();
     };
   }, [onComplete]);
 
-  return (
-    <motion.div
-      className="preloader-container"
-      variants={containerVariants}
-      initial="initial"
-      exit="exit"
-    >
-      {/* 5 Vertical Blinds */}
-      <div className="blinds-layer">
-        {[...Array(5)].map((_, i) => (
-          <motion.div
-            key={i}
-            className="blind-col"
-            variants={blindVariants}
-          />
-        ))}
-      </div>
-
-      {/* Content - Logo & Percentage */}
-      <motion.div
-        className="preloader-content"
-        variants={logoExitVariant}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-      >
-        <div className="minimal-logo-wrapper">
-          <img src={logoWhite} className="logo-base" alt="YFL Logo" />
-          <div className="logo-fill-container" style={{ height: `${progress}%` }}>
-            <img src={logoWhite} className="logo-filled" alt="" aria-hidden="true" />
-          </div>
-        </div>
-
-        <div className="minimal-counter">
-          {Math.round(progress)}%
-        </div>
-      </motion.div>
-    </motion.div>
-  );
+  return null;
 }
 
 export default Preloader;

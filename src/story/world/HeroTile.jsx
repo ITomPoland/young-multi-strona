@@ -31,7 +31,6 @@ const FRAG = /* glsl */ `
   uniform sampler2D uPhoto;
   uniform sampler2D uCover;
   uniform float uReveal;
-  uniform float uHover;
   uniform float uTime;
   varying vec2 vUv;
   varying vec3 vRestWorld;
@@ -67,12 +66,13 @@ const FRAG = /* glsl */ `
       col = vec3(0.26, 0.26, 0.25) * (0.75 + n * 0.5) * vShade;
     }
     // alpha tells the post pass what this pixel is: 0.9 = the cover (dithered, but the brush
-    // smears it clean where it passes: Compositor uTileFx), < 0.5 = show raw (phones: the cover
-    // clears by itself, there is no cursor to paint with)
-    float a = mix(1.0, 0.9, coverMask);
-    gl_FragColor = vec4(col, mix(a, 0.04, uHover * coverMask));
+    // smears it clean where it passes, and on hover it develops from the cursor outwards:
+    // Compositor uTileFx / uTileHover)
+    gl_FragColor = vec4(col, mix(1.0, 0.9, coverMask));
   }
 `;
+
+const _p = new THREE.Vector3();
 
 export default function HeroTile({ photo, cover, state }) {
   const meshRef = useRef();
@@ -83,7 +83,6 @@ export default function HeroTile({ photo, cover, state }) {
       uPhoto: { value: photo },
       uCover: { value: cover },
       uReveal: { value: 0 },
-      uHover: { value: 0 },
       uTime: { value: 0 },
       uRestCenter: { value: new THREE.Vector3() },
       uRestSize: { value: new THREE.Vector3(1, 1, 1) }
@@ -91,7 +90,7 @@ export default function HeroTile({ photo, cover, state }) {
     [photo, cover]
   );
 
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const mesh = meshRef.current;
     const mat = matRef.current;
     if (!mesh || !mat) return;
@@ -102,9 +101,17 @@ export default function HeroTile({ photo, cover, state }) {
     mesh.scale.copy(t.scale);
     mat.uniforms.uReveal.value = t.reveal;
     const st = state.current;
+    // hover (phones: once the title has landed, there is no cursor): the clean cover develops
+    // out of the dither from the cursor (phones: from the tile's centre), at its own pace
     const autoClean = st.touch && st.vh > BEATS.textIn[1] + 8 && st.turn < 0.1;
     const target = autoClean || st.hover ? 1 : 0;
-    mat.uniforms.uHover.value += (target - mat.uniforms.uHover.value) * Math.min(1, dt * (autoClean ? 2.5 : 6));
+    const h = st.tileHover ?? 0;
+    const rate = target > h ? (autoClean ? 0.8 : 1.1) : 1.6; // per second
+    st.tileHover = target > h ? Math.min(target, h + dt * rate) : Math.max(target, h - dt * rate);
+    if (autoClean) {
+      _p.copy(t.position).project(camera);
+      st.tileHoverAt = [_p.x * 0.5 + 0.5, _p.y * 0.5 + 0.5];
+    } else st.tileHoverAt = null;
     mat.uniforms.uTime.value += dt;
     mat.uniforms.uRestCenter.value.copy(t.restCenter);
     mat.uniforms.uRestSize.value.copy(t.restSize);

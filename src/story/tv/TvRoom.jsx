@@ -594,7 +594,13 @@ export default function TvRoom({ state }) {
       THREE.MathUtils.lerp(GLASS.y, holdY, out) + p.sy * 0.02 * hold + lift,
       GLASS_Z
     );
-    cam.position.set(_look.x, _look.y, GLASS_Z + d);
+    // out in the room the camera does not just dolly straight back: it drifts a little round
+    // to the side and up, so the cabinet and the room turn against the set (parallax) and the
+    // move reads as one arc. Straight on at the seams (the glass must fill the screen 1:1) and
+    // while reading (the page square to the eye).
+    const swing = out * (1 - read);
+    const yaw = 0.15 * swing;
+    cam.position.set(_look.x + Math.sin(yaw) * d, _look.y + 0.05 * swing * d, GLASS_Z + Math.cos(yaw) * d);
     cam.up.set(0, 1, 0);
     cam.lookAt(_look);
     cam.fov = FOV;

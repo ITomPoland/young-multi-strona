@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { anchorVh, STORY_SCROLL_VH } from '../story.config';
-import { storyVhToScroll } from '../useStoryScroll';
-import { glideTo } from '../../lib/scrollLock';
+import { seekToVh } from '../../lib/tapeSeek';
+import { onHeroPlay } from '../storyReady';
+import { ditherIn } from '../../lib/ditherReveal';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './StoryWayfinding.css';
 
@@ -15,9 +16,23 @@ const CHAPTER_STOPS = [
   { id: 'kontakt', vh: () => anchorVh('kontakt') }
 ];
 
-export default function StoryWayfinding({ storyVh, startAnimation = false }) {
+export default function StoryWayfinding({ storyVh }) {
   const { t } = useLanguage();
   const [activeIdx, setActiveIdx] = useState(0);
+  // It comes in with the hero, at PLAY, through the dither (lib/ditherReveal: a CSS mask, after
+  // the header): no React render and no animation set-up lands on the frames where Multi starts
+  // moving (framer's entrance did: ~150 ms of effects right after the cut). Mounted from the
+  // start, under the boot screen.
+  const cueRef = useRef(null);
+  const railRef = useRef(null);
+  useEffect(
+    () =>
+      onHeroPlay(() => {
+        ditherIn(railRef.current, { delay: 1.0, duration: 0.45 });
+        ditherIn(cueRef.current, { delay: 1.15, duration: 0.5 });
+      }),
+    []
+  );
 
   // Hero scroll prompt fades cleanly as soon as the user starts scrolling
   const cueOpacity = useTransform(storyVh, [0, 6, 22], [1, 0.85, 0]);
@@ -36,21 +51,14 @@ export default function StoryWayfinding({ storyVh, startAnimation = false }) {
 
   const jumpToChapter = (i) => {
     const targetVh = CHAPTER_STOPS[i]?.vh() ?? 0;
-    glideTo(storyVhToScroll(targetVh), { duration: 1.4 });
+    const ch = t.rail.chapters[i];
+    seekToVh(targetVh, { label: ch ? `${String(i + 1).padStart(2, '0')} · ${ch.label}` : '' });
   };
-
-  if (!startAnimation) return null;
 
   return (
     <>
       {/* Subtle on-grid Hero scroll prompt (disappears once scrolling starts) */}
-      <motion.div
-        className="hero-scroll-cue"
-        style={{ opacity: cueOpacity, pointerEvents: cueInteractive }}
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.9, delay: 1.1, ease: [0.22, 1, 0.36, 1] }}
-      >
+      <motion.div ref={cueRef} className="hero-scroll-cue dither-pre" style={{ opacity: cueOpacity, pointerEvents: cueInteractive }}>
         <button
           type="button"
           className="hero-scroll-cue-btn"
@@ -65,13 +73,7 @@ export default function StoryWayfinding({ storyVh, startAnimation = false }) {
       </motion.div>
 
       {/* Desktop vertical chapter rail (01-06) */}
-      <motion.nav
-        className="chapter-rail"
-        aria-label={t.rail.navAria}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.8, delay: 1.15 }}
-      >
+      <nav ref={railRef} className="chapter-rail dither-pre" aria-label={t.rail.navAria}>
         <ol className="chapter-rail-list">
           {t.rail.chapters.map((ch, i) => {
             const isActive = i === activeIdx;
@@ -91,7 +93,7 @@ export default function StoryWayfinding({ storyVh, startAnimation = false }) {
             );
           })}
         </ol>
-      </motion.nav>
+      </nav>
 
       {/* Mobile ultra-thin bottom progress hairline */}
       <div className="mobile-story-progress" aria-hidden="true">

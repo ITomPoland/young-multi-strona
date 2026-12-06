@@ -64,3 +64,19 @@ export function whenAppReady(timeoutMs = 7000) {
   ]);
   return Promise.race([all, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
 }
+
+// PLAY: the hero starts (the video runs, the type develops, the last pixel level clicks in).
+// Kept out of React on purpose: the app's own re-render (header, rail) happens a moment
+// earlier under the boot screen, so nothing heavy lands on the frames where Multi starts moving.
+let heroPlayed = false;
+const heroListeners = new Set();
+export function playHero() {
+  if (heroPlayed) return;
+  heroPlayed = true;
+  heroListeners.forEach((f) => f());
+}
+export function onHeroPlay(f) {
+  if (heroPlayed) f();
+  heroListeners.add(f);
+  return () => heroListeners.delete(f);
+}

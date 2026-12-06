@@ -43,11 +43,15 @@ function useScramble(text, delay = 0, live = false) {
   return out;
 }
 
+// The final text holds the space (invisible), the scramble runs on top of it: the line's
+// size never changes while it resolves (the barrel spaces and centres the tracks by their
+// height: an empty, then glyph-wrapped line made them jump as each one came in)
 function Scramble({ text, delay, live, className, style }) {
   const s = useScramble(text, delay, live);
   return (
-    <span className={className} aria-hidden="true" style={style}>
-      {s}
+    <span className={className} aria-hidden="true" style={{ ...style, position: 'relative' }}>
+      <span style={{ visibility: 'hidden' }}>{text}</span>
+      <span style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>{s}</span>
     </span>
   );
 }

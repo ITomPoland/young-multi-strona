@@ -263,3 +263,7 @@ html.lenis body {
 .lenis.lenis-scrolling iframe {
   pointer-events: none;
 }
+/* hidden until lib/ditherReveal develops it in (the hero's Bayer dither, cell by cell) */
+.dither-pre {
+  visibility: hidden;
+}

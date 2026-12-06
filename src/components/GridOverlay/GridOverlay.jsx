@@ -26,6 +26,8 @@ function useHeaderZone() {
         root.style.setProperty('--header-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
         // the page's real width (100vw counts the scrollbar too): --col is built on it
         root.style.setProperty('--page-w', `${root.clientWidth}px`);
+        // (the boot screen, index.html, waits for the real grid before it sets its display)
+        window.dispatchEvent(new Event('grid:measured'));
       };
       update();
       ro = new ResizeObserver(update);

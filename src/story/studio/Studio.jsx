@@ -99,12 +99,25 @@ const GLSL_PHOTO = /* glsl */ `
 
 const SKIN_VERT = /* glsl */ `
   uniform mat4 uFitM;
+  uniform float uCapR;
+  uniform float uCapOn;
   varying vec3 vWorld;
   varying vec3 vN;
   varying vec3 vHead;
   varying vec3 vHeadN;
   void main() {
     vec4 w = modelMatrix * vec4(position, 1.0);
+    // the capsule's glass (axis = world y): the fur collar and the shoulders reach past it.
+    // Anything beyond R0 is pressed softly in (like fur against a pane), never past R1
+    if (uCapOn > 0.5) {
+      float r = length(w.xz);
+      float R1 = uCapR - 0.014;
+      float R0 = R1 - 0.06;
+      if (r > R0) {
+        float rr = R0 + (R1 - R0) * (1.0 - exp(-(r - R0) / (R1 - R0)));
+        w.xz *= rr / r;
+      }
+    }
     vWorld = w.xyz;
     vN = normalize(mat3(modelMatrix) * normal);
     vHead = (uFitM * vec4(position, 1.0)).xyz;
@@ -713,7 +726,7 @@ export default function Studio({ state }) {
         vertexShader: SKIN_VERT,
         fragmentShader: HEAD_FRAG,
         side: THREE.DoubleSide,
-        uniforms: { ...scan, ...photo, uRim: rim }
+        uniforms: { ...scan, ...photo, uRim: rim, uCapR: { value: CAP_R }, uCapOn: { value: 0 } }
       }),
       frame: new THREE.ShaderMaterial({ vertexShader: HEAD_VERT, fragmentShader: FRAME_FRAG, uniforms: { uRim: rim } }),
       // shared by both lenses (each gets its own uSide)
@@ -1251,6 +1264,7 @@ export default function Studio({ state }) {
     studioState.current.scanY = scanY; // (the capsule's ring runs down with the laser)
     mats.head.uniforms.uScanY.value = scanY;
     mats.head.uniforms.uScanOn.value = scanOn;
+    mats.head.uniforms.uCapOn.value = clinic ? 1 : 0;
     const du = mats.dots.uniforms;
     du.uTime.value = time;
     du.uDpr.value = gl.getPixelRatio();

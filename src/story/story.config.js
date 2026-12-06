@@ -304,8 +304,10 @@ export function chapterProgress(id, storyVh) {
 // Some anchors are a precise beat, not a share of their chapter: "Albumy" lands ON the first
 // album (not between it and the second), "O mnie" on the first sentence with the pad formed.
 const ANCHOR_BEATS = {
+  'nowa-piosenka': () => BEATS.textIn[1] + 12,
   dyskografia: () => FIRST_ALBUM_VH,
-  'o-mnie': () => ABOUT.chapters[0][0] + 20
+  'o-mnie': () => ABOUT.chapters[0][0] + 20,
+  kontakt: () => ECHO.hold[0] + 24
 };
 export function anchorVh(anchorId) {
   if (ANCHOR_BEATS[anchorId]) return ANCHOR_BEATS[anchorId]();
@@ -324,7 +326,9 @@ export function anchorVh(anchorId) {
 export const REST_ZONES = (() => {
   const zones = [[0, 6]]; // the hero
   const [turnStart] = CHAPTER_RANGES.turn;
-  zones.push([BEATS.textIn[1] - 2, turnStart - 20]); // the single
+  // the single: from where its title has fully landed (the letters' debris settles last,
+  // StorySection useDebris: textIn[1] + 12), so a snap never stops on half-formed words
+  zones.push([BEATS.textIn[1] + 12, turnStart - 20]);
   for (let i = 0; i < 5; i++) {
     const at = FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
     zones.push([at, at]); // each album: exactly on it (see ALBUM_MAGNETS)
@@ -332,7 +336,9 @@ export const REST_ZONES = (() => {
   ABOUT.chapters.forEach(([a, b]) => zones.push([a + 14, b - 14])); // each sentence of "o mnie"
   zones.push([ABOUT.stats[0] + 14, ABOUT.out[0]]); // the numbers
   zones.push([MERCH.uiIn[1], MERCH.uiOut[0] - 2]); // the DVD box
-  zones.push([ECHO.hold[0] + 2, ECHO.hold[1] - 6]); // teletext: kontakt
+  // teletext: kontakt, from where the page has finished building (TvRoom: build) and the
+  // camera has settled in to read it (StoryDirector: tvRead ends at hold[0] + 24)
+  zones.push([ECHO.hold[0] + 24, ECHO.hold[1] - 6]);
   zones.push([ECHO.loop, ECHO.end + 100]); // the hero again (the tape wraps round)
   return zones;
 })();

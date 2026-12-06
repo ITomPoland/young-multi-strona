@@ -3,8 +3,9 @@
 // grid (index.css; Shift+G / ?grid shows it) and scaled into the canvas:
 //   - each word's ink (not its glyph box) starts and ends on column lines, on spans that
 //     are symmetric about the centre (Multi stands in the middle of the frame)
-//   - MULTI shares YOUNG's span, or is one column narrower each side when that is what
-//     lets the pair fill the height
+//   - landscape: MULTI is always one column narrower each side than YOUNG (the same span
+//     looked uneven: YOUNG's Y opens wide at the top, MULTI's M stands square, so equal
+//     ink widths read as MULTI being the wider word); portrait: the same span
 //   - between the two words (ink to ink): one gutter
 //   - landscape: the pair is as big as the frame allows from the header row down: YOUNG's
 //     top is level with the header's logo mark (and SHOP / the menu), the pair ends above
@@ -79,11 +80,9 @@ export function renderTypographyCanvas(width, height, grid = readGrid()) {
     //     header row's top line (the logo mark's top) and the bottom of the safe area ===
     const top0 = grid.inkTop ?? grid.top;
     const roomH = grid.bottom - top0;
-    for (let sY = n - (n % 2); sY >= 2; sY -= 2) {
-      for (let sM = sY; sM >= Math.max(2, sY - 2); sM -= 2) {
-        const p = pair(sY, sM);
-        if (p.h <= roomH && (!lock || p.h > lock.h)) lock = p;
-      }
+    for (let sY = n - (n % 2); sY >= 2 && !lock; sY -= 2) {
+      const p = pair(sY, Math.max(2, sY - 2));
+      if (p.h <= roomH) lock = p;
     }
     if (!lock) {
       // (a tiny, very wide window: even two columns are too tall)

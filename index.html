@@ -226,6 +226,33 @@
   }
   </script>
 
+  <!-- THE BOOT (the preloader's first life, before any JavaScript bundle): the tape rewinds to
+       its start. The hero's own first frame in the hero's own dither, its pixels halving as the
+       page loads, down to one level short of the WebGL dither's; at PLAY it is cut away (no fade)
+       over the live hero showing the same frame in the same cells, and the last level clicks in
+       there as the video starts (Compositor: handoff). src/components/Preloader drives it. -->
+  <style>
+    #boot{position:fixed;inset:0;z-index:10001;background:#080a0c;overflow:hidden;pointer-events:none}
+    #boot canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated;image-rendering:crisp-edges}
+    /* the display stands in the grid's safe area (index.css tokens; the header's real height is
+       measured by the app, GridOverlay): every line is set by its ink (alignOsd below) */
+    #boot .boot-osd{position:absolute;inset:calc(var(--header-h,7rem) + var(--zone-gap,1rem)) var(--grid-margin,clamp(1.25rem,3.2vw,4.5rem)) calc(env(safe-area-inset-bottom,0px) + var(--zone-gap,1rem));color:#e4eef2;text-shadow:0 0 .6em rgba(140,217,242,.55),0 1px 0 rgba(0,0,0,.6)}
+    #boot .boot-mode,#boot .boot-label,#boot .boot-counter{visibility:hidden}
+    #boot .boot-mode{position:absolute;left:0;top:0;font:700 clamp(1.4rem,3.2vw,2.6rem)/1 Antonio,'Arial Narrow',sans-serif;letter-spacing:.04em}
+    #boot .boot-read{position:absolute;left:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--grid-gutter,1rem)*.5)}
+    #boot .boot-label{font:500 clamp(.6875rem,.62rem + .18vw,.8125rem)/1 Inter,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c2d6e0;text-shadow:0 0 .4em #080a0c,0 0 1em #080a0c}
+    #boot .boot-counter{font:700 clamp(2.6rem,8vw,7rem)/.82 Antonio,'Arial Narrow',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+    /* the sound gate: on the middle column line (the menu's second vertical), standing on the
+       safe area's bottom edge with the counter; VCR menu lines, teletext inversion on hover */
+    #boot .boot-gate{position:absolute;left:calc((var(--col,0px) + var(--grid-gutter,0px)) * var(--grid-cols,4) / 2);bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--grid-gutter,1rem)*.35);visibility:hidden;pointer-events:auto}
+    #boot .boot-opt{appearance:none;background:none;border:0;margin:0 0 0 -.18em;padding:.06em .18em .02em;font:700 clamp(1.4rem,3.2vw,2.6rem)/1 Antonio,'Arial Narrow',sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#e4eef2;text-shadow:inherit;cursor:pointer;text-align:left;white-space:nowrap}
+    #boot .boot-opt:hover,#boot .boot-opt:focus-visible{background:#c2d6e0;color:#080a0c;text-shadow:none;outline:none}
+    #boot .boot-opt.is-picked{background:#c2d6e0;color:#080a0c;text-shadow:none}
+    #boot .boot-opt span{margin-left:.3em}
+    /* PLAY: the picture is cut over to the live hero (no fade); the display dithers off it */
+    #boot.is-cut{background:transparent}
+    #boot.is-cut canvas{display:none}
+  </style>
   <!-- The crawler / no-JS text below is visually hidden until it is needed: React replaces it on
        mount, and without JavaScript the <noscript> rule shows it as a plain page. -->
   <style>
@@ -237,11 +264,318 @@
       .seo-fallback h1,.seo-fallback h2{font-family:Antonio,Anton,sans-serif;text-transform:uppercase;letter-spacing:.04em;line-height:1.1}
       .seo-fallback a{color:#fff}
       body{background:#111;margin:0}
+      #boot{display:none}
     </style>
   </noscript>
 </head>
 
 <body>
+  <div id="boot" aria-hidden="true">
+    <canvas></canvas>
+    <div class="boot-osd">
+      <span class="boot-mode">◀◀ REW</span>
+      <span class="boot-read">
+        <span class="boot-label">LOST MEDIA · YFL</span>
+        <span class="boot-counter">0:32:20</span>
+      </span>
+      <div class="boot-gate" role="group">
+        <button type="button" class="boot-opt" data-sound="1">&#9654;<span>Z dźwiękiem</span></button>
+        <button type="button" class="boot-opt" data-sound="0">&#9654;<span>Bez dźwięku</span></button>
+      </div>
+    </div>
+  </div>
+  <script>
+  (function () {
+    var root = document.getElementById('boot');
+    if (!root) return;
+    var cv = root.querySelector('canvas');
+    var ctx = cv.getContext('2d');
+    var modeEl = root.querySelector('.boot-mode');
+    var countEl = root.querySelector('.boot-counter');
+    // the tape's end = the story's length in vh (story.config STORY_SCROLL_VH): 1 vh = 1 s
+    var TAPE = 1940;
+    // the WebGL dither's cell: max(2.2, 2.7 * dpr) device px (heroShaders) = ~2.7 CSS px
+    var dpr = window.devicePixelRatio || 1;
+    var CELL = Math.max(2.2, 2.7 * dpr) / dpr;
+    var STEPS = 6; // 2.7 * 2^6 = ~173 px pixels at the start
+    // heroShaders applyDigitalDither: 3 levels over 4 tones, bayer 4x4, contrast smoothstep
+    var D = [8, 10, 12], M = [40, 70, 80], H = [194, 214, 224];
+    var mix = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    var TONE_RGB = [D, mix(D, M, 2 / 3), mix(M, H, 1 / 3), H];
+    var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    var EN = /^\/eng/.test(location.pathname);
+    var gate = root.querySelector('.boot-gate');
+    var opts = root.querySelectorAll('.boot-opt');
+    var labelEl = root.querySelector('.boot-label');
+    if (EN) {
+      opts[0].lastChild.textContent = 'With sound';
+      opts[1].lastChild.textContent = 'Without sound';
+      gate.setAttribute('aria-label', 'Sound');
+    } else gate.setAttribute('aria-label', 'Dźwięk');
+
+    // the display's elements come and go through the hero's own 4x4 Bayer dither (a CSS mask
+    // stepping through 17 frames; src/lib/ditherReveal.js reuses these frames for the header)
+    var FRAMES = (function () {
+      var c = document.createElement('canvas');
+      c.width = c.height = 4;
+      var x = c.getContext('2d');
+      var out = [];
+      for (var k = 0; k <= 16; k++) {
+        x.clearRect(0, 0, 4, 4);
+        x.fillStyle = '#000';
+        for (var i = 0; i < 16; i++) if (BAYER[i] < k) x.fillRect(i % 4, (i / 4) | 0, 1, 1);
+        out.push('url(' + c.toDataURL() + ')');
+      }
+      return out;
+    })();
+    window.__ditherFrames = FRAMES;
+    function dither(el, out, dur, delay, done) {
+      var tile = 2.7 * 4;
+      var r = el.getBoundingClientRect();
+      var st = el.style;
+      st.webkitMaskSize = st.maskSize = tile + 'px ' + tile + 'px';
+      st.webkitMaskPosition = st.maskPosition = (-r.left % tile) + 'px ' + (-r.top % tile) + 'px';
+      st.webkitMaskImage = st.maskImage = FRAMES[out ? 16 : 0];
+      st.visibility = 'visible';
+      var start = performance.now() + delay;
+      (function step(now) {
+        var t = Math.min(Math.max((now - start) / dur, 0), 1);
+        var k = Math.round((out ? 1 - t : t) * 16);
+        st.webkitMaskImage = st.maskImage = k >= 16 ? 'none' : FRAMES[k];
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          if (out) st.visibility = 'hidden';
+          if (done) done();
+        }
+      })(performance.now());
+    }
+    var img = new Image();
+    var ready = false;
+    var level = -1;
+    var src = document.createElement('canvas');
+    var sctx = src.getContext('2d', { willReadFrequently: true });
+
+    function draw(k) {
+      if (!ready) return;
+      level = k;
+      var W = window.innerWidth, Hh = window.innerHeight;
+      var cell = CELL * Math.pow(2, k);
+      var cols = Math.ceil(W / cell), rows = Math.ceil(Hh / cell);
+      // (anchored bottom-left, like gl_FragCoord: the final level lands on the shader's cells)
+      cv.width = cols; cv.height = rows;
+      cv.style.width = cols * cell + 'px'; cv.style.height = rows * cell + 'px';
+      src.width = cols; src.height = rows;
+      // "cover" crop of the stacked poster's colour half (960 x 640), as the shader does
+      var mw = img.naturalWidth, mh = img.naturalHeight / 2;
+      var cw = cols * cell, ch = rows * cell;
+      var s = Math.max(W / mw, Hh / mh); // (the viewport's cover scale, not the canvas')
+      var sw = cw / s, sh = ch / s;
+      // (the canvas runs past the top / right edge by under a cell: keep the viewport centred)
+      var cx = mw / 2 - (W / 2) / s, cy = mh / 2 - (ch - Hh / 2) / s;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(img, cx, cy, sw, sh, 0, 0, cols, rows);
+      var px = sctx.getImageData(0, 0, cols, rows).data;
+      // Multi's matte (the poster's lower half): he is dithered with a touch more contrast
+      sctx.drawImage(img, cx, cy + mh, sw, sh, 0, 0, cols, rows);
+      var mt = sctx.getImageData(0, 0, cols, rows).data;
+      var out = ctx.createImageData(cols, rows);
+      var o8 = out.data;
+      for (var y = 0; y < rows; y++) {
+        var by = ((rows - 1 - y) & 3) * 4;
+        var vy = ((y + 0.5) * cell - (ch - Hh)) / Hh - 0.5;
+        for (var x = 0; x < cols; x++) {
+          var i = (y * cols + x) * 4;
+          var l = (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+          var t = Math.min(Math.max((l - 0.035) / 0.645, 0), 1);
+          var c = t * t * (3 - 2 * t) + (mt[i] > 92 ? 0.03 : 0);
+          var q = Math.floor(Math.min(Math.max(c * 3 + (BAYER[by + (x & 3)] / 16 - 0.5) * 0.88, 0), 3));
+          // the film's vignette (heroShaders: FILM), on the dithered tone like the shader
+          var vx = ((x + 0.5) * cell) / W - 0.5;
+          var r = Math.sqrt(vx * vx * 1.3225 + vy * vy * 1.1025);
+          var v = Math.min(Math.max((r - 0.45) / 0.83, 0), 1);
+          var k = 1 - 0.24 * (v * v * (3 - 2 * v));
+          o8[i] = TONE_RGB[q][0] * k; o8[i + 1] = TONE_RGB[q][1] * k; o8[i + 2] = TONE_RGB[q][2] * k; o8[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(out, 0, 0);
+    }
+
+    function tc(v) {
+      var s = Math.max(0, Math.round(v)), m = Math.floor(s / 60);
+      return Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+    }
+
+    var t0 = performance.now();
+    var target = 0, shown = 0, playing = false, cutDone = false, raf = 0;
+    function tick(now) {
+      raf = requestAnimationFrame(tick);
+      if (playing) return;
+      // until the app reports real progress the tape creeps (it is never stuck on 0)
+      var creep = Math.min((now - t0) / 4000, 1) * 0.12;
+      var goal = Math.max(target, creep);
+      shown += (goal - shown) * 0.07;
+      countEl.textContent = tc(TAPE * (1 - shown));
+      // (never below level 1: the last level is the live hero's)
+      var k = Math.max(1, Math.min(STEPS, Math.ceil((1 - shown) * STEPS - 0.001)));
+      if (k !== level) draw(k);
+      if (modeIn) modeEl.style.visibility = Math.floor(now / 330) % 2 ? 'hidden' : 'visible';
+    }
+    // the cut: the picture goes in one frame (the canvas under it shows the same one); the VCR
+    // display stays on the live picture a beat, then dithers off it piece by piece
+    function cut() {
+      if (cutDone) return;
+      cutDone = true;
+      root.classList.add('is-cut');
+      gate.style.pointerEvents = 'none';
+      if (performance.mark) performance.mark('boot:cut');
+      var picked = root.querySelector('.boot-opt.is-picked');
+      dither(modeEl, true, 300, 420);
+      if (picked) dither(picked, true, 300, 560);
+      dither(labelEl, true, 260, 640);
+      dither(countEl, true, 340, 700, remove);
+    }
+    function remove() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+      if (root.parentNode) root.parentNode.removeChild(root);
+      window.__boot = null;
+    }
+    function onResize() { if (level >= 0) draw(level); if (shownOsd) alignOsd(); }
+
+    // --- the display, set on the grid by its INK (as everything on the site: lib/inkMetrics):
+    //   the mode's cap line on the safe area's top edge, the counter's and the gate's baselines on
+    //   its bottom edge, every line's first letter on its column line. A zero-size inline box sits
+    //   exactly on its line's baseline; the canvas gives the ink's left edge and cap height.
+    var mctx = document.createElement('canvas').getContext('2d');
+    function fontOf(el) {
+      var cs = getComputedStyle(el);
+      return cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    }
+    function inkLeft(el, text) {
+      mctx.font = fontOf(el);
+      return mctx.measureText(text).actualBoundingBoxLeft; // > 0: ink starts left of the pen
+    }
+    function capH(el) {
+      mctx.font = fontOf(el);
+      return mctx.measureText('H').actualBoundingBoxAscent;
+    }
+    function baselineY(el) {
+      var p = document.createElement('span');
+      p.style.cssText = 'display:inline-block;width:0;height:0;vertical-align:baseline;';
+      el.appendChild(p);
+      var y = p.getBoundingClientRect().top;
+      el.removeChild(p);
+      return y;
+    }
+    var osd = root.querySelector('.boot-osd');
+    var readEl = root.querySelector('.boot-read');
+    function alignOsd() {
+      [modeEl, readEl, labelEl, countEl, gate].forEach(function (el) { el.style.translate = ''; });
+      opts[0].style.translate = opts[1].style.translate = '';
+      var box = osd.getBoundingClientRect();
+      // the mode: cap line on the top edge, ink on the left line
+      var my = box.top - (baselineY(modeEl) - capH(modeEl));
+      modeEl.style.translate = inkLeft(modeEl, modeEl.textContent) + 'px ' + my + 'px';
+      // the counter: baseline on the bottom edge (the label rides with it)
+      readEl.style.translate = '0 ' + (box.bottom - baselineY(countEl)) + 'px';
+      labelEl.style.translate = inkLeft(labelEl, labelEl.textContent) + 'px 0';
+      countEl.style.translate = inkLeft(countEl, countEl.textContent) + 'px 0';
+      // the gate: the last line's baseline on the bottom edge, each line's ink on the column line
+      gate.style.translate = '0 ' + (box.bottom - baselineY(opts[1])) + 'px';
+      for (var i = 0; i < 2; i++) {
+        var pad = parseFloat(getComputedStyle(opts[i]).paddingLeft) + parseFloat(getComputedStyle(opts[i]).marginLeft);
+        opts[i].style.translate = (inkLeft(opts[i], '\u25B6') - pad) + 'px 0';
+      }
+    }
+    // shown once the fonts are in and the app has measured the real grid (or after a while)
+    var fontsIn = false, gridIn = false, shownOsd = false, modeIn = false;
+    function maybeShow() {
+      if (shownOsd || !fontsIn || !gridIn) return;
+      shownOsd = true;
+      alignOsd();
+      dither(modeEl, false, 360, 0, function () { modeIn = !playing; });
+      dither(labelEl, false, 300, 120);
+      dither(countEl, false, 380, 160);
+    }
+    window.addEventListener('grid:measured', function () {
+      gridIn = true;
+      if (shownOsd) alignOsd();
+      else maybeShow();
+    });
+    setTimeout(function () { gridIn = true; maybeShow(); }, 2500);
+
+    img.onload = function () { ready = true; draw(level < 0 ? STEPS : level); };
+    img.src = '/hero-poster-stacked.jpg';
+    window.addEventListener('resize', onResize);
+    raf = requestAnimationFrame(tick);
+    var onFonts = function () { fontsIn = true; maybeShow(); };
+    (document.fonts && document.fonts.load ? Promise.all([document.fonts.load('700 40px Antonio'), document.fonts.load('500 12px Inter')]) : Promise.resolve())
+      .then(onFonts, onFonts);
+    setTimeout(onFonts, 1500);
+
+    window.__boot = {
+      progress: function (p) { target = Math.min(Math.max(p, 0), 0.97); },
+      // the app is ready: the tape is rewound (level 1, 0:00:00, STOP) and the sound gate comes
+      // up. The pick is the gesture that may start audio; then PLAY: onPlay starts the hero and
+      // the compositor calls cut() once it has drawn this frame (a timeout if it never does)
+      ready: function (onPlay) {
+        if (playing) return;
+        playing = true;
+        if (performance.mark) performance.mark('boot:ready');
+        if (level !== 1) draw(1);
+        countEl.textContent = tc(0);
+        if (!shownOsd) { fontsIn = gridIn = true; maybeShow(); }
+        modeIn = false; // (the mode stops blinking: the tape is stopped)
+        modeEl.textContent = '\u25A0 STOP';
+        modeEl.style.visibility = 'visible';
+        alignOsd();
+        root.removeAttribute('aria-hidden');
+        gate.style.visibility = 'visible';
+        opts[0].style.visibility = opts[1].style.visibility = 'hidden';
+        dither(opts[0], false, 380, 60);
+        dither(opts[1], false, 380, 190);
+        var picked = false;
+        function pick(e) {
+          if (picked) return;
+          picked = true;
+          var btn = e.currentTarget;
+          var on = btn.getAttribute('data-sound') === '1';
+          // the choice, for the sound design: the click is the gesture that unlocks audio
+          window.__sound = { on: on };
+          if (on) {
+            try {
+              var AC = window.AudioContext || window.webkitAudioContext;
+              if (AC) { window.__audioCtx = window.__audioCtx || new AC(); window.__audioCtx.resume(); }
+            } catch (err) { /* no audio: carry on silent */ }
+          }
+          try { sessionStorage.setItem('ym-sound', on ? '1' : '0'); } catch (err) { /* private mode */ }
+          if (performance.mark) performance.mark('boot:play');
+          var other = btn === opts[0] ? opts[1] : opts[0];
+          dither(other, true, 220, 0);
+          btn.classList.add('is-picked');
+          modeEl.textContent = '\u25B6 PLAY';
+          modeEl.style.translate = inkLeft(modeEl, modeEl.textContent) + 'px ' + modeEl.style.translate.split(' ')[1];
+          // the VCR confirms: the pick blinks twice, then the tape runs
+          var n = 0;
+          var blink = setInterval(function () {
+            n++;
+            btn.style.visibility = n % 2 ? 'hidden' : 'visible';
+            if (n >= 4) {
+              clearInterval(blink);
+              btn.style.visibility = 'visible';
+              if (onPlay) onPlay(on);
+              setTimeout(cut, 1500);
+            }
+          }, 70);
+        }
+        opts[0].addEventListener('click', pick);
+        opts[1].addEventListener('click', pick);
+      },
+      cut: cut,
+      remove: remove
+    };
+  })();
+  </script>
   <div id="root">
     <div class="seo-fallback">
       <header>

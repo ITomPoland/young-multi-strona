@@ -1,4 +1,4 @@
-import { forwardRef, useState } from 'react';
+import { forwardRef, memo, useState } from 'react';
 import './Hero.css';
 import { hasWebGL } from '../../story/webgl';
 
@@ -29,4 +29,4 @@ const Hero = forwardRef(function Hero(_props, ref) {
   );
 });
 
-export default Hero;
+export default memo(Hero);

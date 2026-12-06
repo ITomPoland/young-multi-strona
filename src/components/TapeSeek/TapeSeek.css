@@ -1,0 +1,67 @@
+/* The tape winding (TapeSeek.jsx). Over the story, under the header and the menu: the
+   header stays crisp above the noise, like a player's chrome. */
+.tape-seek {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  pointer-events: auto; /* (the page is held still while the tape winds) */
+  cursor: progress;
+}
+
+.tape-seek__noise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* the on-screen display, on the grid: the mode on the safe area's top-left, the counter
+   standing on its bottom edge */
+.tape-seek__osd {
+  position: absolute;
+  inset: var(--safe-top) var(--grid-margin) var(--safe-bottom);
+  color: #e4eef2;
+  text-shadow: 0 0 0.6em rgba(140, 217, 242, 0.55), 0 1px 0 rgba(0, 0, 0, 0.6);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tape-seek__mode {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(1.4rem, 3.2vw, 2.6rem);
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.tape-seek__readout {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--grid-gutter) * 0.5);
+}
+
+.tape-seek__counter {
+  font-family: var(--font-title);
+  font-weight: 700;
+  font-size: clamp(2.6rem, 8vw, 7rem);
+  line-height: 0.82;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.tape-seek__label {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c2d6e0;
+  text-shadow: 0 0 0.4em #080a0c, 0 0 1em #080a0c;
+}

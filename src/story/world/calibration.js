@@ -208,7 +208,9 @@ export const GLSL_PULSE = /* glsl */ `
 export const TOWER = {
   x: 0,
   z: (WALL_Z + 1.5) / 2, // centre of the room box (back wall -> front wall at z = 1.5)
-  radius: 4.45, // encloses the whole room incl. the wall slab
+  // encloses the whole room incl. the wall slab: its back corners sit at r ≈ 4.48 (at 4.45 they
+  // poked through the skin as a thin vertical line next to the wound)
+  radius: 4.56,
   bottom: -14,
   top: 40 // above the last repeated panel (TOWER_PANELS)
 };

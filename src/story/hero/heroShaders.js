@@ -185,6 +185,8 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
   uniform float uTileFx;    // S3: the hero's brush paints the single's cover clean (pixels marked alpha 0.9)
+  uniform vec3 uTileHover;  // S3 hover: xy = where it develops from (UV), z = 0..1 how far
+  uniform float uCellK;     // dither cell scale: 2 for the first beat after the preloader (its last level), then 1
   varying vec2 vUv;
 
   const float ZERO = 128.0 / 255.0;
@@ -243,7 +245,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     #undef vUv
     gWaveUv = menuWaveWarp(vUv, uRes.x / max(uRes.y, 1.0));
     #define vUv gWaveUv
-    float cellPx = max(2.2, 2.7 * uDpr);
+    float cellPx = max(2.2, 2.7 * uDpr) * uCellK;
     vec2 cellCoord = floor(gl_FragCoord.xy / cellPx);
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
     float aspect = uRes.x / max(uRes.y, 1.0);
@@ -306,7 +308,18 @@ export const COMPOSITE_FRAG = /* glsl */ `
       vec2 tv = (tt.rg - ZERO) * 2.0;
       float te = clamp(tt.b, 0.0, 1.0);
       float m = smoothstep(0.04, 0.42, te) * uTileFx;
-      if (m > 0.001) {
+      // hover: the clean cover develops out of the dither from the cursor, cell by cell (a
+      // Bayer-ordered front, the same grain as the dither), its edge catching the grout's light
+      float hv = uTileHover.z;
+      float hoverRim = 0.0;
+      if (hv > 0.001) {
+        vec2 dq = (vUv - uTileHover.xy) * vec2(aspect, 1.0);
+        float R = hv * hv * (3.0 - 2.0 * hv) * 1.15;
+        float ahead = length(dq) + bayer4x4(cellCoord) * 0.14 - R;
+        m = max(m, (1.0 - step(0.0, ahead)) * uTileFx);
+        hoverRim = exp(-abs(ahead) * 38.0) * step(hv, 0.995) * uTileFx;
+      }
+      if (m > 0.001 || hoverRim > 0.001) {
         vec2 off = -tv * (0.06 * te + 0.03 * te * te);
         vec2 ch = (length(tv) > 0.001 ? normalize(tv) : vec2(1.0, 0.0)) * 0.007 * te;
         vec3 rs = vec3(
@@ -317,6 +330,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
         // the stain's rim catches a little light (the grout's glow)
         float rim = smoothstep(0.04, 0.16, te) * (1.0 - smoothstep(0.16, 0.36, te));
         col = mix(col, min(rs, vec3(1.0)) + vec3(0.55, 0.75, 0.85) * rim * 0.18, m);
+        col += vec3(0.55, 0.75, 0.85) * hoverRim * 0.35;
       }
     }
 
@@ -343,11 +357,22 @@ export const COMPOSITE_FRAG = /* glsl */ `
     float textShadow = 0.0;
     vec3 textCol = vec3(0.0);
     float textBehind = 1.0 - uTextFront;
-    float textVis = uHero * uTextReveal * (1.0 - smoothstep(0.03, 0.30, tr));
+    // (it comes in through the dither, cell by cell in Bayer order, not by transparency)
+    float textGate = uTextReveal > 0.999 ? 1.0 : step(bayer4x4(cellCoord) + 0.0001, uTextReveal);
+    float textVis = uHero * textGate * (1.0 - smoothstep(0.03, 0.30, tr));
     if (textVis > 0.001) {
-      vec2 textUv = clamp(vUv + textParallax + smudgeOffset * 0.9, vec2(0.0), vec2(1.0));
+      // PLAY on a VCR: the picture's tracking locks. Bands of rows (3 dither cells high) are
+      // thrown sideways, new each tape tick, by an amount that dies away as the type develops
+      float lockJ = (1.0 - uTextReveal) * (1.0 - uTextReveal);
+      float band = floor(cellCoord.y / 3.0);
+      float tick = floor(uTime * 24.0);
+      float throwN = hash(vec2(band, tick)) - 0.5;
+      float throwOn = step(0.45, hash(vec2(band * 1.7, tick + 3.0)));
+      float trackOff = throwN * throwOn * 0.11 * lockJ;
+      vec2 textUv = clamp(vUv + textParallax + smudgeOffset * 0.9 + vec2(trackOff, 0.0), vec2(0.0), vec2(1.0));
       vec2 dofText = vec2(0.0018, 0.0018 * aspect);
-      vec2 textChroma = (length(vel) > 0.001 ? normalize(vel) : vec2(1.0, 0.0)) * (0.009 * energy);
+      vec2 textChroma = (length(vel) > 0.001 ? normalize(vel) : vec2(1.0, 0.0)) * (0.009 * energy)
+        + vec2(0.014 * lockJ, 0.0); // (the channels split while it locks)
       float tSoft = (
         texture2D(tText, textUv).a * 0.40 +
         texture2D(tText, clamp(textUv + vec2(dofText.x, dofText.y), vec2(0.0), vec2(1.0))).a * 0.15 +
@@ -362,7 +387,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
       float ditherBit = step(bayer4x4(cellCoord), 0.78);
       vec3 textDigital = vec3(0.86, 0.92, 0.95) * mix(0.78, 1.0, ditherBit);
       vec3 textLiquid = vec3(tR * 1.05, tSoft * 0.98, tB * 1.08);
-      textCol = mix(textDigital, textLiquid, revealMask);
+      textCol = mix(textDigital, textLiquid, max(revealMask, lockJ * 0.85));
       textShadow = texture2D(tText, clamp(textUv + vec2(-0.005, 0.008), vec2(0.0), vec2(1.0))).a * textVis * 0.42;
 
       col *= 1.0 - textShadow * textBehind;

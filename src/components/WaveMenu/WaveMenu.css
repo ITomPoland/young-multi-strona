@@ -12,9 +12,18 @@
 
 /* off-screen copy that fills the type measurements' caches before the first open */
 .wm--prewarm {
-  visibility: hidden;
+  /* painted (not visibility: hidden): the glyphs at poster size get rasterised now; it is
+     under the preloader and nearly transparent, and gone two frames later */
+  opacity: 0.002;
   pointer-events: none;
   z-index: -1;
+}
+.wm--prewarm .wm-panel {
+  clip-path: none;
+}
+.wm--prewarm .wm-item__text {
+  transform: none;
+  transition: none;
 }
 
 /* the dithered wave (drawn one pixel per cell, scaled up crisp) */
@@ -41,21 +50,23 @@
    MenuPoster places every word in it by the columns: see MenuPoster.jsx. */
 .wm-poster {
   position: absolute;
+  /* the last line's caps a gutter above the label line (.wm-footer) */
   top: var(--safe-top);
-  bottom: calc(var(--safe-bottom) + 2.2rem);
+  bottom: calc(var(--safe-bottom) + var(--fs-label) + var(--grid-gutter));
   left: var(--grid-margin);
   right: var(--grid-margin);
 }
 
+/* the small labels: one line standing on the safe area's bottom edge (baseline on it), on
+   the columns: the language on column 1, the credits on the middle column line (the
+   poster's second vertical: where O MNIE and KONTAKT start) */
 .wm-footer {
   position: absolute;
   left: var(--grid-margin);
   right: var(--grid-margin);
   bottom: var(--safe-bottom);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  height: var(--fs-label);
+  line-height: 1;
   font-family: var(--font-ui);
   font-size: var(--fs-label);
   letter-spacing: 0.08em;
@@ -72,16 +83,28 @@
 
 .wm-lang,
 .wm-credits {
+  position: absolute;
+  /* Inter at line-height 1: the baseline sits 0.865em below the line box's top, so a 1em
+     box set this low puts the baseline exactly on the footer's (the safe area's) bottom */
+  top: 0.135em;
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.55rem;
+}
+
+.wm-lang {
+  left: 0;
+}
+
+.wm-credits {
+  left: calc((var(--col) + var(--grid-gutter)) * var(--grid-cols) / 2);
 }
 
 .wm-lang-btn {
   appearance: none;
   background: none;
   border: 0;
-  padding: 0.15rem 0;
+  padding: 0 0 0.15rem; /* (room for the underline below, none above: caps on the line) */
   margin: 0;
   font: inherit;
   font-weight: 500;

@@ -293,7 +293,9 @@ export default function Compositor({ state }) {
         uNoFilm: { value: 0 },
         uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
         uWave2: { value: new THREE.Vector3(0, 0, 0) },
-        uTileFx: { value: 0 }
+        uTileFx: { value: 0 },
+        uTileHover: { value: new THREE.Vector3(0.5, 0.5, 0) },
+        uCellK: { value: 1 }
       }
     });
     const compScene = new THREE.Scene();
@@ -474,6 +476,11 @@ export default function Compositor({ state }) {
   const buf = useMemo(() => new THREE.Vector2(), []);
   const trailState = useRef({ read: null, write: null });
   const textReveal = useRef(0);
+  // THE HAND-OVER from the boot screen (index.html #boot). The boot stops one pixel level short
+  // of the dither's own and, at PLAY, is cut away (no fade) on a frame where this canvas shows
+  // the very same picture: the same cells (2x), the video's first frame. Then the last level
+  // clicks in here, live, as Multi starts to move: the preloader's rhythm runs on into the hero.
+  const handoff = useRef({ fromBoot: typeof window !== 'undefined' && !!window.__boot, t0: -1, frames: 0, cut: false });
   const loupeStr = useRef(0);
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
@@ -515,7 +522,14 @@ export default function Compositor({ state }) {
       markHeroVideoReady();
     }
     if (video) {
-      if (tr > 0.48) {
+      if (!s.heroStart) {
+        // under the preloader the tape stands on its first frame: the boot screen (index.html)
+        // shows that very frame (the poster) in this dither, and PLAY starts it (heroStart)
+        if (!video.paused) video.pause();
+        if (video.currentTime > 0.04 && !video.seeking) video.currentTime = 0;
+        // (a paused video's texture does not follow a seek by itself)
+        else if (media.videoTex && !video.seeking) media.videoTex.needsUpdate = true;
+      } else if (tr > 0.48) {
         if (!video.paused) video.pause();
       } else if (video.paused && videoReady) {
         video.play().catch(() => {});
@@ -554,7 +568,12 @@ export default function Compositor({ state }) {
     const pointerActive = p.activeFrames > 0 || brushMoving ? 1 : 0;
     if (p.activeFrames > 0) p.activeFrames--;
 
-    textReveal.current += ((s.heroStart ? 1 : 0) - textReveal.current) * 0.06;
+    // (a straight ramp: the shader turns it into a Bayer-ordered develop of the type)
+    const dtR = Math.min(delta ?? 1 / 60, 0.05);
+    textReveal.current = s.heroStart ? Math.min(1, textReveal.current + dtR / 0.9) : Math.max(0, textReveal.current - dtR / 0.5);
+    const H = handoff.current;
+    if (s.heroStart && H.t0 < 0) H.t0 = time;
+    const cellK = H.fromBoot && (H.t0 < 0 || time - H.t0 < 0.34) ? 2 : 1;
 
     // --- 1. trail ---
     const ts = trailState.current;
@@ -633,6 +652,7 @@ export default function Compositor({ state }) {
         hu.tVideo.value = mediaTex;
         hu.uParallax.value.set(p.parallaxX, p.parallaxY);
         hu.uTextReveal.value = textReveal.current;
+        hu.uCellK.value = 1;
         hu.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
         hu.uDustOn.value = 0;
         hu.uClean.value = 0;
@@ -717,6 +737,7 @@ export default function Compositor({ state }) {
     u.tVideo.value = mediaTex;
     u.uParallax.value.set(p.parallaxX, p.parallaxY);
     u.uTextReveal.value = textReveal.current;
+    u.uCellK.value = cellK;
     u.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
     u.uDustOn.value = dustOn ? 1 : 0;
     u.uClean.value = s.clean;
@@ -743,12 +764,21 @@ export default function Compositor({ state }) {
     loupeStr.current += (loupeTarget - loupeStr.current) * 0.14;
     u.uLoupe.value.set(p.x, p.y, loupeStr.current, 0.115);
     u.uTileFx.value = tileFx;
+    // the hover's develop: from the brush (it trails the cursor softly), phones from the tile
+    const hAt = s.tileHoverAt;
+    u.uTileHover.value.set(hAt ? hAt[0] : p.x, hAt ? hAt[1] : p.y, s.tileHover ?? 0);
     // the menu's wave bends the picture ahead of its edge
     u.uWave.value.set(waveState.x, waveState.y, waveState.R, waveState.amp);
     u.uWave2.value.set(waveState.on, waveState.t, waveState.band);
 
     gl.setRenderTarget(null);
     gl.render(passes.compScene, passes.orthoCam);
+
+    // the boot goes once this canvas has drawn the hero's first frame twice (presented)
+    if (s.heroStart && H.fromBoot && !H.cut && ++H.frames >= 2) {
+      H.cut = true;
+      requestAnimationFrame(() => window.__boot?.cut());
+    }
   }, 1);
 
   return null;

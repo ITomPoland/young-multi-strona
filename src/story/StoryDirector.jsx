@@ -309,7 +309,9 @@ export default function StoryDirector({ storyVh, state }) {
     // upright frame being blown up to cover the 4:3 glass. The screen's own aspect at the seam.
     s.tvAspectA = vhReal >= ECHO.seam ? THREE.MathUtils.lerp(aspect, Math.max(aspect, 4 / 3), smooth(0.02, 0.5, s.tvPull)) : aspect;
     // once teletext is on, the camera leans in so the page is big enough to read on wide screens
-    s.tvRead = smooth(ECHO.hold[0] - 4, ECHO.hold[0] + 24, vhReal);
+    // (it starts before the pull-back has quite finished: the camera turns round from going
+    // back to going in without a dead stop in between)
+    s.tvRead = smooth(ECHO.hold[0] - 16, ECHO.hold[0] + 24, vhReal);
     const offStudio = vhReal >= ECHO.seam && s.tvChan >= 0.999;
     s.studioOn = !offStudio && (vhReal >= REVEAL.switch || (s.studioOn && (s.studioU ?? 0) > 0.0015));
     s.revBulge = smooth(REVEAL.switch, REVEAL.pull[0] + 16, vhReal); // the picture turns into glass

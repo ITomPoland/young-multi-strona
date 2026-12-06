@@ -73,6 +73,15 @@ function currentChapter() {
   return id;
 }
 
+// one throwaway pass of the wave's per-pixel loop (the first open no longer pays for its JIT)
+function warmDither() {
+  const cols = 120;
+  const rows = 80;
+  const img = new ImageData(cols, rows);
+  drawDither(img, cols, rows, 7, 0, 0, 400, 0, 0.1, BAND);
+  blobPath(0, 0, 300, 0, 0.1, 0);
+}
+
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function WaveMenu({ isOpen, onClose }) {
@@ -317,10 +326,16 @@ export default function WaveMenu({ isOpen, onClose }) {
 
   if (!mounted) {
     if (!prewarm) return null;
+    // (kept for two painted frames: the big glyphs get rasterised and the dither's loop warms
+    // up now, under the preloader, not on the first open)
+    const endPrewarm = () => {
+      warmDither();
+      requestAnimationFrame(() => requestAnimationFrame(() => setPrewarm(false)));
+    };
     return (
       <div className="wm wm--prewarm" aria-hidden="true">
         <nav className="wm-panel">
-          <MenuPoster items={menuItems} currentId={null} onPick={() => {}} onLayout={() => setPrewarm(false)} vw={view.vw} vh={view.vh} />
+          <MenuPoster items={menuItems} currentId={null} onPick={() => {}} onLayout={endPrewarm} vw={view.vw} vh={view.vh} />
         </nav>
       </div>
     );
