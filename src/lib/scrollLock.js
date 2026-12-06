@@ -10,8 +10,12 @@ const block = (e) => {
   if (e.cancelable) e.preventDefault();
 };
 const blockKeys = (e) => {
-  const tag = e.target?.tagName;
-  if (KEYS.has(e.key) && tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+  const el = e.target;
+  const tag = el?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+  // Allow Space to activate focused buttons (e.g. boot sound gate, modal close/controls)
+  if (e.key === ' ' && el?.closest?.('button, [role="button"]')) return;
+  if (KEYS.has(e.key)) e.preventDefault();
 };
 
 export function registerLenis(instance) {

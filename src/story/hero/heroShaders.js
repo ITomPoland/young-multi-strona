@@ -530,8 +530,9 @@ export const COMPOSITE_FRAG = /* glsl */ `
         float zCurve = sqrt(max(1.0 - rn * rn, 0.0));
         float magScale = mix(0.54, 0.88, pow(rn, 2.2));
         vec2 magUv = uLoupe.xy + lDelta * magScale;
-        vec2 rDir = lDelta / max(length(lDelta), 0.0004);
-        float disp = (0.002 + 0.011 * pow(rn, 2.6)) * uLoupe.z;
+        // Isotropic (aspect-corrected) dispersion concentrated near the curved rim so fine print in the center stays razor-sharp
+        vec2 rDir = normalize(lMetric + vec2(0.00001)) * vec2(1.0 / aspect, 1.0);
+        float disp = 0.0085 * pow(rn, 3.0) * uLoupe.z;
         vec3 lensRgb = vec3(
           texture2D(tScene, clamp(magUv + rDir * disp, vec2(0.001), vec2(0.999))).r,
           texture2D(tScene, clamp(magUv, vec2(0.001), vec2(0.999))).g,

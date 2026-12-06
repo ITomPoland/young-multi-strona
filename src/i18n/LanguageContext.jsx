@@ -69,15 +69,30 @@ export function LanguageProvider({ children }) {
 
   const t = TRANSLATIONS[route.lang] || TRANSLATIONS.pl;
 
-  // Keep <html lang>, <title>, and <meta name="description"> synced to the active language
+  // Keep <html lang>, <title>, <meta>, canonical, and Open Graph synced to active language & route
   useEffect(() => {
     document.documentElement.lang = t.htmlLang;
+    const setMeta = (selector, value) => {
+      const el = document.querySelector(selector);
+      if (el && value) el.setAttribute('content', value);
+    };
+    const isEng = route.lang === 'eng';
+    const origin = window.location.origin;
+    const title = route.isHome ? t.meta.title : t.meta.notFoundTitle;
+    document.title = title;
+    setMeta('meta[name="description"]', t.meta.description);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', t.meta.description);
+    setMeta('meta[property="og:locale"]', isEng ? 'en_US' : 'pl_PL');
+    setMeta('meta[name="twitter:title"]', title);
+    setMeta('meta[name="twitter:description"]', t.meta.description);
     if (route.isHome) {
-      document.title = t.meta.title;
-      const desc = document.querySelector('meta[name="description"]');
-      if (desc) desc.setAttribute('content', t.meta.description);
+      const canonicalHref = `${origin}/${route.lang}`;
+      setMeta('meta[property="og:url"]', canonicalHref);
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (canonical) canonical.setAttribute('href', canonicalHref);
     }
-  }, [route.isHome, t]);
+  }, [route.isHome, route.lang, t]);
 
   const setLang = useCallback(
     (nextLang) => {
@@ -88,6 +103,11 @@ export function LanguageProvider({ children }) {
         window.history.pushState(null, '', nextUrl);
         setRoute({ isHome: true, lang: nextLang, canonicalPath: `/${nextLang}` });
       } else {
+        // Keep 404 URL prefix synchronized with the active language (/pl/... <-> /eng/...)
+        const path = window.location.pathname || '/';
+        const rest = path.replace(/^\/(pl|eng|en)(?=\/|$)/, '');
+        const nextUrl = `/${nextLang}${rest.startsWith('/') ? rest : `/${rest}`}${window.location.search}${window.location.hash}`;
+        window.history.replaceState(null, '', nextUrl);
         setRoute((prev) => ({ ...prev, lang: nextLang }));
       }
     },

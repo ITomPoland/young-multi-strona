@@ -107,11 +107,11 @@ function StoryCanvas({ storyVh, state, slotRef }) {
   return (
     <>
       <div ref={wrapRef} className="story-canvas-wrap" aria-hidden="true">
-        {contextLost ? (
-          <div className="story-fallback-bg" />
-        ) : (
-          /* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
-             scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */
+        {contextLost && <div className="story-fallback-bg" style={{ zIndex: 2 }} />}
+        {/* Keep <Canvas> mounted while contextLost so webglcontextrestored can fire and recover */}
+        <div style={{ width: '100%', height: '100%', visibility: contextLost ? 'hidden' : 'visible' }}>
+          {/* offsetSize: measure the layout box, NOT the transformed one (the hero entrance
+              scales this wrapper 1.08 -> 1; a scaled measure would offset the whole frame) */}
           <Canvas
             resize={{ offsetSize: true }}
             flat
@@ -133,7 +133,7 @@ function StoryCanvas({ storyVh, state, slotRef }) {
             <Compositor state={state} />
             <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : DITHER_MIN_DPR} />
           </Canvas>
-        )}
+        </div>
       </div>
       {PERF_ON && <PerfHud state={state} />}
     </>

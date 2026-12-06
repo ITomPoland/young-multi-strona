@@ -10,6 +10,7 @@ const GLIDE_MAX_VH = 120; // up to this far: an ordinary glide
 
 let handler = null;
 let busy = false;
+let pending = null;
 
 // TapeSeek registers itself here; it calls done() once the picture is back
 export function registerTapeSeek(fn) {
@@ -27,7 +28,11 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 
 // label: the chapter's name for the counter (optional)
 export function seekToVh(vh, { label = '', glide = 1.4 } = {}) {
-  if (busy) return;
+  if (busy) {
+    // Queue the latest rapid chapter click instead of silently dropping it
+    pending = { vh, label, glide };
+    return;
+  }
   const from = scrollToStoryVh(window.scrollY);
   const dist = Math.abs(vh - from);
   if (dist < 0.5) return;
@@ -40,5 +45,15 @@ export function seekToVh(vh, { label = '', glide = 1.4 } = {}) {
     return;
   }
   busy = true;
-  handler({ from, to: vh, label, done: () => (busy = false) });
+  handler({
+    from,
+    to: vh,
+    label,
+    done: () => {
+      busy = false;
+      const next = pending;
+      pending = null;
+      if (next) seekToVh(next.vh, { label: next.label, glide: next.glide });
+    }
+  });
 }

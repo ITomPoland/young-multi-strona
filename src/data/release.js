@@ -17,13 +17,13 @@ export const LATEST_RELEASE = {
   youtubeUrl: 'https://www.youtube.com/watch?v=KMQQtlTJvMo',
   smartLink: 'https://yfl.lnk.to/ZAKAZDYMRA2EM',
   platforms: [
-    { id: 'spotify', name: 'Spotify', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' },
+    { id: 'spotify', name: 'Spotify', url: 'https://open.spotify.com/album/0iCigoQ7ouq3U8IqmxKmQc' },
     {
       id: 'apple',
       name: 'Apple Music',
       url: 'https://music.apple.com/pl/album/za-ka%C5%BCdym-ra2em-single/6836876495'
     },
     { id: 'ytmusic', name: 'YouTube Music', url: 'https://music.youtube.com/watch?v=KMQQtlTJvMo' },
-    { id: 'tidal', name: 'Tidal', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
+    { id: 'smartlink', name: 'Tidal / All', url: 'https://yfl.lnk.to/ZAKAZDYMRA2EM' }
   ]
 };

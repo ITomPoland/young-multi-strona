@@ -5,6 +5,7 @@ import { FIRST_ALBUM_VH, ALBUM_STEP_VH, REVEAL, albumFocus } from '../story.conf
 import { storyVhToScroll } from '../useStoryScroll';
 import { requestOpen, requestClose } from '../sceneState';
 import { glideTo, lockScroll, unlockScroll } from '../../lib/scrollLock';
+import { subscribeCloseAlbum } from '../../lib/modalState';
 import { inkLeftEm } from '../../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
 import { cssColor } from '../world/albumColor';
@@ -224,10 +225,38 @@ export default function AlbumsOverlay({ storyVh, state }) {
     };
   }, [state]);
 
+  const openerRef = useRef(null);
+
+  const close = useCallback(({ restoreFocus = true } = {}) => {
+    if (!state.current.scene?.target) {
+      setOpen(-1);
+      return;
+    }
+    requestClose(state.current);
+    unlockScroll();
+    setOpen(-1);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        const saved = openerRef.current;
+        const fallback = indexRef.current?.querySelector('.story-albums-open');
+        const targetEl = saved?.isConnected ? saved : fallback;
+        targetEl?.focus({ preventScroll: true });
+        openerRef.current = null;
+      });
+    } else {
+      openerRef.current = null;
+    }
+  }, [state]);
+
+  const handleSceneClose = useCallback(() => close({ restoreFocus: true }), [close]);
+
+  // Menu/Header navigation explicitly closes any open album (even within openSlack)
+  useEffect(() => subscribeCloseAlbum(() => close({ restoreFocus: false })), [close]);
+
   useMotionValueEvent(storyVh, 'change', (v) => {
     // the page moved anyway while a scene was open (menu jump, focus): let it go
     // (measured from the album it settles on, with room for the distance it was off at the click)
-    if (open >= 0 && Math.abs(v - openVh.current) > openSlack.current) close();
+    if (open >= 0 && Math.abs(v - openVh.current) > openSlack.current) close({ restoreFocus: false });
     const f = albumFocus(v);
     const i = Math.round(f);
     // only name an album while the camera is (almost) on it
@@ -251,6 +280,13 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
   const openAlbum = useCallback((e) => {
     if (focus < 0 || open >= 0) return;
+    const activeEl = document.activeElement;
+    openerRef.current =
+      activeEl instanceof HTMLElement &&
+      activeEl !== document.body &&
+      !e.currentTarget.classList.contains('story-albums-hit')
+        ? activeEl
+        : null;
     const frame = e.currentTarget.closest('.story-sticky')?.getBoundingClientRect();
     let x = 0.2;
     let y = 0;
@@ -272,12 +308,6 @@ export default function AlbumsOverlay({ storyVh, state }) {
     if (Math.abs(storyVh.get() - at) > 1) glideTo(storyVhToScroll(at), { duration: 0.9 });
     setOpen(i);
   }, [focus, open, state, storyVh]);
-
-  const close = useCallback(() => {
-    requestClose(state.current);
-    unlockScroll();
-    setOpen(-1);
-  }, [state]);
 
   // never leave the page locked if the overlay goes away while open
   useEffect(() => () => {
@@ -353,7 +383,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
     </motion.div>
     {/* outside the list's layer: it must never inherit the list's fade (opened as it fades) */}
-    <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={close} />}</AnimatePresence>
+    <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={handleSceneClose} />}</AnimatePresence>
     </>
   );
 }

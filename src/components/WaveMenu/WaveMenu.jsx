@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { lockScroll, unlockScroll, jumpTo, glideTo } from '../../lib/scrollLock';
+import { setMenuModalOpen, requestCloseAlbum } from '../../lib/modalState';
 import { soundCue } from '../../audio/sound';
 import { anchorVh } from '../../story/story.config';
 import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
@@ -221,12 +222,20 @@ export default function WaveMenu({ isOpen, onClose }) {
       requestAnimationFrame(() => glideTo(y));
     };
 
+    const hadTarget = Boolean(target);
+
     const end = () => {
       s.phase = 'closed';
       waveState.on = 0;
       gsap.ticker.remove(draw);
+      setMenuModalOpen(false);
       setMounted(false);
-      document.querySelector('.hamburger-menu-icon')?.focus({ preventScroll: true });
+      requestAnimationFrame(() => {
+        if (hadTarget) return;
+        const albumClose = document.querySelector('.album-scene-close');
+        if (albumClose) albumClose.focus({ preventScroll: true });
+        else document.querySelector('.hamburger-menu-icon')?.focus({ preventScroll: true });
+      });
     };
 
     if (reducedMotion()) {
@@ -250,6 +259,7 @@ export default function WaveMenu({ isOpen, onClose }) {
         lockedRef.current = true;
         lockScroll();
       }
+      setMenuModalOpen(true);
       setView({ vw: window.innerWidth, vh: window.innerHeight });
       setCurrentId(currentChapter());
       setMounted(true);
@@ -267,23 +277,24 @@ export default function WaveMenu({ isOpen, onClose }) {
     if (!mounted) return undefined;
     const onKey = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onClose();
         return;
       }
       if (e.key === 'Tab' && rootRef.current) {
-        const inner = [...rootRef.current.querySelectorAll('a[href], button:not(:disabled)')];
+        const inner = [...rootRef.current.querySelectorAll('a[href], button:not(:disabled)')].filter(
+          (el) => el.offsetParent !== null
+        );
         const closeBtn = document.querySelector('.hamburger-menu-icon');
         const focusables = closeBtn ? [...inner, closeBtn] : inner;
         if (!focusables.length) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === rootRef.current)) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
+        e.preventDefault();
+        const idx = focusables.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? idx <= 0 ? focusables.length - 1 : idx - 1
+          : idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1;
+        focusables[next].focus();
       }
     };
     const onResize = () => {
@@ -291,10 +302,10 @@ export default function WaveMenu({ isOpen, onClose }) {
       setupCanvas();
       if (st.current.phase === 'open') draw();
     };
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('resize', onResize);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', onResize);
     };
   }, [mounted, onClose, setupCanvas, draw]);
@@ -308,6 +319,7 @@ export default function WaveMenu({ isOpen, onClose }) {
     () => () => {
       st.current.tween?.kill();
       gsap.ticker.remove(draw);
+      setMenuModalOpen(false);
       if (lockedRef.current) unlockScroll();
     },
     [draw]
@@ -321,6 +333,7 @@ export default function WaveMenu({ isOpen, onClose }) {
 
   const pick = useCallback(
     (item) => {
+      requestCloseAlbum();
       targetRef.current = item;
       onClose();
     },

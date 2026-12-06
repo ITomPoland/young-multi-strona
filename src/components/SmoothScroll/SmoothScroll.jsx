@@ -70,9 +70,9 @@ const SmoothScroll = () => {
         const onScroll = () => {
             const y = window.scrollY;
             // (the snap's own glide does not change which way the user was going)
-            // (nor does a jump: the endless loop's wrap moves the page up by the whole story)
+            // (nor does the endless loop's ±1900vh wrap jump — fast timeline scrubs >=60vh DO update dir)
             const dy = Math.abs(y - lastY);
-            if (!snapping && dy > 0.5 && dy < storyVhToScroll(60)) dir = y > lastY ? 1 : -1;
+            if (!snapping && dy > 0.5 && dy < storyVhToScroll(1500)) dir = y > lastY ? 1 : -1;
             lastY = y;
             clearTimeout(idle);
             idle = setTimeout(trySnap, IDLE_MS);
@@ -84,6 +84,13 @@ const SmoothScroll = () => {
                 lenis.scrollTo(lenis.animatedScroll, { immediate: true, force: true });
             }
         };
+        // Capture phase: cancel any active snap BEFORE Lenis reads the incoming wheel delta,
+        // and immediately flip `dir` so a single opposite impulse always takes control.
+        const onWheel = (e) => {
+            if (isScrollLocked()) return;
+            if (Math.abs(e.deltaY) > 0.5) dir = e.deltaY > 0 ? 1 : -1;
+            onInput();
+        };
         const onTouchStart = () => {
             touching += 1;
             onInput();
@@ -94,18 +101,25 @@ const SmoothScroll = () => {
             idle = setTimeout(trySnap, IDLE_MS + 200); // let the native momentum start
         };
         const onKey = (e) => {
-            if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) onInput();
+            if (isScrollLocked()) return;
+            if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') {
+                dir = -1;
+                onInput();
+            } else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ' || e.key === 'End') {
+                dir = 1;
+                onInput();
+            }
         };
         lenis.on('scroll', onScroll);
         registerStorySnap(() => {
             clearTimeout(idle);
             idle = setTimeout(trySnap, IDLE_MS);
         });
-        window.addEventListener('wheel', onInput, { passive: true });
+        window.addEventListener('wheel', onWheel, { passive: true, capture: true });
         window.addEventListener('touchstart', onTouchStart, { passive: true });
         window.addEventListener('touchend', onTouchEnd, { passive: true });
         window.addEventListener('touchcancel', onTouchEnd, { passive: true });
-        window.addEventListener('keydown', onKey);
+        window.addEventListener('keydown', onKey, true);
 
         const tickerCallback = (time) => {
             lenis.raf(time * 1000);
@@ -117,11 +131,11 @@ const SmoothScroll = () => {
         return () => {
             clearTimeout(idle);
             setSnapping(false);
-            window.removeEventListener('wheel', onInput);
+            window.removeEventListener('wheel', onWheel, true);
             window.removeEventListener('touchstart', onTouchStart);
             window.removeEventListener('touchend', onTouchEnd);
             window.removeEventListener('touchcancel', onTouchEnd);
-            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('keydown', onKey, true);
             gsap.ticker.remove(tickerCallback);
             registerStorySnap(null);
             registerLenis(null);

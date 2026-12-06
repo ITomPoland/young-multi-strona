@@ -614,12 +614,21 @@ export default function NotFound() {
         </div>
       )}
 
-      {/* Accessible screen-reader + keyboard controls mirroring the CRT Teletext */}
+      {/* Accessible screen-reader + keyboard controls mirroring every CRT Teletext target */}
       <nav className="nf-sr" aria-label="404">
         <h1>404 — {t.notFound.message}</h1>
         <a href={homeHref}>{t.notFound.cta}</a>
         <a href="https://sklep.yfl.pl/" target="_blank" rel="noopener noreferrer">
           SKLEP.YFL.PL
+        </a>
+        <a href="https://www.instagram.com/youngmulti/" target="_blank" rel="noopener noreferrer">
+          Instagram
+        </a>
+        <a href="https://www.youtube.com/channel/UCiP6-9NHJ36BCxUWL-gNKYg" target="_blank" rel="noopener noreferrer">
+          YouTube
+        </a>
+        <a href="https://open.spotify.com/artist/5CkZIA3WpaEFxp0wSjMzRI" target="_blank" rel="noopener noreferrer">
+          Spotify
         </a>
         <button type="button" onClick={toggleLang}>
           {lang === 'pl' ? 'ENG' : 'PL'}

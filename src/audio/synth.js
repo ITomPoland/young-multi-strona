@@ -82,11 +82,94 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
 
   function stopMotion() {
     if (motion) glide(motion.g.gain, 0, 0.14, 0.001);
+    if (laser) glide(laser.g.gain, 0, 0.12, 0.001);
+  }
+
+  // Tactile mechanical plastic DVD case flip / hinge open-close sound
+  function dvdAction(action = 'flip', on = true) {
+    const t = ctx.currentTime;
+    // 1. Crisp polypropylene latch click
+    microTick(action === 'open' ? 0.085 : 0.065, action === 'open' ? (on ? 1750 : 1250) : 1450);
+    // 2. Short hollow plastic body thump / hinge whoosh
+    const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    const f0 = action === 'open' ? (on ? 210 : 165) : (on ? 190 : 150);
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(62, t + 0.095);
+    lp.type = 'lowpass';
+    lp.frequency.value = action === 'open' ? 520 : 420;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.085, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(uiBus);
+    if (reverbInput) {
+      const rv = ctx.createGain();
+      rv.gain.value = 0.28;
+      g.connect(rv);
+      rv.connect(reverbInput);
+    }
+    osc.start(t);
+    osc.stop(t + 0.12);
+    osc.onended = () => {
+      osc.disconnect();
+      lp.disconnect();
+      g.disconnect();
+    };
+  }
+
+  // Subtle clinical laser scan hum during Clinic S6 scan pass (890..940 vh)
+  let laser = null;
+  function ensureLaser() {
+    if (laser) return laser;
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    const bp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    const g2 = ctx.createGain();
+    o1.type = 'sine';
+    o2.type = 'triangle';
+    o1.frequency.value = 220;
+    o2.frequency.value = 440;
+    bp.type = 'bandpass';
+    bp.frequency.value = 520;
+    bp.Q.value = 2.4;
+    g2.gain.value = 0.18;
+    g.gain.value = 0;
+    o1.connect(bp);
+    o2.connect(g2);
+    g2.connect(bp);
+    bp.connect(g);
+    g.connect(sfxBus);
+    if (reverbInput) {
+      const rv = ctx.createGain();
+      rv.gain.value = 0.38;
+      g.connect(rv);
+      rv.connect(reverbInput);
+    }
+    o1.start();
+    o2.start();
+    laser = { o1, o2, bp, g };
+    return laser;
+  }
+
+  function setLaser(amt = 0, scanPos = 0.5) {
+    if (!laser && amt < 0.03) return;
+    const l = ensureLaser();
+    const lvl = amt < 0.02 ? 0 : Math.min(1, amt) * 0.026;
+    glide(l.g.gain, lvl, amt > 0.02 ? 0.12 : 0.18, 0.001);
+    glide(l.bp.frequency, 360 + scanPos * 620, 0.12, 0.01);
+    glide(l.o1.frequency, 195 + scanPos * 85, 0.14, 0.01);
+    glide(l.o2.frequency, 390 + scanPos * 170, 0.14, 0.01);
   }
 
   return {
     hover: () => {},
     barrel: () => microTick(0.055, 1100),
+    dvdAction,
     teletext: (kind) => {
       if (kind === 'copy') {
         microTick(0.08, 1600);
@@ -96,6 +179,7 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
       }
     },
     setMotion,
+    setLaser,
     stopMotion
   };
 }

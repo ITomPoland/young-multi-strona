@@ -112,12 +112,24 @@ export default function InvertedShowroom({ state }) {
 
     const onDown = (e) => {
       if ((state.current.studioJourney ?? state.current.dvdJourney ?? 0) < 0.7) return;
-      if (e.target && e.target.closest && e.target.closest('a, button, .story-merch-dock, .header-container, .tape-timeline')) return;
+      if (
+        e.target &&
+        e.target.closest &&
+        e.target.closest(
+          'a, button, input, [role="slider"], .merch-bar, .tt-desk, .tt-track, .tt-mob, .header-container, .wm, .album-scene'
+        )
+      ) {
+        return;
+      }
       dragging = true;
       axisLock = e.pointerType === 'touch' ? null : 'spin';
       startX = lastX = e.clientX;
       startY = lastY = e.clientY;
-      if (axisLock === 'spin' && state.current.merchDrag) state.current.merchDrag.active = true;
+      if (axisLock === 'spin') {
+        if (state.current.merchDrag) state.current.merchDrag.active = true;
+        document.body.classList.add('is-merch-dragging');
+        window.getSelection?.()?.removeAllRanges?.();
+      }
     };
 
     const onMove = (e) => {
@@ -127,7 +139,10 @@ export default function InvertedShowroom({ state }) {
         const ady = Math.abs(e.clientY - startY);
         if (adx < 6 && ady < 6) return;
         axisLock = adx >= ady ? 'spin' : 'scroll';
-        if (axisLock === 'spin' && state.current.merchDrag) state.current.merchDrag.active = true;
+        if (axisLock === 'spin') {
+          if (state.current.merchDrag) state.current.merchDrag.active = true;
+          document.body.classList.add('is-merch-dragging');
+        }
       }
       if (axisLock !== 'spin') return;
       const dx = e.clientX - lastX;
@@ -146,6 +161,7 @@ export default function InvertedShowroom({ state }) {
       if (!dragging) return;
       dragging = false;
       axisLock = null;
+      document.body.classList.remove('is-merch-dragging');
       if (state.current.merchDrag) state.current.merchDrag.active = false;
     };
 
@@ -155,6 +171,7 @@ export default function InvertedShowroom({ state }) {
     window.addEventListener('pointercancel', onUp, { passive: true });
     return () => {
       void dom;
+      document.body.classList.remove('is-merch-dragging');
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);

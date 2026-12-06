@@ -482,6 +482,12 @@
   align-items: center;
   gap: 0.85em;
   color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+body.is-album-open .tt-mob {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tt-mob-num,
@@ -497,7 +503,7 @@
 
 .tt-mob-num {
   font-variant-numeric: tabular-nums;
-  opacity: 0.6;
+  opacity: 0.86;
 }
 
 .tt-mob-name {

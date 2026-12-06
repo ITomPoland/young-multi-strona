@@ -103,8 +103,8 @@ export default function TapeSeek() {
           cancelAnimationFrame(raf);
           raf = 0;
           unlockScroll();
-          job.done();
           setJob(null);
+          requestAnimationFrame(() => job.done());
         }
       }
     };

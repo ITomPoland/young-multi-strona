@@ -65,7 +65,7 @@ export function createScrollDriver(api) {
   }
 
   // Smoothly crossfade the 3 section song beds (Discography S5 stays bed-silent so albums shine!)
-  function updateSectionBeds(av, s) {
+  function updateSectionBeds(av, s, dt = 1 / 60) {
     const room = spatialState.room;
     const h = bedTargets['bed-hero'];
     const c = bedTargets['bed-clinic'];
@@ -78,8 +78,11 @@ export function createScrollDriver(api) {
 
     if (room === 'tiled') {
       // Hero S0-S2: Red Alabaster placed 3D behind the tiled back wall!
-      const preBurstDuck = 1 - smooth(BEATS.burst - 26, BEATS.burst - 2, av);
-      const afterBurstOff = 1 - smooth(BEATS.burst - 4, BEATS.burst + 14, av);
+      // Between ECHO.land (1895) and ECHO.loop (1900) the camera has already landed back in Hero
+      // before scroll wraps; clamp effective hero vh to 0 there so bed-hero never dips to 0.
+      const heroAv = av >= ECHO.land ? 0 : av;
+      const preBurstDuck = 1 - smooth(BEATS.burst - 26, BEATS.burst - 2, heroAv);
+      const afterBurstOff = 1 - smooth(BEATS.burst - 4, BEATS.burst + 14, heroAv);
       h.gain = 0.48 * Math.min(preBurstDuck * 0.65 + 0.35, afterBurstOff);
       h.hpHz = 32;
       h.lpHz = lerp(1500, 2400, s);
@@ -136,7 +139,7 @@ export function createScrollDriver(api) {
       h.rolloff = 0.6;
     }
 
-    music.setBeds(bedTargets);
+    music.setBeds(bedTargets, dt);
   }
 
   // Asymmetric `at` (forward) and `atBack` (backward) triggers!
@@ -205,7 +208,7 @@ export function createScrollDriver(api) {
     if (hit !== activeSnippet) {
       activeSnippet = hit;
       snippetDwell = 0;
-      if (!hit && music.current()) music.stop(0.32);
+      if (!hit && music.current()) music.stop(0.18);
     }
     if (hit) {
       const pos = hit.anchor ? getAnchorPos(hit.anchor, hit.albumIdx) : null;
@@ -296,11 +299,14 @@ export function createScrollDriver(api) {
       glide(comp.ratio, lerp(3, 6, s), 0.2, 0.01);
     }
 
-    // Subtle spatial camera-motion breath (only while moving)
+    // Subtle spatial camera-motion breath (only while moving) + Clinic laser scan sweep (890..940 vh)
     synth.setMotion(moving ? s : 0, moving ? spatialState.towerVel : 0);
+    const scan = spatialState.revScan ?? 0;
+    const laserOn = spatialState.room === 'clinic' && scan > 0.02 && scan < 0.98 && moving;
+    synth.setLaser?.(laserOn ? Math.sin(scan * Math.PI) : 0, scan);
 
     updateFx(av);
-    updateSectionBeds(av, s);
+    updateSectionBeds(av, s, dt);
     updateShots(prevAv, av, s, now);
     updateSnippets(av, dt, s);
     ensureChapter(av);

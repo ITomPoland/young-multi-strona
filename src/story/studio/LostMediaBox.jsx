@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomConfig';
+import { isReducedMotion } from '../../lib/reducedMotion';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
@@ -59,8 +60,22 @@ function drawBarcode(ctx, x, y, w, h, color) {
 
 // The booklet's copy follows the page language (/pl or /eng)
 const BOOKLET_COPY = {
-  pl: { header: 'OŚRODEK TERAPII WSPOMNIEŃ // BOOKLET', more: '—   + POZOSTAŁE NAGRANIA (11.12.2026)' },
-  eng: { header: 'MEMORY THERAPY CENTRE // BOOKLET', more: '—   + MORE TRACKS (11.12.2026)' }
+  pl: {
+    header: 'OŚRODEK TERAPII WSPOMNIEŃ // BOOKLET',
+    subtitle: 'WSPOMNIENIA I EMOCJE  ·  YOUNG MULTI  ·  2026',
+    more: '—   + POZOSTAŁE NAGRANIA (11.12.2026)',
+    warnLabel: '! UWAGA',
+    warnBody: 'SKONSULTUJ SIĘ Z LEKARZEM, [UTAJNIONO]',
+    origin: 'YOUNG FAMILY LABEL · POLSKA'
+  },
+  eng: {
+    header: 'MEMORY THERAPY CENTRE // BOOKLET',
+    subtitle: 'MEMORIES AND EMOTIONS  ·  YOUNG MULTI  ·  2026',
+    more: '—   + MORE TRACKS (11.12.2026)',
+    warnLabel: '! WARNING',
+    warnBody: 'CONSULT A DOCTOR, MR. [REDACTED]',
+    origin: 'YOUNG FAMILY LABEL · POLAND'
+  }
 };
 
 // Small print in Inter (the site's UI face), titles in Antonio: no Courier anywhere
@@ -122,45 +137,47 @@ function buildCaseDetails(logoImg, lang) {
   bctx.fillStyle = 'rgba(220, 236, 242, 0.55)';
   bctx.font = `500 17px ${UI_FONT}`;
   bctx.letterSpacing = '2px';
-  bctx.fillText('MEMORIES AND EMOTIONS  ·  YOUNG MULTI  ·  2026', 64, 222);
+  bctx.fillText(copy.subtitle, 64, 222);
   bctx.letterSpacing = '0px';
 
   bctx.fillStyle = 'rgba(140, 217, 242, 0.35)';
   bctx.fillRect(64, 248, 640, 2);
 
+  // Matches the official physical back cover tracklist (incl. 14 AK47) + released singles
   const tracks = [
     '01  RED ALABASTER (INTRO)',
     '02  ZA KAŻDYM RA2EM (FEAT. JULA)',
     '06  POWER UP',
     '12  MŁODY MANSON',
+    '14  AK47',
     '19  GDZIE MÓJ DOM?',
     copy.more
   ];
   tracks.forEach((t, i) => {
-    bctx.fillStyle = i < 5 ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
-    bctx.font = i < 5 ? '700 32px "Antonio", sans-serif' : `600 20px ${UI_FONT}`;
-    bctx.fillText(t, 64, 332 + i * 68);
+    bctx.fillStyle = i < 6 ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
+    bctx.font = i < 6 ? '700 30px "Antonio", sans-serif' : `600 19px ${UI_FONT}`;
+    bctx.fillText(t, 64, 318 + i * 62);
     bctx.fillStyle = 'rgba(220, 236, 242, 0.10)';
-    bctx.fillRect(64, 352 + i * 68, 640, 1);
+    bctx.fillRect(64, 336 + i * 62, 640, 1);
   });
 
   bctx.fillStyle = '#b91c22';
   bctx.fillRect(64, 832, 220, 44);
   bctx.fillStyle = '#ffffff';
   bctx.font = `700 19px ${UI_FONT}`;
-  bctx.fillText('! WARNING', 86, 861);
+  bctx.fillText(copy.warnLabel, 86, 861);
   bctx.fillStyle = '#eef5f8';
   bctx.fillRect(284, 832, 420, 44);
   bctx.fillStyle = '#0b0e11';
-  bctx.font = `600 16px ${UI_FONT}`;
-  bctx.fillText('CONSULT A DOCTOR, MR. [REDACTED]', 302, 860);
+  bctx.font = `600 15px ${UI_FONT}`;
+  bctx.fillText(copy.warnBody, 298, 860);
 
   drawBarcode(bctx, 64, 928, 220, 66, 'rgba(232, 242, 246, 0.8)');
   bctx.fillStyle = 'rgba(220, 236, 242, 0.55)';
   bctx.font = `500 16px ${UI_FONT}`;
   bctx.letterSpacing = '2px';
   bctx.textAlign = 'right';
-  bctx.fillText('YOUNG FAMILY LABEL · POLAND', 704, 982);
+  bctx.fillText(copy.origin, 704, 982);
 
   return { spine: makeTex(cSpine), booklet: makeTex(cBook) };
 }
@@ -364,35 +381,36 @@ export default function LostMediaBox({ state }) {
 
   const cdRadius = DVD_W * 0.41; // 1.93 m (proportional to 4.72 m wide room-scale DVD case!)
 
+  // Compile the 6 ShaderMaterials ONCE — texture/language swaps only update uniforms (zero shader recompiles)
   const mats = useMemo(() => {
     const shared = {
       uLightUv: { value: new THREE.Vector2(0.5, 0.55) },
       uRim: { value: RIM_COLOR }
     };
-    const makeMat = (map, gloss = 1.0) =>
+    const makeMat = (gloss = 1.0) =>
       new THREE.ShaderMaterial({
         vertexShader: DVD_VERT,
         fragmentShader: DVD_SLEEVE_FRAG,
         uniforms: {
           ...shared,
-          tMap: { value: map },
-          uHasMap: { value: map ? 1 : 0 },
+          tMap: { value: null },
+          uHasMap: { value: 0 },
           uGloss: { value: gloss }
         }
       });
 
-    const front = makeMat(frontTex, 1.15);
-    const back = makeMat(backTex, 1.10);
-    const spine = makeMat(details.spine, 0.90);
-    const booklet = makeMat(details.booklet, 0.30);
-    const shell = makeMat(null, 0.65);
+    const front = makeMat(1.15);
+    const back = makeMat(1.10);
+    const spine = makeMat(0.90);
+    const booklet = makeMat(0.30);
+    const shell = makeMat(0.65);
     const disc = new THREE.ShaderMaterial({
       vertexShader: DVD_VERT,
       fragmentShader: CD_FRAG,
       side: THREE.DoubleSide,
       uniforms: {
-        tCover: { value: frontTex },
-        uHasCover: { value: frontTex ? 1 : 0 },
+        tCover: { value: null },
+        uHasCover: { value: 0 },
         uSpin: { value: 0 },
         uRadius: { value: cdRadius },
         uRim: { value: RIM_COLOR }
@@ -410,7 +428,26 @@ export default function LostMediaBox({ state }) {
       backShellMats: [shell, spine, shell, shell, shell, back],
       doorMats: [shell, shell, shell, shell, front, booklet]
     };
-  }, [frontTex, backTex, details, cdRadius]);
+  }, [cdRadius]);
+
+  useEffect(() => {
+    mats.front.uniforms.tMap.value = frontTex;
+    mats.front.uniforms.uHasMap.value = frontTex ? 1 : 0;
+    mats.disc.uniforms.tCover.value = frontTex;
+    mats.disc.uniforms.uHasCover.value = frontTex ? 1 : 0;
+  }, [mats, frontTex]);
+
+  useEffect(() => {
+    mats.back.uniforms.tMap.value = backTex;
+    mats.back.uniforms.uHasMap.value = backTex ? 1 : 0;
+  }, [mats, backTex]);
+
+  useEffect(() => {
+    mats.spine.uniforms.tMap.value = details.spine;
+    mats.spine.uniforms.uHasMap.value = details.spine ? 1 : 0;
+    mats.booklet.uniforms.tMap.value = details.booklet;
+    mats.booklet.uniforms.uHasMap.value = details.booklet ? 1 : 0;
+  }, [mats, details]);
 
   useEffect(
     () => () => {
@@ -467,10 +504,13 @@ export default function LostMediaBox({ state }) {
     // exactly, + the live part (the pointer sway, dragging, the flip / open buttons), smoothed.
     // The scroll's part must never be smoothed: lagging behind it, the box was caught still
     // tilted as it landed back on the floor (scrolling up from S7) and snapped flat in a frame.
+    const reduce = isReducedMotion();
     const baseRx = THREE.MathUtils.lerp(-Math.PI / 2, 0.03, standT);
     const baseRy = (open > 0.5 ? 0.06 : -0.14) * standT;
-    const liveRx = (Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 + drag.dy) * holdT;
-    const liveRy = activeFlip * Math.PI + (Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 + drag.dx) * holdT;
+    const idleRx = reduce ? 0 : Math.sin(time * 0.48) * 0.016 - p.sy * 0.12;
+    const idleRy = reduce ? 0 : Math.sin(time * 0.36) * 0.042 + p.sx * 0.24;
+    const liveRx = (idleRx + drag.dy) * holdT;
+    const liveRy = activeFlip * Math.PI + (idleRy + drag.dx) * holdT;
     const targetShiftX = open * holdT * 1.15;
 
     // (coming back into view, e.g. after the page has looped, it starts exactly where it
@@ -488,11 +528,12 @@ export default function LostMediaBox({ state }) {
     sp.shiftX += (targetShiftX - sp.shiftX) * k;
 
     // Base upright position of the whole rig
-    const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + Math.sin(time * 0.9) * 0.10 * holdT;
+    const bob = reduce ? 0 : Math.sin(time * 0.9) * 0.10 * holdT;
+    const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + bob;
     g.position.set(sp.shiftX, posY, DVD_CENTER_Z);
     g.rotation.set(baseRx + sp.rx, baseRy + sp.ry, 0, 'YXZ');
 
-    const spinSpeed = 0.85 * Math.max(sp.open, 0.0);
+    const spinSpeed = reduce ? 0 : 0.85 * Math.max(sp.open, 0.0);
     sp.spinAngle += spinSpeed * d;
     if (discRef.current) {
       discRef.current.rotation.z = -sp.spinAngle;

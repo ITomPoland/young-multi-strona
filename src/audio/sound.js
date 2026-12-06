@@ -12,6 +12,9 @@ const listeners = new Set();
 let engine = null; // the loaded module
 let loading = null;
 let started = false;
+// UI audio state mirrored outside the engine so mute/unmute (or enabling sound while
+// an album dialog is already open) never loses the active album/track selection.
+const uiState = { albumOpen: false, track: null };
 
 function stored() {
   try {
@@ -62,7 +65,7 @@ export function setSoundOn(on) {
     }
   }
   listeners.forEach((f) => f(on));
-  if (on) loadEngine().then((m) => m.setOn(true, { fromToggle: true }));
+  if (on) loadEngine().then((m) => m.setOn(true, { fromToggle: true, albumState: uiState }));
   else engine?.setOn(false, { fromToggle: true });
 }
 
@@ -73,6 +76,17 @@ export function sfx(name, opts) {
   if (engine && isSoundOn()) engine.play(name, opts);
 }
 export function soundCue(type, data) {
+  if (type === 'album') {
+    uiState.albumOpen = Boolean(data?.open);
+    if (!uiState.albumOpen) uiState.track = null;
+    if (engine && !isSoundOn()) engine.syncAlbumState?.(uiState);
+  } else if (type === 'album-track') {
+    uiState.track =
+      data?.hidden || data?.trackIdx == null
+        ? { albumId: data?.albumId ?? null, trackIdx: null, hidden: true }
+        : { albumId: data.albumId, trackIdx: data.trackIdx, hidden: false };
+    if (engine && !isSoundOn()) engine.syncAlbumState?.(uiState);
+  }
   if (engine && isSoundOn()) engine.cue(type, data);
 }
 export function getSoundLevel() {
@@ -97,7 +111,8 @@ function startIfOn() {
   if (!isSoundOn()) return;
   started = true;
   listeners.forEach((f) => f(true));
-  loadEngine().then((m) => setTimeout(() => m.setOn(true, { instant: true }), 0));
+  if (engine) engine.setOn(true, { instant: true, albumState: uiState });
+  else loadEngine().then((m) => m.setOn(true, { instant: true, albumState: uiState }));
 }
 
 if (typeof window !== 'undefined') {

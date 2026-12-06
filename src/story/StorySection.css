@@ -191,10 +191,10 @@
   width: var(--slot-w);
   text-align: right;
   margin-top: -0.42em; /* overlaps the tile's bottom edge */
-  color: rgba(214, 234, 240, 0.08);
-  -webkit-text-stroke: clamp(1.2px, 0.095vw, 3px) rgba(216, 238, 246, 0.88);
-  text-shadow: 0 0.08em 0.45em rgba(3, 7, 9, 0.88);
-  filter: drop-shadow(0 2px 10px rgba(3, 7, 9, 0.92));
+  color: rgba(214, 234, 240, 0.16);
+  -webkit-text-stroke: clamp(1.4px, 0.11vw, 3.2px) rgba(230, 246, 252, 0.96);
+  text-shadow: 0 0.08em 0.5em rgba(3, 7, 9, 0.94);
+  filter: drop-shadow(0 2px 12px rgba(3, 7, 9, 0.96));
 }
 
 .story-single-slot {
@@ -236,13 +236,13 @@
   position: relative;
 }
 
-/* soft local scrim so the text reads on the bright tiles */
+/* soft local scrim so the text reads cleanly on bright flying tiles */
 .story-meta::before {
   content: '';
   position: absolute;
-  inset: -40% -35%;
+  inset: -44% -38%;
   z-index: -1;
-  background: radial-gradient(closest-side, rgba(4, 9, 12, 0.62), rgba(4, 9, 12, 0));
+  background: radial-gradient(closest-side, rgba(4, 9, 12, 0.78), rgba(4, 9, 12, 0));
   pointer-events: none;
 }
 
@@ -519,7 +519,18 @@
   width: calc(var(--col) * var(--span) + var(--grid-gutter) * (var(--span) - 1));
   container-type: inline-size;
   pointer-events: auto;
+  isolation: isolate;
   transition: opacity 0.5s ease 0.35s;
+}
+
+/* Soft dark backdrop scrim so release years & titles stay legible over the 3D Tower ribbon */
+.story-albums-index::before {
+  content: '';
+  position: absolute;
+  inset: -1.4rem -2.4rem -1.4rem -1.6rem;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(4, 8, 11, 0.76) 0%, rgba(4, 8, 11, 0.56) 76%, rgba(4, 8, 11, 0) 100%);
+  pointer-events: none;
 }
 
 /* tablet landscape (8 columns): keep the list in the left half so the 3D cover owns the right */
@@ -1029,11 +1040,12 @@ a.album-track-inner {
   }
 
   .album-scene-info {
-    width: 38%;
+    width: 36%;
+    bottom: max(1rem, env(safe-area-inset-bottom, 0px));
   }
 
   .album-scene-title {
-    font-size: clamp(1.5rem, 8.5dvh, 2.6rem);
+    font-size: clamp(1.35rem, 8dvh, 2.3rem);
   }
 
   .album-scene-note,
@@ -1042,12 +1054,13 @@ a.album-track-inner {
   }
 
   .album-scene-barrel {
-    left: 46%;
+    left: 43%;
+    right: var(--pad-x);
     top: 52%;
   }
 
   .album-track-name {
-    font-size: clamp(1.25rem, 7.5dvh, 2.2rem);
+    font-size: clamp(1.05rem, 6.2dvh, 1.85rem);
   }
 }
 
@@ -1160,7 +1173,7 @@ a.album-track-inner {
   letter-spacing: -0.005em;
   text-align: justify;
   text-align-last: center;
-  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.88);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.96), 0 0 8px rgba(0, 0, 0, 0.85);
 }
 
 .about-word {
@@ -1285,9 +1298,16 @@ a.album-track-inner {
   overflow: hidden;
   pointer-events: none;
   touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
   color: #eef4f6;
   --merch-key: rgb(140, 217, 242);
   --merch-warn: #d92b32;
+}
+
+body.is-merch-dragging {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .merch-bar {

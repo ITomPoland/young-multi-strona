@@ -79,9 +79,9 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
       { c: 15, text: clock, fg: C.yellow }
     ] });
     L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: tx.title, fg: C.yellow }] });
-    L.push({ r: 4, h: 1, cells: [{ c: 1, text: tx.bookingHeadShort, fg: C.cyan }, { c: 18, text: tx.copyShort, fg: C.white, action: 'booking' }] });
+    L.push({ r: 4, h: 1, cells: [{ c: 1, text: tx.bookingHeadShort, fg: C.cyan }, { c: 17, text: tx.copyShort, fg: C.white, action: 'booking' }] });
     L.push({ r: 5, h: 2, cells: [{ c: 1, text: mail('booking', 'booking@yfl.pl'), fg: C.yellow, action: 'booking' }] });
-    L.push({ r: 8, h: 1, cells: [{ c: 1, text: tx.bizHeadShort, fg: C.cyan }, { c: 18, text: tx.copyShort, fg: C.white, action: 'biznes' }] });
+    L.push({ r: 8, h: 1, cells: [{ c: 1, text: tx.bizHeadShort, fg: C.cyan }, { c: 17, text: tx.copyShort, fg: C.white, action: 'biznes' }] });
     L.push({ r: 9, h: 2, cells: [{ c: 1, text: mail('biznes', 'biznes@yfl.pl'), fg: C.yellow, action: 'biznes' }] });
     L.push({ r: 12, h: 1, cells: [{ c: 1, text: dots('INSTAGRAM', '101', 22), fg: C.white, action: 'ig' }] });
     L.push({ r: 13, h: 1, cells: [{ c: 1, text: dots('YOUTUBE', '102', 22), fg: C.white, action: 'yt' }] });

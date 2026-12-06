@@ -9,9 +9,10 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // Any non-asset path (/pl, /eng, or unknown 404) receives index.html for client routing
-    "not_found_handling": "single-page-application",
-    // Only invoke the Worker on root visits so static assets and /pl, /eng stay zero-overhead
+    // Static files (/assets/*, /audio/*, /studio/*, etc.) are served straight from edge CDN.
+    // Non-asset document routes (/, /pl, /eng, /en, and 404s) fall through to worker/index.js
+    // so /eng gets English HTML/OG/canonical on first byte and unknown paths return real HTTP 404.
+    "not_found_handling": "none",
     "run_worker_first": ["/", "/index.html"]
   }
 }

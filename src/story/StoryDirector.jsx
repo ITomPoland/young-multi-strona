@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CHAPTER_RANGES, BEATS, chapterProgress, heroTr, crackFront, burstClock, albumFocus, ALBUM_SPACING, ALBUM_RISE, ORBIT_START_VH, whipEase, spinCarry, towerPull, REVEAL, MERCH, ECHO, echoWorldVh } from './story.config';
 import { PHOTO, TOWER } from './world/calibration';
 import { REST_SIZE, heroTileAt } from './storyThree';
+import { isReducedMotion } from '../lib/reducedMotion';
 
 // =====================================================================
 // The director turns ONE number (scroll position in story-vh) into everything:
@@ -70,9 +71,21 @@ export default function StoryDirector({ storyVh, state }) {
     const onMove = (e) => {
       state.current.pointer.x = THREE.MathUtils.clamp((e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1, -1, 1);
       state.current.pointer.y = THREE.MathUtils.clamp(-((e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1), -1, 1);
+      state.current.pointerActive = true;
+    };
+    const onLeave = () => {
+      state.current.pointer.x = 0;
+      state.current.pointer.y = 0;
+      state.current.pointerActive = false;
     };
     window.addEventListener('mousemove', onMove, { passive: true });
-    return () => window.removeEventListener('mousemove', onMove);
+    document.documentElement.addEventListener('mouseleave', onLeave, { passive: true });
+    window.addEventListener('blur', onLeave, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', onMove);
+      document.documentElement.removeEventListener('mouseleave', onLeave);
+      window.removeEventListener('blur', onLeave);
+    };
   }, [camera, scene, state, gl]);
 
   useFrame((frame, dt) => {
@@ -147,9 +160,10 @@ export default function StoryDirector({ storyVh, state }) {
     s.lensAspect = THREE.MathUtils.lerp(aspect, Math.max(aspect, LENS_MIN_ASPECT), reflK);
 
     // (A) base path: creeps in while the charge builds, punches in on the burst
+    const reduce = isReducedMotion();
     const creep = smooth(BEATS.charge[0], B, vh) * 0.35;
     const punch = easeOutCubic(clamp01((vh - B) / 60)) * 1.45;
-    const shakeAmt = smooth(B - 30, B, vh) * (1 - smooth(B + 3, B + 40, vh)) * 0.016 + arc * 0.006;
+    const shakeAmt = reduce ? 0 : smooth(B - 30, B, vh) * (1 - smooth(B + 3, B + 40, vh)) * 0.016 + arc * 0.006;
     const shakeX = Math.sin(time * 41.0) * Math.sin(time * 13.7) * shakeAmt;
     const shakeY = Math.sin(time * 37.0 + 1.3) * Math.cos(time * 11.3) * shakeAmt;
     const yawScale = THREE.MathUtils.lerp(0.55, 1, clamp01((aspect - 0.5) / 1.0));
@@ -186,16 +200,19 @@ export default function StoryDirector({ storyVh, state }) {
     const dist = REST_SIZE.x / Math.max(slotW, 0.05);
     const p = s.pointer;
     const k = Math.min(1, dt * 3);
-    p.sx += (p.x - p.sx) * k;
-    p.sy += (p.y - p.sy) * k;
+    const targetPx = reduce ? 0 : p.x;
+    const targetPy = reduce ? 0 : p.y;
+    p.sx += (targetPx - p.sx) * k;
+    p.sy += (targetPy - p.sy) * k;
     const holdW = smooth(CAUGHT - 8, CAUGHT + 10, vh) * (1 - smooth(0.0, 0.12, d));
     // mouse orbits the camera around the tile (tile stays in the slot, world parallaxes);
     // a slow breathing drift keeps the frozen moment alive
-    const drift = holdW * (1 - smooth(0.0, 0.08, d));
+    const drift = reduce ? 0 : holdW * (1 - smooth(0.0, 0.08, d));
     _e.set(p.sy * 0.06 * holdW + Math.sin(time * 0.37) * 0.012 * drift, -p.sx * 0.09 * holdW + Math.sin(time * 0.23 + 1.1) * 0.018 * drift, 0, 'YXZ');
     _q.setFromEuler(_e);
     _lockQuat.copy(_tileQuat).multiply(_q);
-    _lockPos.copy(_tilePos).sub(_v.set(sx * dist, sy * dist + Math.sin(time * 0.8) * 0.002 * holdW, -dist).applyQuaternion(_lockQuat));
+    const bobY = reduce ? 0 : Math.sin(time * 0.8) * 0.002 * holdW;
+    _lockPos.copy(_tilePos).sub(_v.set(sx * dist, sy * dist + bobY, -dist).applyQuaternion(_lockQuat));
 
     // (C) the whip: from wherever we let go of the tile, through the hole, 180° around
     // (from ORBIT_START_VH, d = 0.6, the tower orbit (D) takes over, already moving)

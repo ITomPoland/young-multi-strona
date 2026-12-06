@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
 import { markTvWarm } from '../storyReady';
+import { detectHdrFboType } from '../fboType';
 
 // =====================================================================
 // S8: THE TV ROOM. The LOST MEDIA box with its price was a picture on an old CRT.
@@ -449,9 +450,10 @@ export default function TvRoom({ state }) {
   useEffect(() => {
     if (!props) return undefined;
     let live = true;
+    const fboType = detectHdrFboType(gl);
     const draw = () => {
       if (!live) return;
-      const rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+      const rt = new THREE.WebGLRenderTarget(64, 64, { type: fboType });
       const shown = [];
       tv.scene.traverse((o) => {
         if (!o.visible) {
@@ -477,7 +479,7 @@ export default function TvRoom({ state }) {
         }
       });
       const prev = gl.getRenderTarget();
-      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: fboType });
       gl.setRenderTarget(rt);
       const c = gl.compileAsync?.(tv.scene, tv.camera);
       gl.setRenderTarget(prev);
@@ -574,9 +576,9 @@ export default function TvRoom({ state }) {
     // reading teletext: keep the full TV chassis (TV_H ~= 2x GLASS.h) inside safeH on every screen,
     // including short landscape phones (e.g. 844x390) while keeping teletext big and legible
     const read = s.tvRead ?? 0;
-    // (on a tall desktop screen the page is set bigger: the glass takes ~62% of the safe height
-    // and the chassis may run past the frame; short screens keep the whole set in view)
-    const readK = 0.46 + 0.16 * smooth(540, 780, H) * wideK;
+    // (on tall desktop OR short landscape phones like 844x390, zoom in enough for crisp teletext)
+    const shortLandscape = H < 520 && aspect > 1.2;
+    const readK = shortLandscape ? 0.64 : 0.46 + 0.16 * smooth(540, 780, H) * wideK;
     const dRead = GLASS.h / (((readK * safeH) / H) * 2 * TAN_H);
     const gridShare = Math.max((W - 2 * zone.side) / W, 0.8);
     const dNarrowW = GLASS.w / gridShare / (2 * TAN_H * aspect);
@@ -673,7 +675,8 @@ export default function TvRoom({ state }) {
 
     // --- teletext: redraw when something on the page changes ---
     if (chan > 0.3 && chan < 1.7) {
-      const narrow = aspect < 0.9;
+      // Switch to large 24x18 teletext grid on narrow portrait AND short mobile landscape (e.g. 844x390)
+      const narrow = aspect < 0.9 || size.height < 520;
       const lang = s.lang || 'pl';
       const clock = new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
       // (the page comes in like real teletext once the set has switched to it: scrubbed)

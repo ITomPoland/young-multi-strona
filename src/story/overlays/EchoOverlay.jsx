@@ -92,24 +92,56 @@ export default function EchoOverlay({ storyVh, state }) {
     const atTop = () => window.scrollY <= 2;
     const ready = () => Boolean(state?.current?.heroStart) && !isScrollLocked();
     let lastWrap = 0;
+    let wheelAccum = 0;
+    let wheelAt = 0;
+    let lastUpKeyAt = 0;
+    let settledAtTop = performance.now();
+    let wasAtTop = atTop();
+    const trackTop = () => {
+      const nowTop = atTop();
+      if (nowTop && !wasAtTop) {
+        settledAtTop = performance.now();
+        wheelAccum = 0;
+      } else if (!nowTop) {
+        wheelAccum = 0;
+        lastUpKeyAt = 0;
+      }
+      wasAtTop = nowTop;
+    };
     const wrapUp = () => {
       const now = performance.now();
       if (now - lastWrap < 600) return;
       lastWrap = now;
+      wheelAccum = 0;
+      lastUpKeyAt = 0;
       shiftScroll(storyVhToScroll(ECHO.loop));
     };
     const onWheel = (e) => {
-      if (e.deltaY < 0 && atTop() && ready()) wrapUp();
+      trackTop();
+      if (e.deltaY >= 0 || !atTop() || !ready()) {
+        wheelAccum = 0;
+        return;
+      }
+      const now = performance.now();
+      // Ignore residual upward momentum right after reaching 0px, and require deliberate intent
+      // (~110px accumulated upward delta) so a light trackpad brush never warps to the end.
+      if (now - settledAtTop < 350) return;
+      if (now - wheelAt > 420) wheelAccum = 0;
+      wheelAt = now;
+      const step = e.deltaMode === 1 ? Math.abs(e.deltaY) * 32 : Math.abs(e.deltaY);
+      wheelAccum += step;
+      if (wheelAccum >= 110) wrapUp();
     };
     let touchY = null;
     const onTouchStart = (e) => {
+      trackTop();
       touchY = e.touches?.[0]?.clientY ?? null;
     };
     const onTouchMove = (e) => {
       const y = e.touches?.[0]?.clientY;
       if (touchY == null || y == null) return;
       // finger moving down at the top = trying to scroll up past the start
-      if (y - touchY > 24 && atTop() && ready()) {
+      if (y - touchY > 48 && atTop() && ready() && performance.now() - settledAtTop >= 300) {
         touchY = y;
         wrapUp();
       }
@@ -117,13 +149,23 @@ export default function EchoOverlay({ storyVh, state }) {
     const onKey = (e) => {
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if ((e.key === 'ArrowUp' || e.key === 'PageUp') && atTop() && ready()) wrapUp();
+      if ((e.key === 'ArrowUp' || e.key === 'PageUp') && atTop() && ready()) {
+        const now = performance.now();
+        // Require a second deliberate tap or key repeat at 0px so a single accidental tap stays on Hero
+        if (e.repeat || (now - lastUpKeyAt > 40 && now - lastUpKeyAt < 550)) {
+          wrapUp();
+        } else {
+          lastUpKeyAt = now;
+        }
+      }
     };
+    window.addEventListener('scroll', trackTop, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('keydown', onKey);
     return () => {
+      window.removeEventListener('scroll', trackTop);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);

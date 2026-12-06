@@ -18,7 +18,7 @@ export default function MerchOverlay({ storyVh, state }) {
   const { t } = useLanguage();
   const rootOpacity = useTransform(
     storyVh,
-    [MERCH.uiIn[0] - 2, MERCH.uiIn[0], MERCH.uiOut[1] - 2, MERCH.uiOut[1]],
+    [MERCH.uiIn[0] + 4, MERCH.uiIn[0] + 10, MERCH.uiOut[1] - 4, MERCH.uiOut[1]],
     [0, 1, 1, 0]
   );
   const visibility = useTransform(rootOpacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
@@ -147,12 +147,12 @@ export default function MerchOverlay({ storyVh, state }) {
 
         <motion.div ref={ctrlRef} className="merch-ctrl" style={{ pointerEvents: interactive }} role="group" aria-label={t.merch.ctrlAria}>
           <Tape>
-            <button type="button" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
+            <button type="button" data-sfx="off" className={`merch-btn${flipped ? ' is-on' : ''}`} onClick={toggleFlip}>
               {flipped ? t.merch.flipFront : t.merch.flipBack}
             </button>
           </Tape>
           <Tape>
-            <button type="button" className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
+            <button type="button" data-sfx="off" className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
               {opened ? t.merch.openClose : t.merch.openBox}
             </button>
           </Tape>

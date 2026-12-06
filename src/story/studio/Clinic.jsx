@@ -236,6 +236,7 @@ export default function Clinic({ state, studioState, asset }) {
       if (!asset) return;
       Object.values(asset.geo).forEach((g) => g.dispose());
       Object.values(asset.tex).forEach((t) => t.dispose());
+      asset.label?.dispose?.();
     },
     [asset]
   );

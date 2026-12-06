@@ -11,7 +11,7 @@ export const TRANSLATIONS = {
     },
     header: {
       logoAlt: 'Logo YFL — powrót na górę strony',
-      shopLabel: 'SHOP',
+      shopLabel: 'SKLEP',
       shopAria: 'Oficjalny sklep YFL',
       langSwitchAria: 'Zmień język na angielski',
       menuOpenAria: 'Otwórz menu',
@@ -43,7 +43,7 @@ export const TRANSLATIONS = {
     menu: {
       dialogAria: 'Menu',
       navAria: 'Rozdziały',
-      creditLabel: 'Young Family Label · Strona: iTom',
+      creditLabel: 'Nieoficjalny koncept fanowski · YFL · Strona: iTom',
       items: [
         { id: 'nowa-piosenka', label: 'Nowa piosenka', anchor: 'nowa-piosenka' },
         { id: 'albumy', label: 'Albumy', anchor: 'dyskografia' },
@@ -215,7 +215,7 @@ export const TRANSLATIONS = {
     menu: {
       dialogAria: 'Menu',
       navAria: 'Chapters',
-      creditLabel: 'Young Family Label · Site by iTom',
+      creditLabel: 'Unofficial fan concept · YFL · Site by iTom',
       items: [
         { id: 'nowa-piosenka', label: 'New Single', anchor: 'nowa-piosenka' },
         { id: 'albumy', label: 'Albums', anchor: 'dyskografia' },

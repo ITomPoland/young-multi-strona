@@ -30,6 +30,7 @@ const E = {
   fxScroll: 20000,
   suspendTimer: 0,
   albumOpen: false,
+  selectedTrack: null,
   music: null,
   track: null,
   trackManifest: null,
@@ -490,7 +491,7 @@ function ensureBed(id) {
 }
 
 // Smoothly crossfade any active section beds (bed-hero, bed-clinic, bed-merch)
-function setBedsState(targets) {
+function setBedsState(targets, dt = 1 / 60) {
   const mult = E.track ? 0.0 : E.music ? 0.1 : 1.0;
   for (const id of Object.keys(targets)) {
     const cfg = targets[id];
@@ -512,9 +513,10 @@ function setBedsState(targets) {
       if (cfg.refDist != null && b.panner.refDistance !== cfg.refDist) b.panner.refDistance = cfg.refDist;
       if (cfg.rolloff != null && b.panner.rolloffFactor !== cfg.rolloff) b.panner.rolloffFactor = cfg.rolloff;
     }
+    // Time-based silence auto-pause (1.8s regardless of 60Hz vs 144Hz refresh rate)
     if (targetGain < 0.002) {
-      b.silentFor += 1;
-      if (b.silentFor > 180 && !b.el.paused) b.el.pause();
+      b.silentFor += Math.min(Math.max(dt, 0), 0.1);
+      if (b.silentFor >= 1.8 && !b.el.paused) b.el.pause();
     } else {
       b.silentFor = 0;
     }
@@ -713,6 +715,7 @@ export function cue(type, d = {}) {
       break;
     case 'album':
       E.albumOpen = Boolean(d.open);
+      if (!E.albumOpen) E.selectedTrack = null;
       play('deep-whoosh', {
         bus: 'ui',
         gain: d.open ? 0.32 : 0.22,
@@ -729,9 +732,11 @@ export function cue(type, d = {}) {
       break;
     case 'album-track':
       if (d.hidden || d.trackIdx == null) {
+        E.selectedTrack = { albumId: d.albumId ?? null, trackIdx: null, hidden: true };
         trackReq++;
         trackStop(0.2);
       } else {
+        E.selectedTrack = { albumId: d.albumId, trackIdx: d.trackIdx, hidden: false };
         trackPlay(d.albumId, d.trackIdx);
       }
       break;
@@ -756,6 +761,7 @@ export function cue(type, d = {}) {
       play('ui-click', { bus: 'ui', gain: 0.62, detune: d.on ? 240 : -320, max: 2 });
       break;
     case 'dvd-action':
+      E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on));
       break;
     default:
   }
@@ -907,9 +913,20 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => disposeEngine());
 }
 
-export async function setOn(on, { fromToggle = false, instant = false } = {}) {
+export function syncAlbumState(albumState) {
+  if (!albumState) return;
+  E.albumOpen = Boolean(albumState.albumOpen);
+  E.selectedTrack = albumState.track ? { ...albumState.track } : null;
+  if (E.graph) setFxEvent('album', E.albumOpen);
+}
+
+export async function setOn(on, { fromToggle = false, instant = false, albumState = null } = {}) {
   if (on) {
     E.on = true;
+    if (albumState) {
+      E.albumOpen = Boolean(albumState.albumOpen);
+      E.selectedTrack = albumState.track ? { ...albumState.track } : null;
+    }
     if (!(await boot()) || !E.on) return;
     clearTimeout(E.suspendTimer);
     if (navigator.audioSession) {
@@ -923,9 +940,19 @@ export async function setOn(on, { fromToggle = false, instant = false } = {}) {
     if (E.ctx.state !== 'running') resumeOnGesture();
     hold(E.graph.master.gain, E.ctx.currentTime);
     E.graph.master.gain.setTargetAtTime(1, E.ctx.currentTime, instant ? 0.22 : 0.35);
+    setFxEvent('album', E.albumOpen);
     // Prime Hero bed right away so music blooms simultaneously with the gate sound!
-    if (instant) ensureBed('bed-hero');
+    if (instant && !E.albumOpen) ensureBed('bed-hero');
     E.driver.start();
+    if (E.albumOpen) {
+      musicStop(0.06);
+      if (E.selectedTrack && !E.selectedTrack.hidden && E.selectedTrack.trackIdx != null) {
+        trackPlay(E.selectedTrack.albumId, E.selectedTrack.trackIdx);
+      } else {
+        trackReq++;
+        trackStop(0.06);
+      }
+    }
     if (fromToggle) cue('toggle', { on: true });
   } else {
     if (!E.graph) {
@@ -934,7 +961,6 @@ export async function setOn(on, { fromToggle = false, instant = false } = {}) {
     }
     if (fromToggle) cue('toggle', { on: false });
     E.on = false;
-    E.albumOpen = false;
     E.driver.stop();
     E.synth?.stopMotion();
     musicStop(0.06);

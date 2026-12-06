@@ -459,22 +459,18 @@ const DOTS_VERT = /* glsl */ `
 
     vec3 v = normalize(cameraPosition - w.xyz);
     float facing = dot(nW, v);
-    float isDrifter = smoothstep(0.885, 0.915, rnd);
-    // Head back-faces fade smoothly at rest, but stay visible for orbiting aura drifters, wakes, and morphs
-    float backVis = mix(smoothstep(-0.18, 0.22, facing), 1.0, max(max(shapeK, isDrifter * 0.85), smoothstep(0.06, 0.28, speed)));
+    // Keep the head portrait a single unified front-facing layer during cursor interaction:
+    // back-faces reveal only when morphing into 3D shapes (shapeK / fly), never popping a ghost layer on hover/stir.
+    float backVis = mix(smoothstep(-0.18, 0.22, facing), 1.0, max(shapeK, fly));
     shown *= backVis;
-    // Aura drifters stay delicate & translucent so they never clutter the portrait
-    shown *= mix(1.0, 0.62, isDrifter * (1.0 - fly));
-    // (the wide shot: from 4 m the aura fills the logo's gaps; it fades, the letters read)
-    shown *= 1.0 - isDrifter * uWide * 0.95;
 
     // Optical depth-of-field bokeh relative to the centre of the face / active shape
     vec4 focusMv = viewMatrix * modelMatrix * vec4(uShapeC, 1.0);
     float depthOff = abs(-mv.z - (-focusMv.z));
     float bokeh = smoothstep(0.085, 0.34, depthOff);
 
-    float shimmer = 0.90 + 0.10 * sin(uTime * 3.8 + rnd * 62.8318);
-    float sizeScale = (0.58 + 0.82 * rnd) * mix(1.0, 0.78, isDrifter) * (1.0 + bokeh * 1.45 + energy * 0.42 + fly * 0.2) * shimmer;
+    float shimmer = 0.92 + 0.08 * sin(uTime * 3.8 + rnd * 62.8318);
+    float sizeScale = (0.68 + 0.64 * rnd) * (1.0 + bokeh * 1.15 + energy * 0.35 + fly * 0.2) * shimmer;
     // (a floor: from the wide shot's 4 m the dots fall under a pixel and the logo turns to noise)
     gl_PointSize = clamp(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 1.35 * uDpr, 52.0) * step(0.005, shown);
 
@@ -659,10 +655,13 @@ export default function Studio({ state }) {
   const simNeedsReset = useRef(true);
   useEffect(() => () => sim?.dispose(), [sim]);
 
-  // Also allow touch-dragging on mobile to stir the particle cloud
+  // Also allow touch-dragging on mobile to stir the particle cloud, and release repulsion on leave
   useEffect(() => {
     const onMove = () => {
       follow.current.pointerSeen = true;
+    };
+    const onLeave = () => {
+      follow.current.pointerSeen = false;
     };
     const onTouch = (e) => {
       const t = e.touches?.[0];
@@ -672,10 +671,16 @@ export default function Studio({ state }) {
       follow.current.pointerSeen = true;
     };
     window.addEventListener('mousemove', onMove, { passive: true });
+    document.documentElement.addEventListener('mouseleave', onLeave, { passive: true });
+    window.addEventListener('blur', onLeave, { passive: true });
     window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('touchend', onLeave, { passive: true });
     return () => {
       window.removeEventListener('mousemove', onMove);
+      document.documentElement.removeEventListener('mouseleave', onLeave);
+      window.removeEventListener('blur', onLeave);
       window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('touchend', onLeave);
     };
   }, [state]);
 
@@ -963,14 +968,16 @@ export default function Studio({ state }) {
     };
   }, [sim, gl, asset, assetTried, visorDots, parts, logoImg, logoTried, clinic, clinicTried, mats, state]);
 
-  // hand the scene + camera to the Compositor
+  // hand the scene + camera + lens uniforms to the Compositor
   useEffect(() => {
     const s = state.current;
     s.studio = studio;
+    s.studioLensU = mats.lensU;
     return () => {
       if (s.studio === studio) s.studio = null;
+      if (s.studioLensU === mats.lensU) s.studioLensU = null;
     };
-  }, [state, studio]);
+  }, [state, studio, mats]);
 
   useEffect(
     () => () => {
@@ -1221,7 +1228,8 @@ export default function Studio({ state }) {
     // --- the lens ---
     gl.getDrawingBufferSize(buf);
     const lu = mats.lensU;
-    lu.tWorld.value = s.worldTex ?? null;
+    // Never bind worldRT while tvMode renders Studio INTO worldRT (prevents WebGL feedback loop)
+    lu.tWorld.value = s.tvOn ? null : (s.worldTex ?? null);
     lu.uRes.value.copy(buf);
     lu.uB.value = smooth(0.0, 0.05, u);
     lu.uK.value = smooth(0.01, 0.4, u);

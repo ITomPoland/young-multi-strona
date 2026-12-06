@@ -303,7 +303,7 @@
     var mix = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
     var TONE_RGB = [D, mix(D, M, 2 / 3), mix(M, H, 1 / 3), H];
     var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    var EN = /^\/eng/.test(location.pathname);
+    var EN = /^\/en(g)?(\/|$)/.test(location.pathname);
     var gate = root.querySelector('.boot-gate');
     var opts = root.querySelectorAll('.boot-opt');
     var labelEl = root.querySelector('.boot-label');
@@ -312,6 +312,30 @@
       opts[1].lastChild.textContent = 'Without sound';
       gate.setAttribute('aria-label', 'Sound');
     } else gate.setAttribute('aria-label', 'Dźwięk');
+
+    function setAppInert(on) {
+      var app = document.getElementById('root');
+      if (!app) return;
+      app.inert = on;
+      if (on) app.setAttribute('aria-hidden', 'true');
+      else app.removeAttribute('aria-hidden');
+    }
+    var bootTrapOn = false;
+    function onBootKey(e) {
+      if (e.key !== 'Tab') return;
+      if (!bootTrapOn) {
+        e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      var idx = document.activeElement === opts[0] ? 0 : document.activeElement === opts[1] ? 1 : -1;
+      var next = e.shiftKey ? (idx <= 0 ? 1 : 0) : (idx === 0 ? 1 : 0);
+      opts[next].focus();
+    }
+    window.addEventListener('keydown', onBootKey, true);
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { if (!cutDone) setAppInert(true); }, { once: true });
+    } else setAppInert(true);
 
     // the display's elements come and go through the hero's own 4x4 Bayer dither (a CSS mask
     // stepping through 17 frames; src/lib/ditherReveal.js reuses these frames for the header)
@@ -425,7 +449,12 @@
     function cut() {
       if (cutDone) return;
       cutDone = true;
+      bootTrapOn = false;
+      window.removeEventListener('keydown', onBootKey, true);
+      setAppInert(false);
       root.classList.add('is-cut');
+      root.removeAttribute('role');
+      root.removeAttribute('aria-modal');
       gate.style.pointerEvents = 'none';
       if (performance.mark) performance.mark('boot:cut');
       var picked = root.querySelector('.boot-opt.is-picked');
@@ -435,6 +464,10 @@
       dither(countEl, true, 340, 700, remove);
     }
     function remove() {
+      cutDone = true;
+      bootTrapOn = false;
+      window.removeEventListener('keydown', onBootKey, true);
+      setAppInert(false);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', onResize);
       if (root.parentNode) root.parentNode.removeChild(root);
@@ -529,29 +562,44 @@
         modeEl.textContent = '\u25A0 STOP';
         modeEl.style.visibility = 'visible';
         alignOsd();
+        setAppInert(true);
+        root.setAttribute('role', 'dialog');
+        root.setAttribute('aria-modal', 'true');
+        root.setAttribute('aria-label', EN ? 'Sound' : 'Dźwięk');
         root.removeAttribute('aria-hidden');
         gate.style.visibility = 'visible';
         opts[0].style.visibility = opts[1].style.visibility = 'hidden';
         dither(opts[0], false, 380, 60);
         dither(opts[1], false, 380, 190);
-        // the gate's confirm sound (~8 KB, the only audio the boot loads): fetched while the gate
-        // is up, decoded and played on "Z dźwiękiem" (src/audio/ plays everything else after PLAY)
+        bootTrapOn = true;
+        setTimeout(function () {
+          if (bootTrapOn && !picked) opts[0].focus({ preventScroll: true });
+        }, 80);
+        // Fetch the gate's confirm sound (~7 KB) lazily on pointer hover or click of "With sound"
+        // so visitors picking "Without sound" transfer 0 bytes of audio.
         var gateBytes = null;
-        try {
-          var webm = document.createElement('audio').canPlayType('audio/webm; codecs="opus"');
-          gateBytes = fetch('/audio/gate-insert-a.' + (webm ? 'webm' : 'm4a'))
-            .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
-            .catch(function () { return null; });
-        } catch (err) { /* no fetch: silent */ }
+        function fetchGateSound() {
+          if (gateBytes) return gateBytes;
+          try {
+            var webm = document.createElement('audio').canPlayType('audio/webm; codecs="opus"');
+            gateBytes = fetch('/audio/gate-insert-a.' + (webm ? 'webm' : 'm4a'))
+              .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+              .catch(function () { return null; });
+          } catch (err) { /* no fetch: silent */ }
+          return gateBytes;
+        }
+        opts[0].addEventListener('pointerenter', fetchGateSound, { once: true });
         var picked = false;
         function pick(e) {
           if (picked) return;
           picked = true;
+          bootTrapOn = false;
           var btn = e.currentTarget;
           var on = btn.getAttribute('data-sound') === '1';
           // the choice, for the sound design: the click is the gesture that unlocks audio
           window.__sound = { on: on };
           if (on) {
+            fetchGateSound();
             try {
               var AC = window.AudioContext || window.webkitAudioContext;
               if (AC) {

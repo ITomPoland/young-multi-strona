@@ -4,8 +4,10 @@ import * as THREE from 'three';
 import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } from './hero/heroShaders';
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
 import { markHeroTypeReady, markHeroVideoReady, markStoryWarm } from './storyReady';
+import { detectHdrFboType } from './fboType';
 import { waveState } from '../lib/waveState';
 import { updateSpatialAudio } from '../audio/spatialBridge';
+import { isReducedMotion } from '../lib/reducedMotion';
 
 const _proj = new THREE.Matrix4();
 
@@ -31,16 +33,20 @@ function showHidden(scene, into) {
   });
   return into;
 }
-async function warmUp(gl, scene, camera, studio, dustScene) {
-  const rt = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType });
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+async function warmUp(gl, scene, camera, studio, dustScene, fboType, lensU, fallbackTex) {
+  const rt = new THREE.WebGLRenderTarget(64, 64, { type: fboType });
   const prev = gl.getRenderTarget();
   let hidden = showHidden(studio, showHidden(scene, []));
   gl.setRenderTarget(rt);
-  const compiling = Promise.all([
-    gl.compileAsync(scene, camera),
-    gl.compileAsync(studio, _warmCam),
-    gl.compileAsync(dustScene, camera) // the hero's flying dust (its own pass, first scroll)
-  ]);
+  const compiling = gl.compileAsync
+    ? Promise.all([
+        gl.compileAsync(scene, camera),
+        gl.compileAsync(studio, _warmCam),
+        gl.compileAsync(dustScene, camera) // the hero's flying dust (its own pass, first scroll)
+      ])
+    : Promise.resolve();
   gl.setRenderTarget(prev);
   hidden.forEach((o) => (o.visible = false));
   try {
@@ -48,20 +54,40 @@ async function warmUp(gl, scene, camera, studio, dustScene) {
   } catch {
     /* compiled synchronously on the first draw below */
   }
-  hidden = showHidden(studio, showHidden(scene, []));
-  gl.setRenderTarget(rt);
-  gl.render(scene, camera);
-  gl.render(studio, _warmCam);
-  gl.render(dustScene, camera);
-  gl.setRenderTarget(prev);
-  hidden.forEach((o) => (o.visible = false));
+  // Spread the tiny 64x64 warm draws and texture uploads across frames so background warm-up
+  // never causes a main-thread hitch after the Hero is already live.
+  await nextFrame();
+  const draws = [
+    [scene, camera, false],
+    [studio, _warmCam, true],
+    [dustScene, camera, false]
+  ];
+  for (const [targetScene, targetCam, unbindLens] of draws) {
+    const prevTex = unbindLens && lensU?.tWorld ? lensU.tWorld.value : null;
+    if (unbindLens && lensU?.tWorld) lensU.tWorld.value = fallbackTex;
+    hidden = showHidden(targetScene, []);
+    const p0 = gl.getRenderTarget();
+    gl.setRenderTarget(rt);
+    gl.render(targetScene, targetCam);
+    gl.setRenderTarget(p0);
+    hidden.forEach((o) => (o.visible = false));
+    if (unbindLens && lensU?.tWorld) lensU.tWorld.value = prevTex;
+    await nextFrame();
+  }
   rt.dispose();
-  // Upload all currently-ready textures to VRAM now (behind the preloader blinds)
+  // Upload ready textures in small per-frame batches so no single frame stalls
   const all = new Set();
   collectTextures(scene, all);
   collectTextures(studio, all);
+  let batch = 0;
   for (const t of all) {
-    if (textureReady(gl, t)) gl.initTexture(t);
+    if (textureReady(gl, t)) {
+      gl.initTexture(t);
+      if (++batch >= 2) {
+        batch = 0;
+        await nextFrame();
+      }
+    }
   }
 }
 
@@ -105,16 +131,32 @@ function countMeshes(root) {
 function startTextureTrickle(gl, getRoots) {
   const until = performance.now() + 90000;
   const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 1));
+  const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
+  let stopped = false;
+  let timerId = 0;
+  let idleId = 0;
   const step = () => {
-    if (performance.now() > until) return;
+    idleId = 0;
+    if (stopped || performance.now() > until) return;
     const all = new Set();
     getRoots().forEach((r) => collectTextures(r, all));
     const next = [...all].find((t) => textureReady(gl, t));
     if (next) gl.initTexture(next);
     // one per idle slot (each can be a few ms); look again for late arrivals now and then
-    setTimeout(() => idle(step, { timeout: 3000 }), next ? 250 : 2500);
+    timerId = setTimeout(() => {
+      timerId = 0;
+      if (!stopped) idleId = idle(step, { timeout: 3000 });
+    }, next ? 250 : 2500);
   };
-  setTimeout(() => idle(step, { timeout: 3000 }), 2500);
+  timerId = setTimeout(() => {
+    timerId = 0;
+    if (!stopped) idleId = idle(step, { timeout: 3000 });
+  }, 2500);
+  return () => {
+    stopped = true;
+    if (timerId) clearTimeout(timerId);
+    if (idleId) cancelIdle(idleId);
+  };
 }
 
 // =====================================================================
@@ -168,17 +210,18 @@ function createDustGeometry() {
 export default function Compositor({ state }) {
   const { gl, scene, camera, size } = useThree();
   const supportsDust = gl.capabilities.maxVertexTextures > 0;
+  const fboType = useMemo(() => detectHdrFboType(gl), [gl]);
 
   // ---------- render targets ----------
   const targets = useMemo(() => {
     const sceneRT = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: fboType,
       depthBuffer: true,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
     });
     const dustRT = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: fboType,
       depthBuffer: false,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
@@ -206,7 +249,7 @@ export default function Compositor({ state }) {
     trailInit.needsUpdate = true;
     // the world as seen in Multi's sunglasses (S6)
     const worldRT = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
+      type: fboType,
       depthBuffer: true,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
@@ -227,7 +270,7 @@ export default function Compositor({ state }) {
       magFilter: THREE.LinearFilter
     });
     return { sceneRT, dustRT, trailA, trailB, trailInit, worldRT, heroRT, heroWideRT };
-  }, []);
+  }, [fboType]);
 
   // the studio's lens samples this
   useEffect(() => {
@@ -460,8 +503,12 @@ export default function Compositor({ state }) {
     };
   }, [gl, state]);
 
+  const cancelTrickleRef = useRef(null);
+
   useEffect(
     () => () => {
+      cancelTrickleRef.current?.();
+      cancelTrickleRef.current = null;
       targets.sceneRT.dispose();
       targets.dustRT.dispose();
       targets.trailA.dispose();
@@ -531,10 +578,10 @@ export default function Compositor({ state }) {
     } else if (video?.error) {
       markHeroVideoReady();
     }
+    const reduce = isReducedMotion();
     if (video) {
-      if (!s.heroStart) {
-        // under the preloader the tape stands on its first frame: the boot screen (index.html)
-        // shows that very frame (the poster) in this dither, and PLAY starts it (heroStart)
+      if (!s.heroStart || reduce) {
+        // under the preloader (or reduced-motion) the tape stands still on its first frame
         if (!video.paused) video.pause();
         if (video.currentTime > 0.04 && !video.seeking) video.currentTime = 0;
         // (a paused video's texture does not follow a seek by itself)
@@ -557,22 +604,27 @@ export default function Compositor({ state }) {
     if (!s.heroStart) {
       const BC = bootCompile.current;
       const n = countMeshes(scene);
-      if (!BC.busy) {
-        BC.busy = true;
-        BC.n = n;
-        const n0 = gl.info.programs?.length ?? 0;
-        const prev = gl.getRenderTarget();
-        gl.setRenderTarget(targets.sceneRT); // (the same target type as the real draw: same programs)
-        const rounds = [gl.compileAsync(scene, camera), gl.compileAsync(passes.trailScene, passes.orthoCam)];
-        gl.setRenderTarget(null);
-        rounds.push(gl.compileAsync(passes.compScene, passes.orthoCam));
-        gl.setRenderTarget(prev);
-        Promise.all(rounds)
-          .catch(() => {})
-          .then(() => {
-            BC.busy = false;
-            BC.clean = (gl.info.programs?.length ?? 0) === n0;
-          });
+      if (!BC.busy && (!BC.clean || n !== BC.n)) {
+        if (gl.compileAsync) {
+          BC.busy = true;
+          BC.n = n;
+          const n0 = gl.info.programs?.length ?? 0;
+          const prev = gl.getRenderTarget();
+          gl.setRenderTarget(targets.sceneRT); // (the same target type as the real draw: same programs)
+          const rounds = [gl.compileAsync(scene, camera), gl.compileAsync(passes.trailScene, passes.orthoCam)];
+          gl.setRenderTarget(null);
+          rounds.push(gl.compileAsync(passes.compScene, passes.orthoCam));
+          gl.setRenderTarget(prev);
+          Promise.all(rounds)
+            .catch(() => {})
+            .then(() => {
+              BC.busy = false;
+              BC.clean = (gl.info.programs?.length ?? 0) === n0;
+            });
+        } else {
+          BC.n = n;
+          BC.clean = true;
+        }
       }
       skipDraw = !BC.clean || n !== BC.n;
     }
@@ -634,7 +686,7 @@ export default function Compositor({ state }) {
     }
 
     // --- dust uniforms (both copies) ---
-    const dustOn = supportsDust && heroOn && tr > 0.01;
+    const dustOn = !reduce && supportsDust && heroOn && tr > 0.01;
     const du = passes.dustUniforms;
     du.tVideo.value = mediaTex;
     du.uRes.value.copy(buf);
@@ -644,18 +696,18 @@ export default function Compositor({ state }) {
     // (the settled dust is part of the world)
     passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
 
-    // --- the warm-up (once Tower + Studio are complete; runs behind the preloader blinds) ---
+    // --- the warm-up (once Tower + Studio are complete; runs asynchronously across frames) ---
     const W = warm.current;
     if (s.towerReady && s.studio && s.studioPrep && W.done !== s.studioPrep && !W.busy) {
       W.busy = true;
       const ver = s.studioPrep;
-      warmUp(gl, scene, camera, s.studio.scene, passes.dustScene).finally(() => {
+      warmUp(gl, scene, camera, s.studio.scene, passes.dustScene, fboType, s.studioLensU, media.fallback).finally(() => {
         W.busy = false;
         W.done = ver;
         markStoryWarm();
         if (!W.trickle) {
           W.trickle = true;
-          startTextureTrickle(gl, () => [scene, state.current.studio?.scene, state.current.tv?.scene]);
+          cancelTrickleRef.current = startTextureTrickle(gl, () => [scene, state.current.studio?.scene, state.current.tv?.scene]);
         }
       });
     }
@@ -678,10 +730,15 @@ export default function Compositor({ state }) {
       // S8: channel 0 = the studio's frame, channel 2 = the hero frame: both into textures that
       // the TV's glass shows; the TV room is what is on the screen
       if (studio && chan < 0.5) {
+        // Unbind worldRT from the visor lens before rendering Studio into worldRT (prevents WebGL feedback loop)
+        const lu = s.studioLensU;
+        const prevWorldTex = lu?.tWorld ? lu.tWorld.value : null;
+        if (lu?.tWorld) lu.tWorld.value = media.fallback;
         gl.setRenderTarget(targets.worldRT);
         gl.setClearColor(0x000000, 1);
         gl.clear(true, true, true);
         gl.render(s.studio.scene, s.studio.camera);
+        if (lu?.tWorld) lu.tWorld.value = prevWorldTex;
       }
       if (chan > 1.5) {
         const hu = passes.compMat.uniforms;
@@ -780,7 +837,7 @@ export default function Compositor({ state }) {
     u.uTrailAmt.value = 1 - THREE.MathUtils.smoothstep(tr, 0.42, 0.5);
     u.tTrail.value = ts.read ? ts.read.texture : targets.trailInit;
     u.tVideo.value = mediaTex;
-    u.uParallax.value.set(p.parallaxX, p.parallaxY);
+    u.uParallax.value.set(reduce ? 0 : p.parallaxX, reduce ? 0 : p.parallaxY);
     u.uTextReveal.value = textReveal.current;
     u.uCellK.value = cellK;
     u.uTextFront.value = isTextFront(size.width, size.height) ? 1 : 0;
@@ -817,6 +874,8 @@ export default function Compositor({ state }) {
     u.uWave2.value.set(waveState.on, waveState.t, waveState.band);
 
     gl.setRenderTarget(null);
+    gl.setScissorTest(false);
+    gl.setViewport(0, 0, size.width, size.height);
     gl.render(passes.compScene, passes.orthoCam);
 
     // the boot goes once this canvas has drawn the hero's first frame twice (presented)

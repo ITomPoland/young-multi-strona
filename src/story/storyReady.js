@@ -39,28 +39,27 @@ export function whenStoryReady(timeoutMs = 4000) {
   return Promise.race([world.promise, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
 }
 
-// Weighted 0..1 progress of real startup work for the preloader counter
+// Weighted 0..1 progress of real Hero startup work for the preloader counter.
+// Later chapters (Studio, TvRoom) compile & upload progressively in the background
+// (KHR_parallel_shader_compile + frame-sliced warmUp) so cold load never stalls on 5 MB of distant assets.
 export function getLoadProgress() {
   return (
-    (world.isDone() ? 0.15 : 0) +
-    (heroType.isDone() ? 0.15 : 0) +
-    (heroVideo.isDone() ? 0.15 : 0) +
-    (studioWarm.isDone() ? 0.35 : 0) +
-    (tvWarm.isDone() ? 0.20 : 0)
+    (world.isDone() ? 0.35 : 0) +
+    (heroType.isDone() ? 0.30 : 0) +
+    (heroVideo.isDone() ? 0.35 : 0)
   );
 }
 
-// Resolves once every heavy scene & asset is compiled/uploaded on the GPU (or `timeoutMs` cap)
-export function whenAppReady(timeoutMs = 7000) {
+// Resolves once the Hero frame (world textures, typography, and video first frame) is ready
+// so the sound gate opens fast while distant scenes warm in the background.
+export function whenAppReady(timeoutMs = 4500) {
   // Video gets its own shorter cap so a browser that defers autoplay video never stalls preloader
   const videoOrTimeout = Promise.race([
     heroVideo.promise,
-    new Promise((resolve) => setTimeout(resolve, 2500))
+    new Promise((resolve) => setTimeout(resolve, 2200))
   ]);
   const all = Promise.all([
     world.promise,
-    studioWarm.promise,
-    tvWarm.promise,
     heroType.promise,
     videoOrTimeout
   ]);

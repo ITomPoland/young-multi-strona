@@ -1,5 +1,10 @@
-// Cloudflare Worker: runs ONLY on "/" and "/index.html" (see wrangler.jsonc run_worker_first).
-// Routes visitors to /pl (Poland IP) or /eng (rest of the world), honoring any saved ym_lang cookie.
+/* global HTMLRewriter */
+// Cloudflare Worker:
+//  - Serves "/" -> 302 to /pl or /eng (honoring saved ym_lang cookie, then IP/Accept-Language)
+//  - Serves "/en" -> 302 to /eng
+//  - Rewrites /eng HTML on the edge (lang, title, description, canonical, OG/Twitter, JSON-LD,
+//    and <div class="seo-fallback">) so bots, social previews, and no-JS visitors get 100% English
+//  - Returns real HTTP 404 (with noindex + localized title/fallback) for unknown document routes
 
 function parseCookie(header, name) {
   if (!header) return null;
@@ -17,35 +22,213 @@ function detectLanguage(request) {
   const cookieLang = parseCookie(request.headers.get('Cookie'), 'ym_lang');
   if (cookieLang === 'pl' || cookieLang === 'eng') return cookieLang;
 
-  // Primary signal: Cloudflare IP geolocation
+  // Respect explicit browser language preference (e.g. English-speaking juror in Poland -> /eng)
+  const accept = (request.headers.get('Accept-Language') || '').trim().toLowerCase();
+  if (accept) {
+    const primary = accept.split(',')[0].trim();
+    if (/^pl\b/.test(primary)) return 'pl';
+    if (/^[a-z]{2,3}\b/.test(primary)) return 'eng';
+  }
+
+  // Fallback: Cloudflare IP geolocation
   const country = request.cf?.country;
   if (country) {
     return country.toUpperCase() === 'PL' ? 'pl' : 'eng';
   }
-
-  // Fallback (local dev without cf.country): Accept-Language header
-  const accept = (request.headers.get('Accept-Language') || '').toLowerCase();
-  if (/^\s*pl\b|,\s*pl\b/.test(accept)) return 'pl';
   return 'eng';
+}
+
+const ENG_META = {
+  title: 'Young Multi – Fan-made Concept Site | Lost Media, Music, Merch',
+  notFoundTitle: '404 – Page Not Found | Young Multi',
+  description:
+    'Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking.',
+  ogTitle: 'Young Multi – Fan-made Concept Site',
+  ogDesc:
+    'New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking. An interactive journey through Young Multi’s world.',
+  ogAlt: 'Young Multi in a tiled room, YOUNG MULTI title – fan-made concept, Lost Media 2026',
+  twDesc: 'New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking.',
+  fallbackHtml: `<header>
+        <h1>Young Multi – Fan-made Concept Site</h1>
+        <p>Michał Rychlik, Polish rapper from Głubczyce. Young Family Label (YFL).</p>
+      </header>
+      <main>
+        <section>
+          <h2>New Music</h2>
+          <p>Single <a href="https://www.youtube.com/watch?v=KMQQtlTJvMo">"Za każdym ra2em" (feat. Jula)</a> is out now,
+            produced by Kubi Producent &amp; Marceli. Album <strong>LOST MEDIA</strong> arrives 11.12.2026 via Young Family Label.
+            <a href="https://open.spotify.com/album/0iCigoQ7ouq3U8IqmxKmQc">Listen on Spotify</a> or
+            <a href="https://yfl.lnk.to/ZAKAZDYMRA2EM">all platforms</a>.</p>
+        </section>
+        <section>
+          <h2>About</h2>
+          <p>A kid from Głubczyce who started with video games. His nickname came from MultiGameplayGuy — one of Poland’s biggest gaming channels on YouTube.</p>
+          <p>In 2017 his debut "Nowa Fala" jumped straight to #1 on the OLiS chart. Crossing from YouTube to trap split opinions. He did it anyway.</p>
+          <p>He started alone: zero connections, a mic and the internet. Today he runs Young Family Label and opened doors for the next wave of creators.</p>
+        </section>
+        <section>
+          <h2>Merch &amp; Contact</h2>
+          <p>Official store: <a href="https://sklep.yfl.pl/">sklep.yfl.pl</a> · Booking: <a href="mailto:booking@yfl.pl">booking@yfl.pl</a> · Business: <a href="mailto:biznes@yfl.pl">biznes@yfl.pl</a></p>
+        </section>
+      </main>`
+};
+
+function rewriteHtml(resp, { lang, is404, origin }) {
+  const isEng = lang === 'eng';
+  let jsonLdBuf = '';
+  const rewriter = new HTMLRewriter()
+    .on('html', {
+      element(el) {
+        if (isEng) el.setAttribute('lang', 'en');
+      }
+    })
+    .on('title', {
+      element(el) {
+        if (is404) {
+          el.setInnerContent(isEng ? ENG_META.notFoundTitle : '404 – nie ma takiej strony | Young Multi');
+        } else if (isEng) {
+          el.setInnerContent(ENG_META.title);
+        }
+      }
+    })
+    .on('meta[name="robots"]', {
+      element(el) {
+        if (is404) el.setAttribute('content', 'noindex');
+      }
+    })
+    .on('link[rel="canonical"]', {
+      element(el) {
+        if (is404) el.remove();
+        else if (isEng) el.setAttribute('href', `${origin}/eng`);
+      }
+    })
+    .on('meta[name="description"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', ENG_META.description);
+      }
+    })
+    .on('meta[property="og:url"]', {
+      element(el) {
+        if (isEng && !is404) el.setAttribute('content', `${origin}/eng`);
+      }
+    })
+    .on('meta[property="og:title"]', {
+      element(el) {
+        if (is404) el.setAttribute('content', isEng ? ENG_META.notFoundTitle : '404 – nie ma takiej strony | Young Multi');
+        else if (isEng) el.setAttribute('content', ENG_META.ogTitle);
+      }
+    })
+    .on('meta[property="og:description"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', ENG_META.ogDesc);
+      }
+    })
+    .on('meta[property="og:image:alt"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', ENG_META.ogAlt);
+      }
+    })
+    .on('meta[property="og:locale"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', 'en_US');
+      }
+    })
+    .on('meta[name="twitter:title"]', {
+      element(el) {
+        if (is404) el.setAttribute('content', isEng ? ENG_META.notFoundTitle : '404 – nie ma takiej strony | Young Multi');
+        else if (isEng) el.setAttribute('content', ENG_META.ogTitle);
+      }
+    })
+    .on('meta[name="twitter:description"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', ENG_META.twDesc);
+      }
+    })
+    .on('meta[name="twitter:image:alt"]', {
+      element(el) {
+        if (isEng) el.setAttribute('content', ENG_META.ogAlt);
+      }
+    })
+    .on('script[type="application/ld+json"]', {
+      text(chunk) {
+        if (!isEng) return;
+        jsonLdBuf += chunk.text;
+        if (chunk.lastInTextNode) {
+          const localized = jsonLdBuf
+            .replaceAll('"inLanguage": "pl-PL"', '"inLanguage": "en"')
+            .replaceAll('Young Multi – fanowski koncept strony | Lost Media, muzyka, merch', ENG_META.title)
+            .replaceAll('Young Multi – fanowski koncept strony', ENG_META.ogTitle)
+            .replaceAll(
+              'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt do bookingu.',
+              ENG_META.description
+            );
+          chunk.replace(localized);
+          jsonLdBuf = '';
+        } else {
+          chunk.remove();
+        }
+      }
+    })
+    .on('.seo-fallback', {
+      element(el) {
+        if (isEng) el.setInnerContent(ENG_META.fallbackHtml, { html: true });
+      }
+    });
+
+  const rewritten = rewriter.transform(resp);
+  const headers = new Headers(rewritten.headers);
+  headers.set('Content-Type', 'text/html; charset=utf-8');
+  if (is404) headers.set('X-Robots-Tag', 'noindex');
+  return new Response(rewritten.body, {
+    status: is404 ? 404 : 200,
+    headers
+  });
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const clean = url.pathname.replace(/\/+$/, '') || '/';
 
-    if (url.pathname === '/' || url.pathname === '/index.html') {
+    if (clean === '/' || clean === '/index.html') {
       const lang = detectLanguage(request);
-      const target = `${url.origin}/${lang}${url.search}`;
       return new Response(null, {
         status: 302,
         headers: {
-          Location: target,
+          Location: `${url.origin}/${lang}${url.search}`,
           'Cache-Control': 'private, no-store',
           Vary: 'Cookie, CF-IPCountry, Accept-Language'
         }
       });
     }
 
-    return env.ASSETS.fetch(request);
+    if (clean === '/en') {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${url.origin}/eng${url.search}`,
+          'Cache-Control': 'private, no-store'
+        }
+      });
+    }
+
+    // Fetch SPA shell from static assets
+    const indexReq = new Request(`${url.origin}/index.html`, { method: 'GET' });
+    const baseResp = await env.ASSETS.fetch(indexReq);
+
+    if (clean === '/pl') {
+      return rewriteHtml(baseResp, { lang: 'pl', is404: false, origin: url.origin });
+    }
+    if (clean === '/eng') {
+      return rewriteHtml(baseResp, { lang: 'eng', is404: false, origin: url.origin });
+    }
+
+    // Unknown route -> real HTTP 404 with localized shell
+    const lang = clean.startsWith('/pl/')
+      ? 'pl'
+      : clean.startsWith('/eng/') || clean.startsWith('/en/')
+        ? 'eng'
+        : detectLanguage(request);
+    return rewriteHtml(baseResp, { lang, is404: true, origin: url.origin });
   }
 };

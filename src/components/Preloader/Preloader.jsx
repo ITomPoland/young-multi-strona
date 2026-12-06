@@ -37,7 +37,7 @@ function Preloader({ onComplete }) {
     Promise.all([
       document.fonts.ready,
       new Promise((resolve) => setTimeout(resolve, 900)), // (the rewind is seen, even when cached)
-      whenAppReady(7000)
+      whenAppReady(4500)
     ]).then(async () => {
       if (cancelled) return;
       clearInterval(timer);

@@ -52,7 +52,7 @@
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: clamp(0.5rem, 1vw, 0.9rem);
 }
 
 .header-shop-link {

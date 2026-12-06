@@ -222,22 +222,19 @@ const SIM_VEL_FRAG = /* glsl */ `
     vec3 targetPos = tgt.xyz;
     float fly = tgt.w;
 
-    // Two populations (Igloo / Bricelab secret):
-    //   ~90% core form particles: crisp portrait/shape with visible surface-tangential fluid flow
-    //   ~10% aura drifters: soft spring, constantly peeling off into 3D curl currents & bokeh, drifting back
-    // As particles condense into the S7 Collector's Box (uMorph -> 4), drifters pull in tight for crisp solid handoff!
+    // Unified cohesive particle body: all dots share tight spring stiffness and coherent curl/cursor
+    // flow (no split drifter ghost shell and no counter-rotating +/- vortex shear) so stirring the
+    // cloud moves it as ONE dense, elastic, unified layer.
     float boxLock = smoothstep(3.35, 3.96, uMorph);
-    float isDrifter = smoothstep(0.885, 0.915, rnd) * (1.0 - boxLock);
 
-    // 1. Damped spring attraction toward target shape
-    //    Loosens mid-morph (and for aura drifters), stiffens cleanly on Box condensation
-    float springJitter = 0.76 + 0.48 * rnd;
-    float restK = mix(mix(22.0, 2.6, isDrifter), 36.0, boxLock);
-    float baseK = mix(restK, 8.0, fly) * springJitter;
+    // 1. Damped spring attraction toward target shape (tight variance = zero double-layer lag)
+    float springJitter = 0.92 + 0.16 * rnd;
+    float restK = mix(19.5, 36.0, boxLock);
+    float baseK = mix(restK, 8.5, fly) * springJitter;
     vec3 toTarget = targetPos - pos;
     vec3 acc = toTarget * baseK;
 
-    // 2. 3D Divergence-Free Curl Noise (always alive, even with hands off the mouse)
+    // 2. 3D Divergence-Free Curl Noise (coherent gentle surface current)
     float speed = length(vel);
     vec3 nSurf = normalize(meta.xyz + vec3(0.0, 0.0, 1e-4));
     float edgeMask = smoothstep(0.035, 0.16, length(d0.xy - vec2(0.0, 0.01)));
@@ -245,53 +242,44 @@ const SIM_VEL_FRAG = /* glsl */ `
 
     // Slow travelling current wave rolling softly upward through the cloud
     float waveBreath = 0.55 + 0.45 * sin(uTime * 1.05 - pos.y * 13.0 + pos.x * 5.0);
-    float curlFreq = mix(4.4, 3.2, max(fly, isDrifter * 0.6));
-    vec3 curl = curlNoise(pos * curlFreq + vec3(uTime * 0.24, -uTime * 0.32, uTime * 0.16));
+    float curlFreq = mix(4.0, 3.0, fly);
+    vec3 curl = curlNoise(pos * curlFreq + vec3(uTime * 0.22, -uTime * 0.28, uTime * 0.14));
 
-    // Core particles flow mostly TANGENTIAL to the surface at rest -> visibly alive WITHOUT blurring the face!
+    // Particles flow mostly TANGENTIAL to the surface at rest -> visibly alive as one unified skin
     vec3 curlTang = curl - nSurf * dot(curl, nSurf);
-    float tangMix = (1.0 - fly) * (1.0 - isDrifter) * (1.0 - smoothstep(0.08, 0.35, speed)) * 0.78;
+    float tangMix = (1.0 - fly) * (1.0 - smoothstep(0.08, 0.35, speed)) * 0.82;
     vec3 flowDir = mix(curl, curlTang, tangMix);
 
-    float coreIdle = (0.11 + 0.17 * edgeMask) * waveBreath * holdW;
-    float drifterIdle = (0.20 + 0.28 * edgeMask) * holdW;
-    float restCurl = mix(coreIdle, drifterIdle, isDrifter);
-    float flyCurl = (0.95 + 0.65 * rnd) * fly + min(uMorphVel, 1.5) * 0.32 * fly;
-    float wakeCurl = smoothstep(0.05, 0.55, speed) * 0.55;
+    float restCurl = (0.09 + 0.14 * edgeMask) * waveBreath * holdW;
+    float flyCurl = (0.85 + 0.45 * rnd) * fly + min(uMorphVel, 1.5) * 0.30 * fly;
+    float wakeCurl = smoothstep(0.05, 0.55, speed) * 0.38;
     acc += flowDir * (restCurl + flyCurl + wakeCurl);
-
-    // Subtle upward thermal buoyancy + slow orbital drift for the 10% aura drifters
-    if (isDrifter > 0.01 && fly < 0.5) {
-      vec3 relD = pos - uShapeC;
-      vec3 orbitD = normalize(vec3(-relD.z, 0.0, relD.x) + vec3(1e-4, 0.0, 0.0));
-      acc += (vec3(0.0, 0.028, 0.0) + orbitD * (0.04 + 0.05 * edgeMask)) * isDrifter * (1.0 - fly) * holdW;
-    }
 
     // Subtle mid-flight swirl torque around vertical axis
     if (fly > 0.01) {
       vec3 rel = pos - uShapeC;
       vec3 tangent = normalize(vec3(-rel.z, 0.0, rel.x) + vec3(1e-4, 0.0, 0.0));
-      acc += tangent * fly * (0.55 + 0.5 * rnd);
+      acc += tangent * fly * (0.55 + 0.35 * rnd);
     }
 
-    // 3. Tactile 3D Cursor Wake (repulsion + directional swipe drag + vortex swirl)
+    // 3. Cohesive 3D Cursor Wake (smooth elastic parting + unified swipe drag + single-direction swirl)
     if (uCursorOn > 0.001) {
       float tRay = dot(pos - uRayO, uRayD);
       vec3 cl = uRayO + uRayD * tRay;
       vec3 away = pos - cl;
       float dist = length(away);
-      float radius = mix(0.058, 0.095, clamp(uCursorSpd, 0.0, 1.0));
+      float radius = mix(0.072, 0.115, clamp(uCursorSpd, 0.0, 1.0));
       float falloff = exp(-(dist * dist) / (radius * radius));
       if (falloff > 0.002) {
         vec3 awayDir = away / max(dist, 1e-4);
-        // Gentle hover breathing push + strong energetic push when moving
-        float pushAmp = (0.28 + 2.35 * uCursorSpd) * uCursorOn;
+        // Gentle hover breathing push + strong elastic parting when moving
+        float pushAmp = (0.24 + 2.05 * uCursorSpd) * uCursorOn;
         acc += awayDir * falloff * pushAmp;
-        // Directional swipe wake: drags particles along the cursor motion
-        acc += uSwipeVel * falloff * 2.4 * uCursorOn;
-        // Vortex swirl around the cursor ray (feels like stirring smoke/ferrofluid)
+        // Coherent directional swipe wake: drags neighbouring dots together along the cursor
+        acc += uSwipeVel * falloff * 2.6 * uCursorOn;
+        // Unified single-direction swirl (no +/- random sign flip that tore the cloud into two layers!)
         vec3 vortex = cross(uRayD, awayDir);
-        acc += vortex * falloff * (0.45 + 1.8 * uCursorSpd) * uCursorOn * (rnd > 0.5 ? 1.0 : -0.65);
+        acc += vortex * falloff * (0.28 + 1.15 * uCursorSpd) * uCursorOn;
       }
     }
 
@@ -315,10 +303,10 @@ const SIM_VEL_FRAG = /* glsl */ `
       if (hi > 0.0) acc -= upL * hi * 120.0;
     }
 
-    // Integrate velocity with frame-rate independent exponential damping
+    // Integrate velocity with frame-rate independent exponential damping (uniform drag across all dots)
     vel += acc * uDt;
-    float baseDrag = mix(6.0, 2.6, isDrifter);
-    float drag = mix(baseDrag, 3.5, clamp(fly * 0.8 + smoothstep(0.15, 0.9, speed) * 0.4, 0.0, 1.0));
+    float baseDrag = 5.6;
+    float drag = mix(baseDrag, 3.8, clamp(fly * 0.8 + smoothstep(0.15, 0.9, speed) * 0.4, 0.0, 1.0));
     vel *= exp(-drag * uDt);
 
     // Safety speed cap (prevents runaway on sudden tab switches)
@@ -343,9 +331,9 @@ const SIM_VEL_FRAG = /* glsl */ `
       newSpeed = length(vel);
     }
 
-    // Smoothed kinetic energy for shading / HDR bloom (drifters carry a gentle ambient glint);
+    // Smoothed kinetic energy for shading / HDR bloom;
     // a hit on the glass flashes the dot (fast in, fades with the usual smoothing)
-    float rawEnergy = clamp(max(newSpeed - 0.025, 0.0) * 2.0 + fly * 0.45 + isDrifter * smoothstep(0.03, 0.18, newSpeed) * 0.28, 0.0, 1.0);
+    float rawEnergy = clamp(max(newSpeed - 0.025, 0.0) * 2.0 + fly * 0.45, 0.0, 1.0);
     float energy = mix(velData.w, rawEnergy, clamp(uDt * 9.0, 0.0, 1.0));
     energy = max(energy, clamp(hit * 3.0, 0.0, 1.0));
 
@@ -424,7 +412,7 @@ function makeDataTexture(data, size) {
 function detectSimFloatType(gl) {
   const isWebGL2 = gl.capabilities.isWebGL2;
   if (isWebGL2 && gl.extensions.has('EXT_color_buffer_float')) return THREE.FloatType;
-  if (gl.extensions.has('EXT_color_buffer_half_float') || isWebGL2) return THREE.HalfFloatType;
+  if (gl.extensions.has('EXT_color_buffer_half_float')) return THREE.HalfFloatType;
   return null;
 }
 

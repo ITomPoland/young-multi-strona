@@ -4,6 +4,8 @@ import { LATEST_RELEASE } from '../../data/release';
 import { inkLeftEm } from '../../lib/inkMetrics';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { soundCue } from '../../audio/sound';
+import { isMenuModalOpen, subscribeMenuModal } from '../../lib/modalState';
+import { isReducedMotion } from '../../lib/reducedMotion';
 
 // =====================================================================
 // THE ALBUM SCENE (DOM half). The 3D cover has flown onto the view and dissolved into the
@@ -19,8 +21,12 @@ const HIDDEN = '▒▒▒▒▒▒▒▒▒▒▒▒';
 
 // text that resolves left to right out of glyphs; `live` keeps it scrambling (hidden tracks)
 function useScramble(text, delay = 0, live = false) {
-  const [out, setOut] = useState(() => text.replace(/\S/g, ' '));
+  const [out, setOut] = useState(() => (isReducedMotion() ? text : text.replace(/\S/g, ' ')));
   useEffect(() => {
+    if (isReducedMotion()) {
+      setOut(text);
+      return undefined;
+    }
     let raf;
     const start = performance.now() + delay;
     const dur = 380 + text.length * 22;
@@ -60,11 +66,36 @@ function Scramble({ text, delay, live, className, style }) {
 // a display line's first letter's ink on its column line (see lib/inkMetrics)
 const inkAlign = (text) => ({ marginLeft: `${inkLeftEm(text)}em` });
 
-// distance between two tracks on the barrel: the tallest track (with its feat. line) + air
-function itemStep(items) {
-  let h = 0;
-  for (const el of items) if (el) h = Math.max(h, el.offsetHeight);
-  return (h || 80) * 1.22;
+// Cumulative per-track barrel positions from each track's real height + uniform gap.
+// One multi-line track (e.g. Toxic's "Ballada o samotności (vlone)") gets room for itself
+// without inflating the spacing of every single-line track in the album.
+function computeTrackLayout(items) {
+  const heights = [];
+  for (let i = 0; i < items.length; i++) {
+    heights.push(items[i]?.offsetHeight || 64);
+  }
+  const sorted = [...heights].sort((a, b) => a - b);
+  const baseH = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 64;
+  const gapPx = Math.max(14, Math.round(baseH * 0.24));
+  const offsets = new Array(heights.length);
+  offsets[0] = 0;
+  for (let i = 1; i < heights.length; i++) {
+    offsets[i] = offsets[i - 1] + (heights[i - 1] + heights[i]) * 0.5 + gapPx;
+  }
+  return { baseH, step: baseH + gapPx, offsets };
+}
+
+function nearestTrack(offsets, pos) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < offsets.length; i++) {
+    const d = Math.abs(offsets[i] - pos);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
 }
 
 function splitFeat(title) {
@@ -77,14 +108,27 @@ export default function AlbumScene({ album, tint, onClose }) {
   const rootRef = useRef(null);
   const closeRef = useRef(null);
   const itemsRef = useRef([]);
+  const offsetsRef = useRef([0]);
   const target = useRef(0);
   const [active, setActive] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(() => isMenuModalOpen());
   const count = album.tracklist.length;
+
+  useEffect(() => subscribeMenuModal(setMenuOpen), []);
+
+  useEffect(() => {
+    const el = rootRef.current;
+    if (el) el.inert = menuOpen;
+  }, [menuOpen]);
 
   // the panel flies onto the screen (and back): audio/engine muffles the world under it
   useEffect(() => {
+    document.body.classList.add('is-album-open');
     soundCue('album', { open: true });
-    return () => soundCue('album', { open: false });
+    return () => {
+      document.body.classList.remove('is-album-open');
+      soundCue('album', { open: false });
+    };
   }, []);
 
   // Audition the centered track after a brief dwell (~340 ms) so fast barrel spins stay quiet
@@ -97,54 +141,80 @@ export default function AlbumScene({ album, tint, onClose }) {
     return () => clearTimeout(id);
   }, [album.id, album.tracklist, active]);
 
-  // --- the barrel ---
+  // --- the barrel (cached layout metrics via ResizeObserver: zero per-frame layout thrashing) ---
   useEffect(() => {
     const items = itemsRef.current;
     const root = rootRef.current;
     const barrel = root.querySelector('.album-scene-barrel');
     const info = root.querySelector('.album-scene-info');
     const topBar = root.querySelector('.album-scene-top');
+    const reduce = isReducedMotion();
     let raf;
     let last = performance.now();
     let pos = 0;
     let prev = 0;
     let vel = 0;
-    let curve = 1.25; // arrives fully bent...
-    let gap = 2.0; // ...with doubled gaps
-    let fade = 0;
+    let curve = reduce ? 0.04 : 1.25; // arrives fully bent...
+    let gap = reduce ? 1.0 : 2.0; // ...with doubled gaps
+    let fade = reduce ? 1 : 0;
     let shownActive = 0;
-    const R = () => {
-      const h = rootRef.current?.clientHeight || window.innerHeight;
-      const w = rootRef.current?.clientWidth || window.innerWidth;
-      const compact = w <= h || h <= 520;
-      return Math.max(h * (compact ? 0.32 : 0.42), compact ? 160 : 260);
+
+    const metrics = {
+      viewW: window.innerWidth,
+      viewH: window.innerHeight,
+      compact: false,
+      R: 260,
+      H: 80,
+      offsets: [0],
+      infoGap: Infinity,
+      topLimit: -Infinity,
+      bottomLimit: Infinity
     };
-    const step = () => itemStep(items);
+    const measure = () => {
+      const h = root?.clientHeight || window.innerHeight;
+      const w = root?.clientWidth || window.innerWidth;
+      const compact = w <= h || h <= 520;
+      const bTop = barrel?.offsetTop ?? h * 0.5;
+      const layout = computeTrackLayout(items);
+      metrics.viewW = w;
+      metrics.viewH = h;
+      metrics.compact = compact;
+      metrics.R = Math.max(h * (compact ? 0.32 : 0.42), compact ? 150 : 260);
+      metrics.H = layout.step;
+      metrics.offsets = layout.offsets;
+      offsetsRef.current = layout.offsets;
+      metrics.infoGap = barrel && info && barrel.offsetLeft === info.offsetLeft ? info.offsetTop - bTop : Infinity;
+      metrics.topLimit = topBar ? topBar.offsetTop + topBar.offsetHeight - bTop + 16 : -Infinity;
+      // Keep tracks inside the visible viewport on short mobile landscape screens (e.g. 844x390)
+      metrics.bottomLimit = h <= 520 ? h - bTop - 20 : Infinity;
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (root) ro.observe(root);
+    window.addEventListener('resize', measure);
 
     const loop = (now) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      const H = step();
-      const max = (count - 1) * H;
+      const H = metrics.H;
+      const offsets = metrics.offsets;
+      const max = offsets.length ? offsets[offsets.length - 1] : 0;
       target.current = Math.min(Math.max(target.current, 0), max);
-      pos += (target.current - pos) * (1 - Math.exp(-dt * 8));
+      pos += reduce ? target.current - pos : (target.current - pos) * (1 - Math.exp(-dt * 8));
       vel += ((pos - prev) / Math.max(dt, 1e-3) - vel) * (1 - Math.exp(-dt * 10));
       prev = pos;
       const relax = 1 - Math.exp(-dt * 2.6);
-      const want = Math.min(Math.abs(vel) / (H * 9), 1) * 0.95;
-      curve += (Math.max(want, 0.04) - curve) * (want > curve ? 1 - Math.exp(-dt * 10) : relax);
-      gap += (1 - gap) * relax;
-      fade += (1 - fade) * (1 - Math.exp(-dt * 4));
-      const viewH = rootRef.current?.clientHeight || window.innerHeight;
-      const compact = (rootRef.current?.clientWidth || window.innerWidth) <= viewH || viewH <= 520;
-      const infoGap = barrel.offsetLeft === info.offsetLeft ? info.offsetTop - barrel.offsetTop : Infinity;
-      const topLimit = topBar ? topBar.offsetTop + topBar.offsetHeight - barrel.offsetTop + 16 : -Infinity;
-      const Rb = R() / Math.max(curve, 1e-3);
+      const want = reduce ? 0.04 : Math.min(Math.abs(vel) / (H * 9), 1) * 0.95;
+      curve += reduce ? 0.04 - curve : (Math.max(want, 0.04) - curve) * (want > curve ? 1 - Math.exp(-dt * 10) : relax);
+      gap += reduce ? 1 - gap : (1 - gap) * relax;
+      fade += reduce ? 1 - fade : (1 - fade) * (1 - Math.exp(-dt * 4));
+      const { viewH, compact, infoGap, topLimit, bottomLimit } = metrics;
+      const Rb = metrics.R / Math.max(curve, 1e-3);
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
         if (!el) continue;
-        const y = i * H * gap - pos;
+        const y = (offsets[i] ?? i * H) * gap - pos;
         const a = y / Rb;
         const ty = Rb * Math.sin(a);
         const tz = -Rb * (1 - Math.cos(a));
@@ -152,13 +222,14 @@ export default function AlbumScene({ album, tint, onClose }) {
         const band = Math.max(0, 1 - Math.abs(ty) / (viewH * (compact ? 0.34 : 0.52)));
         const infoFade = Math.min(1, Math.max(0, (infoGap - ty - H * 0.5) / H));
         const topFade = Math.min(1, Math.max(0, (ty - H * 0.4 - topLimit) / (H * 0.85)));
+        const bottomFade = Math.min(1, Math.max(0, (bottomLimit - ty - H * 0.45) / (H * 0.85)));
         el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
         const edge = compact ? Math.sqrt(band) : band;
-        const op = fade * vis * (0.2 + 0.8 * edge) * infoFade * topFade;
+        const op = fade * vis * (0.2 + 0.8 * edge) * infoFade * topFade * bottomFade;
         el.style.opacity = op.toFixed(3);
         el.style.pointerEvents = op < 0.14 ? 'none' : '';
       }
-      const a = Math.round(pos / H);
+      const a = nearestTrack(offsets, pos);
       if (a !== shownActive) {
         if (a >= 0 && a < count) soundCue('barrel');
         shownActive = a;
@@ -166,13 +237,23 @@ export default function AlbumScene({ album, tint, onClose }) {
       }
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, [count]);
 
   // --- input: wheel / touch / keys drive the barrel; Esc closes ---
   useEffect(() => {
     const el = rootRef.current;
-    const H = () => itemStep(itemsRef.current);
+    const stepBy = (dir) => {
+      const offs = offsetsRef.current;
+      if (!offs.length) return;
+      const cur = nearestTrack(offs, target.current);
+      const next = Math.min(Math.max(cur + dir, 0), offs.length - 1);
+      target.current = offs[next];
+    };
     const onWheel = (e) => {
       e.preventDefault();
       target.current += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
@@ -189,27 +270,27 @@ export default function AlbumScene({ album, tint, onClose }) {
       ty = y;
     };
     const onKey = (e) => {
+      if (isMenuModalOpen()) return;
       if (e.key === 'Escape') {
         onClose();
         e.preventDefault();
         return;
       }
       if (e.key === 'Tab' && el) {
-        const focusables = [...el.querySelectorAll('a[href], button:not(:disabled)')];
+        const focusables = [...el.querySelectorAll('a[href], button:not(:disabled)')].filter(
+          (node) => node.offsetParent !== null
+        );
         if (!focusables.length) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
+        e.preventDefault();
+        const idx = focusables.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? idx <= 0 ? focusables.length - 1 : idx - 1
+          : idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1;
+        focusables[next].focus();
         return;
       }
-      if (e.key === 'ArrowDown' || e.key === 'PageDown') target.current += H();
-      else if (e.key === 'ArrowUp' || e.key === 'PageUp') target.current -= H();
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') stepBy(1);
+      else if (e.key === 'ArrowUp' || e.key === 'PageUp') stepBy(-1);
       else return;
       e.preventDefault();
     };
@@ -235,7 +316,8 @@ export default function AlbumScene({ album, tint, onClose }) {
       style={{ '--album-tint': tint }}
       data-lenis-prevent
       role="dialog"
-      aria-modal="true"
+      aria-modal={menuOpen ? undefined : 'true'}
+      aria-hidden={menuOpen ? 'true' : undefined}
       aria-label={`${album.title}: ${t.albums.tracklist}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { duration: 0.5, delay: 0.25 } }}

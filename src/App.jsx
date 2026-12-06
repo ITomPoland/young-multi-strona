@@ -33,9 +33,11 @@ function AppRoutes() {
       {isHome ? (
         <HomePage />
       ) : (
-        <Suspense fallback={null}>
-          <NotFound />
-        </Suspense>
+        <StoryErrorBoundary>
+          <Suspense fallback={null}>
+            <NotFound />
+          </Suspense>
+        </StoryErrorBoundary>
       )}
       <GridOverlay />
     </>
@@ -98,7 +100,7 @@ function HomePage() {
         {/* the menu: a wave out of the hamburger */}
         <WaveMenu isOpen={isMenuOpen} onClose={closeMenu} />
 
-        <main>
+        <main aria-hidden={isMenuOpen || undefined}>
           <Hero ref={heroRef} />
           <StoryErrorBoundary>
             <StorySection ref={storyRef} storyVh={storyVh} />
