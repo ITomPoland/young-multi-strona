@@ -82,7 +82,7 @@ export const TRANSLATIONS = {
         trapstar: 'Znowu 1. miejsce OLiS, Platyna. Peja, Bedoes, Żabson.',
         'trap-after-death': 'Całość: Fast Life Sharky. Ciemno i ciężko.',
         toxic: 'Powrót w stylu rage. Platyna.',
-        'lost-media': 'Zapowiedź. Single „Red Alabaster (Intro)” i „Za każdym ra2em” już są.'
+        'lost-media': 'Zapowiedź. Single „Red Alabaster (Intro)”, „Za każdym ra2em”, „Gdzie mój dom?”, „AK47” i „Power Up” już są.'
       }
     },
     about: {
@@ -254,7 +254,7 @@ export const TRANSLATIONS = {
         trapstar: 'Back to #1 on OLiS, Platinum. Feat. Peja, Bedoes, Żabson.',
         'trap-after-death': 'Entirely produced by Fast Life Sharky. Dark and heavy.',
         toxic: 'Rage-era return. Platinum.',
-        'lost-media': 'Upcoming album. Singles "Red Alabaster (Intro)" & "Za każdym ra2em" out now.'
+        'lost-media': 'Upcoming album. Singles "Red Alabaster (Intro)", "Za każdym ra2em", "Gdzie mój dom?", "AK47" & "Power Up" out now.'
       }
     },
     about: {

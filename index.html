@@ -570,10 +570,18 @@
                   ac.decodeAudioData(ab, function (buf) {
                     var src = ac.createBufferSource();
                     var g = ac.createGain();
-                    g.gain.value = 0.6;
+                    var lp = ac.createBiquadFilter();
+                    var dly = ac.createDelay(0.2);
+                    var wet = ac.createGain();
+                    g.gain.value = 0.32;
+                    lp.type = 'lowpass'; lp.frequency.value = 8200;
+                    dly.delayTime.value = 0.032;
+                    wet.gain.value = 0.13;
                     src.buffer = buf;
-                    src.connect(g);
+                    src.connect(lp);
+                    lp.connect(g);
                     g.connect(ac.destination);
+                    lp.connect(dly); dly.connect(wet); wet.connect(ac.destination);
                     src.start(0);
                   }, function () { /* undecodable: silent */ });
                 });
@@ -581,6 +589,7 @@
             } catch (err) { /* no audio: carry on silent */ }
           }
           try { sessionStorage.setItem('ym-sound', on ? '1' : '0'); localStorage.setItem('ym-sound', on ? '1' : '0'); } catch (err) { /* private mode */ }
+          window.dispatchEvent(new CustomEvent('ym:sound-gate', { detail: { on: on } }));
           if (performance.mark) performance.mark('boot:play');
           var other = btn === opts[0] ? opts[1] : opts[0];
           dither(other, true, 220, 0);

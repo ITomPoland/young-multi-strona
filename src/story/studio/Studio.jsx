@@ -13,6 +13,7 @@ import { loadClinicAsset } from './clinicAsset';
 import InvertedShowroom from './InvertedShowroom';
 import MerchBackdropType from './MerchBackdropType';
 import { ATRIUM_FLOOR_Y, SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
+import { updateParticleAudio } from '../../audio/spatialBridge';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
@@ -1321,6 +1322,7 @@ export default function Studio({ state }) {
     const scanPulse = s.revScan * (1 - s.revScan) * 2.2;
     const rawCloudEnergy = Math.min(1.0, F.cursorSpd * 0.55 + Math.min(Math.abs(F.mv), 1.5) * 0.45 + scanPulse * 0.6);
     studioState.current.cloudEnergy += (rawCloudEnergy - studioState.current.cloudEnergy) * (1 - Math.exp(-d * 6));
+    updateParticleAudio(F.cursorSpd * F.cursorOn, Math.abs(F.mv), F.cx, s.studioOn && !s.tvOn && j < 0.35 && (hold > 0.05 || scanOn > 0.05));
 
     if (sim) {
       const sh = sim.shared;

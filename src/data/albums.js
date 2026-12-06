@@ -34,6 +34,28 @@ export const ALBUMS = [
       'Ona dzwoni (feat. Merghani)',
       'Hollywood (feat. Young Jacob, Raff J.R)',
       'Nie wiem'
+    ],
+    trackUrls: [
+      'https://open.spotify.com/track/5uo1votPiojP3GEfrAyuUc',
+      'https://open.spotify.com/track/5TT38JuJVNtw1FHGsWnlNX',
+      'https://open.spotify.com/track/5yy2GG9Rh7fNiYXyHQQ4Eu',
+      'https://open.spotify.com/track/6RzOlStc9yEDgMhph6w8Yo',
+      'https://open.spotify.com/track/6vbip526bJmtberAkKr4B3',
+      'https://open.spotify.com/track/4dPUSQlXAKo4lDDHiWJOj5',
+      'https://open.spotify.com/track/5mNC3Ms6fcvbw8FFZZBKIU',
+      'https://open.spotify.com/track/6Zhbz5n0QGltNtNnyGeZxt',
+      'https://open.spotify.com/track/1lJKf9WpVhi9a3eClKVQK7',
+      'https://open.spotify.com/track/29DDvb33jHkIZXSY1wY8WX',
+      'https://open.spotify.com/track/1Z8HKeO0rzjSuCY9Tsb8Jo',
+      'https://open.spotify.com/track/5Al6zWGs7nu9cPiEHLIi85',
+      'https://open.spotify.com/track/3uMygkwLTOL1IpyyUMwfAh',
+      'https://open.spotify.com/track/0CLpo53CxDZXawXfFxNvXX',
+      'https://open.spotify.com/track/2uPsZRIK1gZkvKv3RSFEAr',
+      'https://open.spotify.com/track/3LMDICnZogUAxvL2BBQRhH',
+      'https://open.spotify.com/track/4LAiDi9zKFTM37JltGiksV',
+      'https://open.spotify.com/track/4PMCGtAFaD9rb7s8LoYlKw',
+      'https://open.spotify.com/track/3nlf50P8SwGbT0J3arR6WJ',
+      'https://open.spotify.com/track/5bE9gjToP1DgLjF5RpSswm'
     ]
   },
   {
@@ -57,6 +79,21 @@ export const ALBUMS = [
       'Noc rozliczenia',
       'High Life',
       'Kiedy odejdę (feat. Bedoes)'
+    ],
+    trackUrls: [
+      'https://open.spotify.com/track/7fhaS1vCXdHZlTXk1aqTQm',
+      'https://open.spotify.com/track/5GGiKK2r7WW74YUDeJMxRI',
+      'https://open.spotify.com/track/6skHHoZA5rNgzQT8ttP8kS',
+      'https://open.spotify.com/track/2kO2Mdy8N2XW3QkHVwwZM6',
+      'https://open.spotify.com/track/0b8dJxrZWdHZMraiFuHfqo',
+      'https://open.spotify.com/track/463gyKwqxGGMCTA1BVvoan',
+      'https://open.spotify.com/track/4tyRcUncIJiKK7gN9I2iku',
+      'https://open.spotify.com/track/2Adyw9cSpMJySiW8bPk8OS',
+      'https://open.spotify.com/track/5UMU352Qh53FmHsDE7wJAa',
+      'https://open.spotify.com/track/4cMgFcHrsWALZoAThkmpqI',
+      'https://open.spotify.com/track/7lr7NvTHgOl7WebAenS4kQ',
+      'https://open.spotify.com/track/47osSdtDWIJsWxt6rL30Vu',
+      'https://open.spotify.com/track/4MKhrA89V5oVrGVbfHDDzn'
     ]
   },
   {
@@ -79,6 +116,20 @@ export const ALBUMS = [
       'Tsunami',
       '10K (feat. Matiskater)',
       'K4FLE! (feat. Żabson)'
+    ],
+    trackUrls: [
+      'https://open.spotify.com/track/1BOViOfJB0nOODEnDrMp7N',
+      'https://open.spotify.com/track/4KTaA6FXvUIT8wSTr0bT1Z',
+      'https://open.spotify.com/track/2peVnHVsf73H4BS7R5r5S8',
+      'https://open.spotify.com/track/7vYSDVZFseqLD1jg9QCdct',
+      'https://open.spotify.com/track/6OoHC3SrM4Ip3v6QZiQ01C',
+      'https://open.spotify.com/track/05OlOj0uahIKEcBsCYK650',
+      'https://open.spotify.com/track/6UJkwzEEJ72Ip0PMoXHKev',
+      'https://open.spotify.com/track/0t3tADEuTELXIUQI2LTGUr',
+      'https://open.spotify.com/track/4jSPUC9OMAA9gu5anNwJmI',
+      'https://open.spotify.com/track/0Mr4AGeIka7ifbT2Wj0GRA',
+      'https://open.spotify.com/track/2AQJy8c1WkC8L54jS7vSuk',
+      'https://open.spotify.com/track/4qG7gzaCOGqlRtLVjWRWMQ'
     ]
   },
   {
@@ -107,6 +158,26 @@ export const ALBUMS = [
       'Blik',
       'Trill',
       'Toast'
+    ],
+    trackUrls: [
+      'https://open.spotify.com/track/6wjkcbNfl9qYUBRLSEXkgH',
+      'https://open.spotify.com/track/7JprB3m3eZ7nVMsyBkitJ9',
+      'https://open.spotify.com/track/1JHpOPgFjg8LdK79lYRhug',
+      'https://open.spotify.com/track/2XU6THfwg0tdxP4GIZDvvx',
+      'https://open.spotify.com/track/0SF01RPOpRk70ul5pH1Pr3',
+      'https://open.spotify.com/track/4m7RLgR6SzM6qieGl1jlha',
+      'https://open.spotify.com/track/1UPofrsMfscmXofntI6qAL',
+      'https://open.spotify.com/track/3j1OSSw6PvlfI5BF2dvEvm',
+      'https://open.spotify.com/track/60dIn5KPe9g7ZlXvtgzV2n',
+      'https://open.spotify.com/track/2dslABSo7QXR7Vw11GKVJi',
+      'https://open.spotify.com/track/7mDwFabn6EHYPSFjINMGAK',
+      'https://open.spotify.com/track/1diBQAMT4Loy2AdZIu19gh',
+      'https://open.spotify.com/track/4OIFl38Rr8oOr3UtLL58th',
+      'https://open.spotify.com/track/3yVOVYzuTuCzMfxrhIJNtA',
+      'https://open.spotify.com/track/0HS5HUVTYrF57xvcvrgToX',
+      'https://open.spotify.com/track/7hw9E6ZCjpoF1WE9Wzy9nT',
+      'https://open.spotify.com/track/1rLgNoGetwyWwi3fwsA9i9',
+      'https://open.spotify.com/track/0cwq8NbaxHWewjcFiGy7DI'
     ]
   },
   {
@@ -117,7 +188,16 @@ export const ALBUMS = [
     cover: '/release-cover.jpg',
     upcoming: true,
     listenUrl: 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
-    note: 'Zapowiedź. Single „Red Alabaster (Intro)” i „Za każdym ra2em” już są.',
-    tracklist: ['Red Alabaster (Intro)', 'Za każdym ra2em (feat. Jula)', null, null, null]
+    note: 'Zapowiedź. Single „Red Alabaster (Intro)”, „Za każdym ra2em”, „Gdzie mój dom?”, „AK47” i „Power Up” już są.',
+    tracklist: ['Red Alabaster (Intro)', 'Za każdym ra2em (feat. Jula)', 'Gdzie mój dom?', 'AK47', 'Power Up', null, null],
+    trackUrls: [
+      'https://open.spotify.com/track/7Fc2RgdJThDPlp3z0XHmkt',
+      'https://open.spotify.com/track/4ZK57Y0nD0NFj2P8n7g2oQ',
+      'https://open.spotify.com/track/27b2Zk06wjXGyn3vGsmeJQ',
+      'https://open.spotify.com/track/3PyuAlvHJbv1qFl9LzStFl',
+      'https://open.spotify.com/track/0UUfAzaqo4pO0ikM7llaRJ',
+      null,
+      null
+    ]
   }
 ];

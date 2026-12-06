@@ -41,9 +41,6 @@ function loadEngine() {
   return loading;
 }
 
-const idle = (f, timeout = 1500) =>
-  window.requestIdleCallback ? window.requestIdleCallback(f, { timeout }) : setTimeout(f, 200);
-
 // From a user gesture only (the toggle's click, the M key): it may create / resume the context.
 export function setSoundOn(on) {
   window.__sound = { on };
@@ -82,12 +79,30 @@ export function getSoundLevel() {
   return engine && isSoundOn() ? engine.level() : 0;
 }
 
-// PLAY: the gate's choice is known. Start the engine a little after the hero's first seconds,
-// in idle time, so nothing lands on the frames where Multi starts moving.
-onHeroPlay(() => {
+// Start the engine IMMEDIATELY when the user picks "Z dźwiękiem" in the boot gate
+// (simultaneously with the cassette insert sound — zero 1.7s post-PLAY silence!).
+function startIfOn() {
   if (started) return;
-  started = true;
-  listeners.forEach((f) => f(isSoundOn()));
   if (!isSoundOn()) return;
-  setTimeout(() => idle(() => loadEngine().then((m) => m.setOn(true))), 1400);
+  started = true;
+  listeners.forEach((f) => f(true));
+  loadEngine().then((m) => m.setOn(true, { instant: true }));
+}
+
+if (typeof window !== 'undefined') {
+  const onGate = (e) => {
+    const on = Boolean(e.detail?.on);
+    listeners.forEach((f) => f(on));
+    if (on) startIfOn();
+  };
+  window.addEventListener('ym:sound-gate', onGate);
+  if (import.meta.hot) {
+    import.meta.hot.dispose(() => window.removeEventListener('ym:sound-gate', onGate));
+  }
+}
+
+// Fallback on PLAY (e.g. if the boot gate was already passed or skipped)
+onHeroPlay(() => {
+  listeners.forEach((f) => f(isSoundOn()));
+  if (isSoundOn()) startIfOn();
 });

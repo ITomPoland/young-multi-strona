@@ -5,6 +5,7 @@ import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } fro
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
 import { markHeroTypeReady, markHeroVideoReady, markStoryWarm } from './storyReady';
 import { waveState } from '../lib/waveState';
+import { updateSpatialAudio } from '../audio/spatialBridge';
 
 const _proj = new THREE.Matrix4();
 
@@ -621,6 +622,11 @@ export default function Compositor({ state }) {
         }
       });
     }
+
+    // Sync 3D Web Audio listener & room acoustics to the active 3D camera
+    if (tvMode && s.tv?.camera) updateSpatialAudio(s.tv.camera, s, 'tv');
+    else if (studio && s.studio?.camera) updateSpatialAudio(s.studio.camera, s, 'studio');
+    else updateSpatialAudio(camera, s, 'world');
 
     // --- 2. the world (from the reveal on: into the lens, and the studio onto the screen) ---
     // the lens's target is first bound long before the seam (its framebuffer allocated then)

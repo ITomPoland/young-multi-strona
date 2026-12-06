@@ -799,6 +799,8 @@
   top: var(--top);
   left: var(--pad-x);
   right: var(--pad-x);
+  z-index: 20;
+  pointer-events: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -810,6 +812,7 @@
 }
 
 .album-scene-close {
+  pointer-events: auto;
   display: inline-flex;
   gap: 0.8em;
   align-items: center;
@@ -938,8 +941,14 @@
   transition: color 0.35s ease;
 }
 
-.album-track.is-active .album-track-inner {
+.album-track.is-active .album-track-inner,
+a.album-track-inner:hover,
+a.album-track-inner:focus-visible {
   color: #f1f5f7;
+}
+
+a.album-track-inner {
+  cursor: pointer;
 }
 
 .album-track-no {

@@ -5,6 +5,7 @@ import { LOST_MEDIA_PRODUCT } from '../../data/merch';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { soundCue } from '../../audio/sound';
 
 // =====================================================================
 // S7: LOST MEDIA, the boldest and the plainest chapter. The 3D box stands in the middle with
@@ -85,6 +86,7 @@ export default function MerchOverlay({ storyVh, state }) {
   const toggleFlip = () => {
     setFlipped((prev) => {
       const next = !prev;
+      soundCue('dvd-action', { action: 'flip', on: next });
       if (state?.current) {
         state.current.dvdFlip = next ? 1 : 0;
         if (next) {
@@ -99,6 +101,7 @@ export default function MerchOverlay({ storyVh, state }) {
   const toggleOpen = () => {
     setOpened((prev) => {
       const next = !prev;
+      soundCue('dvd-action', { action: 'open', on: next });
       if (state?.current) {
         state.current.dvdOpen = next ? 1 : 0;
         if (next) {

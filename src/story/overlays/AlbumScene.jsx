@@ -87,12 +87,23 @@ export default function AlbumScene({ album, tint, onClose }) {
     return () => soundCue('album', { open: false });
   }, []);
 
+  // Audition the centered track after a brief dwell (~340 ms) so fast barrel spins stay quiet
+  useEffect(() => {
+    const title = album.tracklist[active];
+    const id = setTimeout(() => {
+      if (title) soundCue('album-track', { albumId: album.id, trackIdx: active });
+      else soundCue('album-track', { albumId: album.id, trackIdx: null, hidden: true });
+    }, 340);
+    return () => clearTimeout(id);
+  }, [album.id, album.tracklist, active]);
+
   // --- the barrel ---
   useEffect(() => {
     const items = itemsRef.current;
     const root = rootRef.current;
     const barrel = root.querySelector('.album-scene-barrel');
     const info = root.querySelector('.album-scene-info');
+    const topBar = root.querySelector('.album-scene-top');
     let raf;
     let last = performance.now();
     let pos = 0;
@@ -128,6 +139,7 @@ export default function AlbumScene({ album, tint, onClose }) {
       const viewH = rootRef.current?.clientHeight || window.innerHeight;
       const compact = (rootRef.current?.clientWidth || window.innerWidth) <= viewH || viewH <= 520;
       const infoGap = barrel.offsetLeft === info.offsetLeft ? info.offsetTop - barrel.offsetTop : Infinity;
+      const topLimit = topBar ? topBar.offsetTop + topBar.offsetHeight - barrel.offsetTop + 16 : -Infinity;
       const Rb = R() / Math.max(curve, 1e-3);
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
@@ -139,9 +151,12 @@ export default function AlbumScene({ album, tint, onClose }) {
         const vis = Math.abs(a) < Math.PI / 2 ? Math.cos(a) : 0;
         const band = Math.max(0, 1 - Math.abs(ty) / (viewH * (compact ? 0.34 : 0.52)));
         const infoFade = Math.min(1, Math.max(0, (infoGap - ty - H * 0.5) / H));
+        const topFade = Math.min(1, Math.max(0, (ty - H * 0.4 - topLimit) / (H * 0.85)));
         el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
         const edge = compact ? Math.sqrt(band) : band;
-        el.style.opacity = (fade * vis * (0.2 + 0.8 * edge) * infoFade).toFixed(3);
+        const op = fade * vis * (0.2 + 0.8 * edge) * infoFade * topFade;
+        el.style.opacity = op.toFixed(3);
+        el.style.pointerEvents = op < 0.14 ? 'none' : '';
       }
       const a = Math.round(pos / H);
       if (a !== shownActive) {
@@ -261,9 +276,10 @@ export default function AlbumScene({ album, tint, onClose }) {
       <ol className="album-scene-barrel" aria-label={t.albums.tracklist}>
         {album.tracklist.map((track, i) => {
           const [name, feat] = track ? splitFeat(track) : ['', ''];
-          const isLink = album.upcoming && !!track && track.toUpperCase().startsWith(LATEST_RELEASE.fullTitle);
+          const trackUrl = album.trackUrls?.[i] || (album.upcoming && !!track && track.toUpperCase().startsWith(LATEST_RELEASE.fullTitle) ? LATEST_RELEASE.smartLink : null);
+          const isLink = Boolean(track && trackUrl);
           const Tag = isLink ? 'a' : 'div';
-          const linkProps = isLink ? { href: LATEST_RELEASE.smartLink, target: '_blank', rel: 'noopener noreferrer' } : {};
+          const linkProps = isLink ? { href: trackUrl, target: '_blank', rel: 'noopener noreferrer' } : {};
           return (
             <li
               key={i}
@@ -279,7 +295,6 @@ export default function AlbumScene({ album, tint, onClose }) {
                     <span className="story-sr-only">{track}</span>
                     <Scramble text={name.toUpperCase()} delay={520 + i * 110} style={inkAlign(name.toUpperCase())} />
                     {feat && <span className="album-track-feat" aria-hidden="true">{feat.toUpperCase()}</span>}
-                    {isLink && <span className="album-track-cue" aria-hidden="true">{t.albums.listenCue}</span>}
                   </span>
                 ) : (
                   <span className="album-track-name">

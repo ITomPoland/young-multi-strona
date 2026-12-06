@@ -1,39 +1,20 @@
 // =====================================================================
-// THE SOUND MAP: every sound of the site, where it sits on the story (story.config.js), how it
-// plays and how it answers HOW you scroll. One table; the engine (engine.js) and the scroll
-// driver (scrollDriver.js) only read it. Files: public/audio/<id>-<variant>.webm|m4a, made by
-// scripts/audio/encode.mjs from art/audio/<id>-a.wav ... (names = docs/audio/ELEVENLABS.md).
-//
-// kind
-//   bed        always on under the page (a loop). Its gain / tone / rate follow the scroll SPEED.
-//   amb        an ambience loop. Its gain is a function of the scroll POSITION: equal-power fades
-//              in and out of each zone (so neighbouring rooms crossfade), smoothed, the same both ways.
-//              zones: [inFrom, inTo, outFrom, outTo, level?] in story-vh.
-//   scrub      a one-shot that belongs to a transition: it is played BY the scroll inside `range`
-//              (its playhead follows the scroll's progress; backwards = the reversed sound). Stop
-//              half-way and it settles into a held, decaying, filtered drone (a paused tape); when
-//              you move again (or SmoothScroll's snap finishes the move) it carries on from there.
-//   scrubLoop  a loop heard only inside `range`; its pitch follows the progress (+ speed), held the
-//              same way as a scrub when you stop.
-//   shot       a one-shot fired when the scroll CROSSES `at`. dir: 'fwd' | 'back' | 'both'
-//              (back: plays `back` = 'same' | 'reverse'). Once per direction: it re-arms only after
-//              the scroll has gone `hyst` vh back past it. Fast flicks: `quick` = seconds it is cut
-//              to, `prio` decides which one plays when several beats are crossed at once.
-//   ui         fired by the interface (engine events), not by the scroll.
-//
-// bus: amb | sfx | ui | music. gain: linear mix level (the files are loudness-normalised).
-// Speed response (SPEED below): slow scrolling = closer, darker, quieter; fast = the tape whirs,
-// brighter, transients compressed, long one-shots cut short, no stacking.
+// THE 3D SOUND MAP:
+//  - 3 distinct smooth atmospheric song beds across sections:
+//      Hero (S0-S2)       : bed-hero   (Red Alabaster slowed dark intro)
+//      Clinic "O mnie" S6 : bed-clinic (Ballada o samotności dreamy bed)
+//      Merch S7 + CRT S8  : bed-merch  (9 żyć dark bed -> TV speaker)
+//      Discography S5     : silent bed, 5 live 3D playing album covers!
+//  - Fast fly-through triggers for Single & Discography albums
+//  - Asymmetric `at` / `atBack` timing so reverse transitions (like
+//    wall-burst reassembling!) fire BEFORE the animation completes!
 // =====================================================================
 import {
   BEATS,
   CHAPTER_RANGES,
   FIRST_ALBUM_VH,
   ALBUM_STEP_VH,
-  ORBIT_START_VH,
   REVEAL,
-  ABOUT,
-  MERCH,
   ECHO,
   STORY_CHAPTERS
 } from '../story/story.config';
@@ -41,117 +22,175 @@ import {
 const [turn0] = CHAPTER_RANGES.turn;
 const album = (i) => FIRST_ALBUM_VH + i * ALBUM_STEP_VH;
 const mid = ([a, b]) => (a + b) / 2;
-const morphSteps = ABOUT.chapters.map(([a]) => a + 3); // ABOUT.morph steps are [a - 10, a + 16]
 
-// how scroll speed (story-vh per second, smoothed) maps to 0..1
 export const SPEED = {
-  slow: 18, // under this: "very slow" (intimate)
-  fast: 320, // over this: "very fast" (a flick: the tape whirs)
-  move: 1.5 // under this (raw, per frame) the scroll counts as stopped: scrubs go into their held state
+  slow: 18,
+  fast: 320
 };
 
-// mix of the buses (before the master limiter)
-export const BUS_GAIN = { amb: 0.9, sfx: 0.85, ui: 0.55, music: 0.9 };
+export const BUS_GAIN = { sfx: 0.92, ui: 0.62, music: 0.92, reverb: 0.68 };
 
 export const SOUNDS = [
-  // ---------------------------------------------------------------- beds (speed)
-  { id: 'tape-hiss', kind: 'bed', bus: 'amb', gain: 0.55, note: 'VHS hiss under the whole page; louder + brighter with speed' },
-  { id: 'tape-wind', kind: 'bed', bus: 'sfx', gain: 0.42, speedOnly: true, note: 'the tape whirring: only when you scroll fast (gain, rate, low-pass follow the speed); also the tape seek' },
-
-  // ---------------------------------------------------------------- ambiences (position)
+  // ---------------------------------------------------------------- S2-S3: Tiled Room
   {
-    id: 'hero-room',
-    kind: 'amb',
-    bus: 'amb',
+    id: 'charge-riser',
+    kind: 'shot',
+    bus: 'sfx',
     gain: 0.85,
-    // the tiled room: from the hero through the burst and the bullet time (muffled there by the fx
-    // filter) until the tower takes over; back in as the camera dives into the TV (= the hero)
-    zones: [
-      [-1, 0, ORBIT_START_VH - 20, ORBIT_START_VH + 30],
-      [ECHO.dive[1] - 40, ECHO.loop, 1e6, 1e6]
-    ]
+    anchor: 'wall',
+    refDist: 3.5,
+    rolloff: 0.4,
+    reverb: 0.35,
+    at: BEATS.charge[0] + 6,
+    dir: 'fwd',
+    hyst: 15,
+    prio: 7,
+    quick: 0.9,
+    cooldown: 1.4
   },
-  { id: 'tower', kind: 'amb', bus: 'amb', gain: 0.8, zones: [[ORBIT_START_VH - 20, ORBIT_START_VH + 30, REVEAL.switch - 12, REVEAL.pull[0] + 10]] },
   {
-    id: 'clinic',
-    kind: 'amb',
-    bus: 'amb',
-    gain: 0.75,
-    // the clinic round the capsule, and under the DVD box (the floor IS the box) at a lower level
-    zones: [
-      [REVEAL.switch - 4, REVEAL.pull[1], MERCH.plunge[0], MERCH.plunge[1]],
-      [MERCH.plunge[0], MERCH.plunge[1], MERCH.uiOut[0], ECHO.seam + 10, 0.45]
-    ]
+    id: 'wall-burst',
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.98,
+    cuts: ['charge-riser'],
+    anchor: 'wall',
+    refDist: 3.5,
+    rolloff: 0.45,
+    reverb: 0.42,
+    // Forward: shatters right at BEATS.burst (115 vh).
+    // Backward: fires early at 163 vh while tiles fly back together so the reversed impact
+    // lands RIGHT as the wall snaps shut at 115 vh (not after it's already repaired!).
+    at: BEATS.burst,
+    atBack: BEATS.burst + 48,
+    dir: 'both',
+    back: 'reverse',
+    hyst: 14,
+    prio: 10,
+    quick: 0.75,
+    cooldown: 0.8
   },
-  { id: 'crt-room', kind: 'amb', bus: 'amb', gain: 0.9, zones: [[ECHO.seam, ECHO.pull[1] - 10, ECHO.dive[0], ECHO.dive[1] - 5]] },
+  {
+    id: 'bullet-time',
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.82,
+    anchor: 'heroTile',
+    refDist: 2.5,
+    rolloff: 0.3,
+    reverb: 0.28,
+    at: BEATS.burst + 16,
+    dir: 'fwd',
+    hyst: 20,
+    prio: 8,
+    quick: 1.0,
+    cooldown: 1.8
+  },
 
-  // ---------------------------------------------------------------- S1-S2: dust, cracks, burst
-  { id: 'dust-pull', kind: 'scrub', bus: 'sfx', gain: 0.75, range: [14, 97], note: 'Multi to dust, drawn into the grout (HERO_TR_END_VH)' },
-  { id: 'cracks-charge', kind: 'scrub', bus: 'sfx', gain: 0.8, range: BEATS.charge, note: 'the grout lights, the cracks grow up to the burst' },
-  { id: 'wall-burst', kind: 'shot', bus: 'sfx', gain: 1, at: BEATS.burst, dir: 'both', back: 'reverse', hyst: 10, prio: 10, quick: 0.7, cooldown: 0.8 },
+  // ---------------------------------------------------------------- S4: Whip through the hole
+  {
+    id: 'deep-whoosh',
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.86,
+    anchor: 'wall',
+    refDist: 4.5,
+    rolloff: 0.35,
+    reverb: 0.55,
+    at: turn0 + 18,
+    atBack: turn0 + 68,
+    dir: 'both',
+    back: 'same',
+    hyst: 15,
+    prio: 7,
+    quick: 0.65,
+    cooldown: 0.6
+  },
 
-  // ---------------------------------------------------------------- S3-S4: bullet time, whip
-  { id: 'bullet-time', kind: 'shot', bus: 'sfx', gain: 0.9, at: BEATS.burst + 18, dir: 'fwd', hyst: 20, prio: 8, quick: 1.1, cooldown: 2 },
-  { id: 'whip-hole', kind: 'shot', bus: 'sfx', gain: 0.9, at: turn0 + 30, dir: 'both', back: 'same', hyst: 15, prio: 7, cooldown: 0.5 },
+  // ---------------------------------------------------------------- S5: Dark Album Tower (all 5 albums)
+  ...[0, 1, 2, 3, 4].map((i) => ({
+    id: 'panel-lock',
+    key: `panel-lock-${i}`,
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.42,
+    anchor: 'album',
+    albumIdx: i,
+    refDist: 5.5,
+    rolloff: 0.55,
+    reverb: 0.5,
+    at: album(i) - 10,
+    atBack: album(i) + 10,
+    dir: 'both',
+    back: 'same',
+    hyst: 12,
+    prio: 4,
+    cooldown: 0.24
+  })),
 
-  // ---------------------------------------------------------------- S5: the tower
-  ...[0, 1, 2, 3].map((i) => ({ id: 'panel-lock', key: `panel-lock-${i}`, kind: 'shot', bus: 'sfx', gain: 0.65, at: album(i) - 6, dir: 'both', back: 'same', hyst: 12, prio: 3, cooldown: 0.25 })),
-  { id: 'lost-media-glitch', kind: 'shot', bus: 'sfx', gain: 0.85, at: album(4) - 14, dir: 'both', back: 'same', hyst: 12, prio: 6, quick: 0.8, cooldown: 0.6 },
-  { id: 'album-open', kind: 'ui', bus: 'sfx', gain: 0.8, note: 'AlbumScene opens (forward) / closes (reversed)' },
+  // ---------------------------------------------------------------- S8: CRT TV Room (gentle realistic volume)
+  {
+    id: 'channel-switch',
+    key: 'channel-switch-1',
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.36,
+    anchor: 'tv',
+    refDist: 0.9,
+    rolloff: 0.65,
+    reverb: 0.32,
+    at: mid(ECHO.chan1),
+    dir: 'both',
+    back: 'same',
+    hyst: 8,
+    prio: 6,
+    cooldown: 0.3
+  },
+  {
+    id: 'channel-switch',
+    key: 'channel-switch-2',
+    kind: 'shot',
+    bus: 'sfx',
+    gain: 0.36,
+    anchor: 'tv',
+    refDist: 0.9,
+    rolloff: 0.65,
+    reverb: 0.32,
+    at: mid(ECHO.chan2),
+    dir: 'both',
+    back: 'same',
+    hyst: 8,
+    prio: 6,
+    cooldown: 0.3
+  },
 
-  // ---------------------------------------------------------------- S6: lens, clinic, scan
-  { id: 'lens-reveal', kind: 'shot', bus: 'sfx', gain: 0.75, at: REVEAL.switch + 3, dir: 'fwd', hyst: 15, prio: 6, cooldown: 1 },
-  { id: 'capsule-seal', kind: 'shot', bus: 'sfx', gain: 0.75, at: REVEAL.scan[0] - 6, dir: 'fwd', hyst: 12, prio: 5, cooldown: 1 },
-  { id: 'laser-scan', kind: 'scrubLoop', bus: 'sfx', gain: 0.6, range: REVEAL.scan, rate: [0.85, 1.25], note: 'pitch follows the laser down the head' },
-  { id: 'particles', kind: 'scrub', bus: 'sfx', gain: 0.6, range: [REVEAL.scan[0] + 4, REVEAL.scan[1] + 6], note: 'the head falls into dots behind the laser' },
-  ...morphSteps.map((at, i) => ({ id: 'morph', key: `morph-${i}`, variant: i, kind: 'shot', bus: 'sfx', gain: 0.7, at, dir: 'both', back: 'reverse', hyst: 10, prio: 4, cooldown: 0.4 })),
-
-  // ---------------------------------------------------------------- S7: the DVD box
-  { id: 'dvd-flip', kind: 'scrub', bus: 'sfx', gain: 0.8, range: [MERCH.plunge[0] + 6, MERCH.plunge[1] - 6], note: 'over the box edge and the cover' },
-  { id: 'dvd-case', kind: 'shot', bus: 'sfx', gain: 0.8, at: MERCH.uiIn[0] + 6, dir: 'fwd', hyst: 15, prio: 5, cooldown: 0.6 },
-
-  // ---------------------------------------------------------------- S8: CRT, teletext, back in
-  { id: 'crt-pull', kind: 'scrub', bus: 'sfx', gain: 0.7, range: ECHO.pull, note: 'PLACEHOLDER until an ElevenLabs file: the pull-back from the glass into the room' },
-  { id: 'channel-switch', key: 'channel-switch-1', variant: 0, kind: 'shot', bus: 'sfx', gain: 0.8, at: mid(ECHO.chan1), dir: 'both', back: 'same', hyst: 8, prio: 6, cooldown: 0.3 },
-  { id: 'channel-switch', key: 'channel-switch-2', variant: 1, kind: 'shot', bus: 'sfx', gain: 0.8, at: mid(ECHO.chan2), dir: 'both', back: 'same', hyst: 8, prio: 6, cooldown: 0.3 },
-  { id: 'teletext-beep', kind: 'ui', bus: 'ui', gain: 0.7, note: 'hover a teletext line / copy an e-mail (two beeps)' },
-  { id: 'dive-in', kind: 'scrub', bus: 'sfx', gain: 0.85, range: ECHO.dive, note: 'into the glass, back to the hero' },
-
-  // ---------------------------------------------------------------- tape seek + UI
-  { id: 'vcr-stop', kind: 'ui', bus: 'ui', gain: 0.8, note: 'the end of a tape seek (logo, chapter jumps)' },
-  { id: 'ui-hover', kind: 'ui', bus: 'ui', gain: 0.35, note: 'pointer onto a button / link (mouse only, throttled)' },
-  { id: 'ui-click', kind: 'ui', bus: 'ui', gain: 0.6, note: 'clicks; the sound toggle (pitched up = on, down = off)' },
-  { id: 'menu-wave', kind: 'ui', bus: 'ui', gain: 0.7, note: 'the menu wave out of the hamburger (forward) / back in (reversed)' },
-  { id: 'gate-insert', kind: 'ui', bus: 'ui', gain: 1, note: 'played by the boot (index.html) on "Z dźwiękiem", not by the engine' }
+  // ---------------------------------------------------------------- UI / Gate
+  { id: 'ui-click', kind: 'ui', bus: 'ui', gain: 0.56, note: 'matte ceramic tactile UI click' },
+  { id: 'gate-insert', kind: 'ui', bus: 'ui', gain: 0.95, note: 'played by index.html boot on Z dźwiękiem' }
 ];
 
-// filter states of the shared "fx" low-pass, by scroll position: [from, to] ramps in story-vh
-// (cutoff in Hz; the lowest one wins, together with the event states: menu, album, tape seek)
 export const FX_ZONES = [
-  // bullet time: the world goes under water as time slows, opens up with the whip
-  { id: 'bullet', hz: 650, ramps: [BEATS.burst + 4, BEATS.caught, turn0, turn0 + 34] },
-  // LOST MEDIA: the corrupted tape
-  { id: 'lost-media', hz: 2600, ramps: [album(4) - 20, album(4) - 8, album(4) + 4, REVEAL.switch + 8] }
+  { id: 'bullet', hz: 760, ramps: [BEATS.burst + 4, BEATS.caught, turn0, turn0 + 34] },
+  { id: 'lost-media', hz: 3600, ramps: [album(4) - 20, album(4) - 8, album(4) + 4, REVEAL.switch + 8] }
 ];
-export const FX_EVENTS = { menu: 900, album: 1500, seek: 420 };
+export const FX_EVENTS = { menu: 850, album: 1600, seek: 520 };
 
-// the rapper's snippets (art/audio/tracks/ -> manifest, streamed): one at a time, only after
-// ~0.3 s of rest in their zone (not while flying past), 0.6 s in, the ambience ducks under them
+// Fast-triggering 3D spatialized songs:
+// - Single starts early (139 vh, zero dwell) as soon as you enter bullet-time
+// - Discography covers have wide ±24 vh zones and trigger almost immediately in flight so you
+//   feel like you're gliding past live playing 3D albums!
 export const SNIPPETS = [
-  { id: 'za-kazdym-razem', zone: [BEATS.textIn[1] + 12, turn0 - 20], rate: 0.88 }, // slowed + muffled (bullet time)
-  { id: 'nowa-fala', zone: [album(0) - 1.5, album(0) + 1.5] },
-  { id: 'trapstar', zone: [album(1) - 1.5, album(1) + 1.5] },
-  { id: 'trap-after-death', zone: [album(2) - 1.5, album(2) + 1.5] },
-  { id: 'toxic', zone: [album(3) - 1.5, album(3) + 1.5] },
-  { id: 'lost-media-teaser', zone: [album(4) - 1.5, album(4) + 4] }
+  { id: 'za-kazdym-razem', zone: [BEATS.burst + 24, turn0 - 8], rate: 0.88, dwell: 0, anchor: 'heroTile', refDist: 3.0, reverb: 0.32 },
+  { id: 'nowa-fala', zone: [album(0) - 22, album(0) + 22], dwell: 0.12, anchor: 'album', albumIdx: 0, refDist: 6.5, reverb: 0.36 },
+  { id: 'trapstar', zone: [album(1) - 22, album(1) + 22], dwell: 0.12, anchor: 'album', albumIdx: 1, refDist: 6.5, reverb: 0.36 },
+  { id: 'trap-after-death', zone: [album(2) - 22, album(2) + 22], dwell: 0.12, anchor: 'album', albumIdx: 2, refDist: 6.5, reverb: 0.36 },
+  { id: 'toxic', zone: [album(3) - 22, album(3) + 22], dwell: 0.12, anchor: 'album', albumIdx: 3, refDist: 6.5, reverb: 0.36 },
+  { id: 'lost-media-teaser', zone: [album(4) - 22, REVEAL.switch - 4], dwell: 0.12, anchor: 'album', albumIdx: 4, refDist: 6.5, reverb: 0.4 }
 ];
-export const SNIPPET_DWELL_S = 0.3;
+export const SNIPPET_DWELL_S = 0.12;
 
-// which sounds a stretch of the story needs (to load chapter N+1 when N starts, N-1 for going back)
 function extent(e) {
-  if (e.zones) return [Math.min(...e.zones.map((z) => z[0])), Math.max(...e.zones.map((z) => Math.min(z[3], 2000)))];
-  if (e.range) return e.range;
-  if (e.at != null) return [e.at, e.at];
+  if (e.at != null) return [Math.min(e.at, e.atBack ?? e.at), Math.max(e.at, e.atBack ?? e.at)];
   return null;
 }
 export const CHAPTER_EDGES = STORY_CHAPTERS.map((c) => CHAPTER_RANGES[c.id]);
@@ -171,4 +210,4 @@ export function soundsForChapters(i0, i1) {
   }
   return [...out];
 }
-export const UI_PRELOAD = ['ui-hover', 'ui-click', 'menu-wave', 'tape-hiss', 'tape-wind', 'vcr-stop', 'teletext-beep', 'album-open'];
+export const UI_PRELOAD = ['ui-click', 'deep-whoosh', 'charge-riser', 'wall-burst', 'bullet-time'];

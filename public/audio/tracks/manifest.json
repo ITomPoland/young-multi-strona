@@ -1,0 +1,679 @@
+{
+ "generated": "2026-12-06T14:33:46.924Z",
+ "formats": [
+  "webm",
+  "m4a"
+ ],
+ "tracks": {
+  "nowa-fala/0": {
+   "title": "Nowy sezon",
+   "source": "itunes:1316959888",
+   "mtime": 1796560972102.7454,
+   "len": 14,
+   "start": 6.75,
+   "dur": 14,
+   "webm": 130185,
+   "m4a": 197995
+  },
+  "nowa-fala/1": {
+   "title": "Skrrrt (feat. Beteo)",
+   "source": "itunes:1316959889",
+   "mtime": 1796560978803.389,
+   "len": 14,
+   "start": 12.75,
+   "dur": 14,
+   "webm": 135005,
+   "m4a": 198014
+  },
+  "nowa-fala/2": {
+   "title": "Diamenty (feat. Bedoes)",
+   "source": "itunes:1316959890",
+   "mtime": 1796560984853.0276,
+   "len": 14,
+   "start": 1,
+   "dur": 14,
+   "webm": 147110,
+   "m4a": 201418
+  },
+  "nowa-fala/3": {
+   "title": "Plotki",
+   "source": "itunes:1316959891",
+   "mtime": 1796560991089.6262,
+   "len": 14,
+   "start": 5.75,
+   "dur": 14,
+   "webm": 150812,
+   "m4a": 199208
+  },
+  "nowa-fala/4": {
+   "title": "Więcej",
+   "source": "itunes:1316959894",
+   "mtime": 1796560997276.564,
+   "len": 14,
+   "start": 13.5,
+   "dur": 14,
+   "webm": 143406,
+   "m4a": 195505
+  },
+  "nowa-fala/5": {
+   "title": "Nowa Fala",
+   "source": "itunes:1316959898",
+   "mtime": 1796561003385.5383,
+   "len": 14,
+   "start": 12.5,
+   "dur": 14,
+   "webm": 131946,
+   "m4a": 194890
+  },
+  "nowa-fala/6": {
+   "title": "Pytasz mnie (feat. Merghani)",
+   "source": "itunes:1316959962",
+   "mtime": 1796561009344.9558,
+   "len": 14,
+   "start": 12.75,
+   "dur": 14,
+   "webm": 156565,
+   "m4a": 204828
+  },
+  "nowa-fala/7": {
+   "title": "Dron (feat. Nocny Sosa)",
+   "source": "itunes:1316959966",
+   "mtime": 1796561015687.6367,
+   "len": 14,
+   "start": 9.25,
+   "dur": 14,
+   "webm": 138709,
+   "m4a": 198017
+  },
+  "nowa-fala/8": {
+   "title": "Beast Mode",
+   "source": "itunes:1316959970",
+   "mtime": 1796561021969.2734,
+   "len": 14,
+   "start": 1,
+   "dur": 14,
+   "webm": 127416,
+   "m4a": 197856
+  },
+  "nowa-fala/9": {
+   "title": "Trap",
+   "source": "itunes:1316959971",
+   "mtime": 1796561028133.6748,
+   "len": 14,
+   "start": 5,
+   "dur": 14,
+   "webm": 129214,
+   "m4a": 203105
+  },
+  "nowa-fala/10": {
+   "title": "Kim ty jesteś?",
+   "source": "itunes:1316959972",
+   "mtime": 1796561034314.8208,
+   "len": 14,
+   "start": 10,
+   "dur": 14,
+   "webm": 139332,
+   "m4a": 199866
+  },
+  "nowa-fala/11": {
+   "title": "Pusta szklanka",
+   "source": "itunes:1316959973",
+   "mtime": 1796561040548.1416,
+   "len": 14,
+   "start": 14.5,
+   "dur": 14,
+   "webm": 140818,
+   "m4a": 202589
+  },
+  "nowa-fala/12": {
+   "title": "Warszawa nocą (feat. TXNSHI)",
+   "source": "itunes:1316959977",
+   "mtime": 1796561046982.2083,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 139992,
+   "m4a": 199813
+  },
+  "nowa-fala/13": {
+   "title": "Czemu nie wierzyłeś",
+   "source": "itunes:1316959981",
+   "mtime": 1796561052918.3484,
+   "len": 14,
+   "start": 1.25,
+   "dur": 14,
+   "webm": 140200,
+   "m4a": 201515
+  },
+  "nowa-fala/14": {
+   "title": "Plecak",
+   "source": "itunes:1316959982",
+   "mtime": 1796561058948.5757,
+   "len": 14,
+   "start": 2.25,
+   "dur": 14,
+   "webm": 148291,
+   "m4a": 194725
+  },
+  "nowa-fala/15": {
+   "title": "Pogba",
+   "source": "itunes:1316959985",
+   "mtime": 1796561064888.6672,
+   "len": 14,
+   "start": 1.5,
+   "dur": 14,
+   "webm": 139797,
+   "m4a": 197472
+  },
+  "nowa-fala/16": {
+   "title": "Lifestyle",
+   "source": "itunes:1316959986",
+   "mtime": 1796561070833.8408,
+   "len": 14,
+   "start": 14,
+   "dur": 14,
+   "webm": 138584,
+   "m4a": 205362
+  },
+  "nowa-fala/17": {
+   "title": "Ona dzwoni (feat. Merghani)",
+   "source": "itunes:1316959993",
+   "mtime": 1796561076917.1294,
+   "len": 14,
+   "start": 2.75,
+   "dur": 14,
+   "webm": 142024,
+   "m4a": 200447
+  },
+  "nowa-fala/19": {
+   "title": "Nie wiem",
+   "source": "itunes:1316959997",
+   "mtime": 1796561082933.552,
+   "len": 14,
+   "start": 13.5,
+   "dur": 14,
+   "webm": 141930,
+   "m4a": 198560
+  },
+  "trapstar/0": {
+   "title": "Self Made",
+   "source": "itunes:1441642898",
+   "mtime": 1796561089438.4568,
+   "len": 14,
+   "start": 9.25,
+   "dur": 14,
+   "webm": 148484,
+   "m4a": 202773
+  },
+  "trapstar/1": {
+   "title": "Podziały (feat. Peja)",
+   "source": "itunes:1441643321",
+   "mtime": 1796561095875.858,
+   "len": 14,
+   "start": 14.25,
+   "dur": 14,
+   "webm": 135810,
+   "m4a": 200056
+  },
+  "trapstar/2": {
+   "title": "Ronaldinho",
+   "source": "itunes:1441643322",
+   "mtime": 1796561101933.2632,
+   "len": 14,
+   "start": 4,
+   "dur": 14,
+   "webm": 134432,
+   "m4a": 197485
+  },
+  "trapstar/3": {
+   "title": "Córka tatusia",
+   "source": "itunes:1441643323",
+   "mtime": 1796561108105.2705,
+   "len": 14,
+   "start": 2.75,
+   "dur": 14,
+   "webm": 152970,
+   "m4a": 198332
+  },
+  "trapstar/4": {
+   "title": "Trap II",
+   "source": "itunes:1441643326",
+   "mtime": 1796561114170.0144,
+   "len": 14,
+   "start": 13.25,
+   "dur": 14,
+   "webm": 139057,
+   "m4a": 197716
+  },
+  "trapstar/5": {
+   "title": "Plan",
+   "source": "itunes:1441643327",
+   "mtime": 1796561120099.841,
+   "len": 14,
+   "start": 1.75,
+   "dur": 14,
+   "webm": 148676,
+   "m4a": 204241
+  },
+  "trapstar/6": {
+   "title": "Błysk flesza",
+   "source": "itunes:1441643328",
+   "mtime": 1796561126178.098,
+   "len": 14,
+   "start": 13.75,
+   "dur": 14,
+   "webm": 146107,
+   "m4a": 195779
+  },
+  "trapstar/7": {
+   "title": "Skrzydła",
+   "source": "itunes:1441643329",
+   "mtime": 1796561132214.5403,
+   "len": 14,
+   "start": 3.25,
+   "dur": 14,
+   "webm": 143966,
+   "m4a": 197200
+  },
+  "trapstar/8": {
+   "title": "Kosmita (feat. Żabson)",
+   "source": "itunes:1441643332",
+   "mtime": 1796561138149.5374,
+   "len": 14,
+   "start": 10.25,
+   "dur": 14,
+   "webm": 143070,
+   "m4a": 201768
+  },
+  "trapstar/9": {
+   "title": "Jeden dzień",
+   "source": "itunes:1441643333",
+   "mtime": 1796561144121.2104,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 148517,
+   "m4a": 208468
+  },
+  "trapstar/10": {
+   "title": "Noc rozliczenia",
+   "source": "itunes:1441643334",
+   "mtime": 1796561150156.7976,
+   "len": 14,
+   "start": 1,
+   "dur": 14,
+   "webm": 132805,
+   "m4a": 194600
+  },
+  "trapstar/11": {
+   "title": "High Life",
+   "source": "itunes:1441643335",
+   "mtime": 1796561156174.911,
+   "len": 14,
+   "start": 7.5,
+   "dur": 14,
+   "webm": 148367,
+   "m4a": 204026
+  },
+  "trapstar/12": {
+   "title": "Kiedy odejdę (feat. Bedoes)",
+   "source": "itunes:1441643336",
+   "mtime": 1796561162413.5688,
+   "len": 14,
+   "start": 12.75,
+   "dur": 14,
+   "webm": 139180,
+   "m4a": 200683
+  },
+  "trap-after-death/0": {
+   "title": "9 żyć",
+   "source": "itunes:1611461239",
+   "mtime": 1796561168866.4214,
+   "len": 14,
+   "start": 1,
+   "dur": 14,
+   "webm": 148987,
+   "m4a": 197478
+  },
+  "trap-after-death/1": {
+   "title": "Skate 3",
+   "source": "itunes:1611461240",
+   "mtime": 1796561175326.7559,
+   "len": 14,
+   "start": 5.5,
+   "dur": 14,
+   "webm": 124885,
+   "m4a": 193583
+  },
+  "trap-after-death/2": {
+   "title": "Torba",
+   "source": "itunes:1611461241",
+   "mtime": 1796561181478.5,
+   "len": 14,
+   "start": 13.75,
+   "dur": 14,
+   "webm": 143685,
+   "m4a": 201999
+  },
+  "trap-after-death/3": {
+   "title": "Modelki (feat. Aleshen)",
+   "source": "itunes:1611461242",
+   "mtime": 1796561187712.39,
+   "len": 14,
+   "start": 9.25,
+   "dur": 14,
+   "webm": 153367,
+   "m4a": 204306
+  },
+  "trap-after-death/4": {
+   "title": "Trotyl",
+   "source": "itunes:1611461243",
+   "mtime": 1796561193838.4067,
+   "len": 14,
+   "start": 12.5,
+   "dur": 14,
+   "webm": 129803,
+   "m4a": 196996
+  },
+  "trap-after-death/5": {
+   "title": "Trap Forteca (feat. Simpson)",
+   "source": "itunes:1611461244",
+   "mtime": 1796561199821.677,
+   "len": 14,
+   "start": 5,
+   "dur": 14,
+   "webm": 133290,
+   "m4a": 202164
+  },
+  "trap-after-death/6": {
+   "title": "Fck Fame (feat. A.M, Skengdo)",
+   "source": "itunes:1611461245",
+   "mtime": 1796561206082.4436,
+   "len": 14,
+   "start": 10,
+   "dur": 14,
+   "webm": 128244,
+   "m4a": 198778
+  },
+  "trap-after-death/7": {
+   "title": "Fake Freestyle",
+   "source": "itunes:1611461246",
+   "mtime": 1796561212215.5088,
+   "len": 14,
+   "start": 5.5,
+   "dur": 14,
+   "webm": 134550,
+   "m4a": 201006
+  },
+  "trap-after-death/8": {
+   "title": "Drip (feat. Co Cash)",
+   "source": "itunes:1611461247",
+   "mtime": 1796561218316.7246,
+   "len": 14,
+   "start": 4.5,
+   "dur": 14,
+   "webm": 136661,
+   "m4a": 198195
+  },
+  "trap-after-death/9": {
+   "title": "Tsunami",
+   "source": "itunes:1611461248",
+   "mtime": 1796561224452.4624,
+   "len": 14,
+   "start": 5.25,
+   "dur": 14,
+   "webm": 142895,
+   "m4a": 203168
+  },
+  "trap-after-death/10": {
+   "title": "10K (feat. Matiskater)",
+   "source": "itunes:1611461249",
+   "mtime": 1796561230779.78,
+   "len": 14,
+   "start": 9.5,
+   "dur": 14,
+   "webm": 135664,
+   "m4a": 201849
+  },
+  "trap-after-death/11": {
+   "title": "K4FLE! (feat. Żabson)",
+   "source": "itunes:1611461250",
+   "mtime": 1796561236909.3037,
+   "len": 14,
+   "start": 13.5,
+   "dur": 14,
+   "webm": 138830,
+   "m4a": 201709
+  },
+  "toxic/0": {
+   "title": "Bez serca (feat. Miszel, Matiskater)",
+   "source": "itunes:1596310023",
+   "mtime": 1796561243563.5457,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 146009,
+   "m4a": 202881
+  },
+  "toxic/1": {
+   "title": "Ballada o samotności (vlone)",
+   "source": "itunes:1596310177",
+   "mtime": 1796561249860.3228,
+   "len": 14,
+   "start": 14.5,
+   "dur": 14,
+   "webm": 147063,
+   "m4a": 198441
+  },
+  "toxic/2": {
+   "title": "Toxic Luv (feat. White 2115)",
+   "source": "itunes:1596310179",
+   "mtime": 1796561255884.6875,
+   "len": 14,
+   "start": 1,
+   "dur": 14,
+   "webm": 150023,
+   "m4a": 196741
+  },
+  "toxic/3": {
+   "title": "Przekręt (feat. Trill Pem)",
+   "source": "itunes:1596310181",
+   "mtime": 1796561261934.7495,
+   "len": 14,
+   "start": 4,
+   "dur": 14,
+   "webm": 145722,
+   "m4a": 201176
+  },
+  "toxic/4": {
+   "title": "48100",
+   "source": "itunes:1596310183",
+   "mtime": 1796561267977.036,
+   "len": 14,
+   "start": 2.5,
+   "dur": 14,
+   "webm": 144391,
+   "m4a": 200762
+  },
+  "toxic/5": {
+   "title": "Oscar (feat. White Widow)",
+   "source": "itunes:1596310185",
+   "mtime": 1796561274138.1052,
+   "len": 14,
+   "start": 2.5,
+   "dur": 14,
+   "webm": 132879,
+   "m4a": 201178
+  },
+  "toxic/6": {
+   "title": "Mam już dość",
+   "source": "itunes:1596310188",
+   "mtime": 1796561280160.2544,
+   "len": 14,
+   "start": 14,
+   "dur": 14,
+   "webm": 160842,
+   "m4a": 198052
+  },
+  "toxic/7": {
+   "title": "Beksa",
+   "source": "itunes:1596310191",
+   "mtime": 1796561286275.4768,
+   "len": 14,
+   "start": 2.25,
+   "dur": 14,
+   "webm": 147492,
+   "m4a": 200896
+  },
+  "toxic/8": {
+   "title": "Bardzo boli",
+   "source": "itunes:1596310194",
+   "mtime": 1796561292354.0146,
+   "len": 14,
+   "start": 3.5,
+   "dur": 14,
+   "webm": 151198,
+   "m4a": 200730
+  },
+  "toxic/9": {
+   "title": "Fanta (feat. Waima)",
+   "source": "itunes:1596310196",
+   "mtime": 1796561298416.8252,
+   "len": 14,
+   "start": 13.75,
+   "dur": 14,
+   "webm": 161317,
+   "m4a": 198786
+  },
+  "toxic/10": {
+   "title": "Nigdy nie śpię",
+   "source": "itunes:1596310199",
+   "mtime": 1796561304479.8787,
+   "len": 14,
+   "start": 14,
+   "dur": 14,
+   "webm": 144132,
+   "m4a": 197604
+  },
+  "toxic/11": {
+   "title": "Ziomeczki ziomy",
+   "source": "itunes:1596310201",
+   "mtime": 1796561310448.5366,
+   "len": 14,
+   "start": 1.25,
+   "dur": 14,
+   "webm": 149507,
+   "m4a": 201129
+  },
+  "toxic/12": {
+   "title": "S3N!",
+   "source": "itunes:1596310203",
+   "mtime": 1796561316435.0903,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 139905,
+   "m4a": 201240
+  },
+  "toxic/13": {
+   "title": "Sól",
+   "source": "itunes:1596310205",
+   "mtime": 1796561322466.9944,
+   "len": 14,
+   "start": 8.75,
+   "dur": 14,
+   "webm": 152614,
+   "m4a": 201323
+  },
+  "toxic/14": {
+   "title": "Wolność",
+   "source": "itunes:1596310206",
+   "mtime": 1796561328559.5872,
+   "len": 14,
+   "start": 13.5,
+   "dur": 14,
+   "webm": 153982,
+   "m4a": 203105
+  },
+  "toxic/15": {
+   "title": "Blik",
+   "source": "itunes:1596310207",
+   "mtime": 1796561334559.232,
+   "len": 14,
+   "start": 1.5,
+   "dur": 14,
+   "webm": 149049,
+   "m4a": 199416
+  },
+  "toxic/16": {
+   "title": "Trill",
+   "source": "itunes:1596310208",
+   "mtime": 1796561340624.8918,
+   "len": 14,
+   "start": 12,
+   "dur": 14,
+   "webm": 148513,
+   "m4a": 198752
+  },
+  "toxic/17": {
+   "title": "Toast",
+   "source": "itunes:1596310210",
+   "mtime": 1796561346703.8877,
+   "len": 14,
+   "start": 1.5,
+   "dur": 14,
+   "webm": 144332,
+   "m4a": 194918
+  },
+  "lost-media/0": {
+   "title": "Red Alabaster (Intro)",
+   "source": "itunes:6831251838",
+   "mtime": 1796561353680.1187,
+   "len": 14,
+   "start": 12.5,
+   "dur": 14,
+   "webm": 128653,
+   "m4a": 197744
+  },
+  "lost-media/1": {
+   "title": "Za każdym ra2em (feat. Jula)",
+   "source": "itunes:6836876496",
+   "mtime": 1796561359743.635,
+   "len": 14,
+   "start": 1.25,
+   "dur": 14,
+   "webm": 132757,
+   "m4a": 195152
+  },
+  "lost-media/2": {
+   "title": "Gdzie mój dom?",
+   "source": "itunes:1845163827",
+   "mtime": 1796567628444.385,
+   "len": 14,
+   "start": 14.25,
+   "dur": 14,
+   "webm": 128567,
+   "m4a": 196143
+  },
+  "lost-media/3": {
+   "title": "AK47",
+   "source": "itunes:1769355595",
+   "mtime": 1796567634852.9133,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 134110,
+   "m4a": 198848
+  },
+  "lost-media/4": {
+   "title": "Power Up",
+   "source": "itunes:1756480304",
+   "mtime": 1796567640972.3533,
+   "len": 14,
+   "start": 0.75,
+   "dur": 14,
+   "webm": 144784,
+   "m4a": 199007
+  }
+ }
+}

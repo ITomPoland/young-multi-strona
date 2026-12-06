@@ -321,11 +321,24 @@ export const COMPOSITE_FRAG = /* glsl */ `
       }
       if (m > 0.001 || hoverRim > 0.001) {
         vec2 off = -tv * (0.06 * te + 0.03 * te * te);
+        // Clamp smear strictly to cover pixels (alpha ≈ 0.9) so edges never pull the dark
+        // background inside the rigid tile border (eliminates visible gap on hover)
+        vec4 s0 = texture2D(tScene, clamp(vUv + off, vec2(0.001), vec2(0.999)));
+        if (abs(s0.a - 0.9) >= 0.05) {
+          off *= 0.45;
+          s0 = texture2D(tScene, clamp(vUv + off, vec2(0.001), vec2(0.999)));
+          if (abs(s0.a - 0.9) >= 0.05) {
+            off = vec2(0.0);
+            s0 = centerTex;
+          }
+        }
         vec2 ch = (length(tv) > 0.001 ? normalize(tv) : vec2(1.0, 0.0)) * 0.007 * te;
+        vec4 sR = texture2D(tScene, clamp(vUv + off + ch, vec2(0.001), vec2(0.999)));
+        vec4 sB = texture2D(tScene, clamp(vUv + off - ch, vec2(0.001), vec2(0.999)));
         vec3 rs = vec3(
-          texture2D(tScene, clamp(vUv + off + ch, vec2(0.001), vec2(0.999))).r,
-          texture2D(tScene, clamp(vUv + off, vec2(0.001), vec2(0.999))).g,
-          texture2D(tScene, clamp(vUv + off - ch, vec2(0.001), vec2(0.999))).b
+          abs(sR.a - 0.9) < 0.05 ? sR.r : s0.r,
+          s0.g,
+          abs(sB.a - 0.9) < 0.05 ? sB.b : s0.b
         );
         // the stain's rim catches a little light (the grout's glow)
         float rim = smoothstep(0.04, 0.16, te) * (1.0 - smoothstep(0.16, 0.36, te));

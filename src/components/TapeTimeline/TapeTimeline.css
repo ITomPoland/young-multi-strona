@@ -1,65 +1,6 @@
-/* The tape counter (TapeTimeline.jsx): the page's scrollbar and its chapter navigation.
-   Player chrome: over the story and the tape seek's noise, under the menu and the header. */
-.tape-timeline {
-  --tt-c0: #080a0c;
-  --tt-c1: #284650;
-  --tt-c2: #c2d6e0;
-  --tt-ink: #e4eef2;
-  --tt-hit: 28px; /* the track's hit area (WCAG 2.5.8: >= 24 px) */
-  --tt-x: calc(var(--grid-margin) / 2); /* the track's centre, from the right edge */
-  position: fixed;
-  inset: 0;
-  z-index: 9992;
-  pointer-events: none;
-}
-
-/* the search's tracking noise (only while dragging fast) */
-.tt-noise {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-  opacity: 0;
-  z-index: -1;
-}
-
-.tt-noise.is-on {
-  opacity: 1;
-}
-
-/* the VCR display: Antonio for the counter, Inter caps for the names (as the tape seek) */
-.tt-osd {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5em;
-  white-space: nowrap;
-  color: var(--tt-ink);
-  text-shadow: 0 0 0.6em rgba(140, 217, 242, 0.55), 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
-  line-height: 1;
-}
-
-.tt-mode,
-.tt-count {
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: calc(var(--fs-label) * 1.55);
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.tt-name,
-.tt-tick-text,
-.tt-cue-hint,
-.tt-mob-name,
-.tt-mob-cue {
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: var(--fs-label);
-  letter-spacing: 0.14em; /* (TapeTimeline: LABEL_TRACKING) */
-  text-transform: uppercase;
-  color: var(--tt-c2);
-}
+/* THE STORY TIMELINE (TapeTimeline.jsx): monochrome editorial scrollbar + Hero bottom bar.
+   Shares the header's exact visual language (pure #ffffff with mix-blend-mode: exclusion)
+   so it stays razor-sharp across dark rooms, bright white studio scenes, and CRT frames. */
 
 .tt-sr {
   position: absolute;
@@ -71,8 +12,139 @@
   white-space: nowrap;
 }
 
+/* Subtle tracking noise on ultra-fast drags (separate from exclusion layers) */
+.tt-noise {
+  position: fixed;
+  inset: 0;
+  z-index: 9991;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.tt-noise.is-on {
+  opacity: 1;
+}
+
 /* =====================================================================
-   DESKTOP: the vertical track in the right margin
+   HERO SCROLL CUE (desktop + touch)
+   Anchored in the open bottom-left negative space on --grid-margin
+   (aligned with the YFL logo above, clear of Multi in the center and
+   clear of the narrower MULTI lockup).
+   ===================================================================== */
+.tt-hero-bar {
+  position: fixed;
+  left: var(--grid-margin);
+  bottom: var(--safe-bottom);
+  z-index: 9992;
+  display: inline-flex;
+  align-items: center;
+  color: #ffffff;
+  mix-blend-mode: exclusion;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.tt-hero-bar.is-hidden .tt-hero-btn {
+  pointer-events: none;
+}
+
+.tt-hero-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border: 0;
+  background: none;
+  color: #ffffff;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tt-hero-cue-label {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0.74;
+  transition: opacity 0.25s ease, transform 0.35s var(--ease-smooth);
+}
+
+.tt-hero-btn:hover .tt-hero-cue-label,
+.tt-hero-btn:focus-visible .tt-hero-cue-label {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.tt-hero-line {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: clamp(22px, 3vh, 32px);
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: background-color 0.25s ease;
+}
+
+.tt-hero-btn:hover .tt-hero-line {
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.tt-hero-drop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 45%;
+  background: #ffffff;
+  animation: tt-drop 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes tt-drop {
+  0% {
+    transform: translate3d(0, -110%, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 230%, 0);
+    opacity: 0;
+  }
+}
+
+.tt-hero-btn:focus-visible {
+  outline: none;
+}
+
+.tt-hero-btn:focus-visible .tt-hero-cue-label {
+  outline: 1.5px solid #ffffff;
+  outline-offset: 6px;
+}
+
+/* On touch / narrow viewports: sit cleanly above the bottom .tt-mob-bar */
+@media not all and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .tt-hero-bar {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + 0.5rem);
+  }
+}
+
+/* =====================================================================
+   DESKTOP: ultra-clean monochrome segmented rail in the right margin
    ===================================================================== */
 .tt-desk,
 .tt-mob {
@@ -81,13 +153,27 @@
 
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .tt-desk {
+    --tt-hit: 28px;
+    --tt-x: calc(var(--grid-margin) / 2);
     display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9992;
+    pointer-events: none;
+    color: #ffffff;
+    mix-blend-mode: exclusion;
   }
 }
 
 @media not all and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .tt-mob {
     display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 9992;
+    pointer-events: none;
+    color: #ffffff;
+    mix-blend-mode: exclusion;
   }
 }
 
@@ -103,10 +189,6 @@
   outline: none;
 }
 
-.tt-desk.is-cue .tt-track {
-  pointer-events: none;
-}
-
 .tt-rail {
   position: absolute;
   top: 0;
@@ -114,14 +196,13 @@
   left: 50%;
   width: 2px;
   translate: -50% 0;
-  transform-origin: 50% 100%; /* the cue winds up into it from the bottom corner */
-  transition: width 0.2s var(--ease-smooth);
+  transition: width 0.22s var(--ease-smooth);
 }
 
 .tt-desk:hover .tt-rail,
 .tt-desk.is-drag .tt-rail,
 .tt-track:focus-visible .tt-rail {
-  width: 12px;
+  width: 4px;
 }
 
 .tt-base,
@@ -137,65 +218,44 @@
 
 .tt-seg {
   position: absolute;
-  left: 0;
-  right: 0;
-}
-
-.tt-seg-core,
-.tt-seg-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-}
-
-.tt-seg-core {
   left: 50%;
-  width: 2px;
   translate: -50% 0;
+  transition: width 0.22s var(--ease-smooth), background-color 0.2s ease;
 }
 
-.tt-seg-fill {
-  left: 0;
-  right: 0;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-/* to play: a quiet line; on hover its body in the dark tone */
-.tt-seg--base .tt-seg-core {
+.tt-seg--base {
   width: 1px;
-  background: rgba(194, 214, 224, 0.42);
+  background: rgba(255, 255, 255, 0.22);
 }
 
-.tt-seg--base .tt-seg-fill {
-  background: rgba(40, 70, 80, 0.55);
+.tt-seg--played {
+  width: 2px;
+  background: rgba(255, 255, 255, 0.92);
 }
 
-/* played: the light tone; on hover the body is dithered (the site's 4x4 Bayer, ~2.7 px cells) */
-.tt-seg--played .tt-seg-core {
-  background: var(--tt-c2);
+.tt-desk:hover .tt-seg--base,
+.tt-desk.is-drag .tt-seg--base,
+.tt-track:focus-visible .tt-seg--base {
+  width: 3px;
+  background: rgba(255, 255, 255, 0.24);
 }
 
-.tt-seg--played .tt-seg-fill {
-  background:
-    repeating-conic-gradient(var(--tt-c2) 0 25%, var(--tt-c1) 0 50%) 0 0 / 5.4px 5.4px;
+.tt-desk:hover .tt-seg--played,
+.tt-desk.is-drag .tt-seg--played,
+.tt-track:focus-visible .tt-seg--played {
+  width: 4px;
+  background: #ffffff;
 }
 
-.tt-desk:hover .tt-seg-fill,
-.tt-desk.is-drag .tt-seg-fill,
-.tt-track:focus-visible .tt-seg-fill {
-  opacity: 1;
-}
-
-/* the chapters' borders: ticks in the dark tone, reaching out left of the line */
+/* Subtle chapter border ticks */
 .tt-tickmark {
   position: absolute;
   right: 50%;
-  width: 9px;
-  height: 2px;
-  margin-top: -2px;
-  background: var(--tt-c1);
-  transition: width 0.2s var(--ease-smooth);
+  width: 5px;
+  height: 1px;
+  margin-top: -1px;
+  background: rgba(255, 255, 255, 0.35);
+  transition: width 0.22s var(--ease-smooth), background-color 0.2s ease;
 }
 
 .tt-tickmark:first-of-type {
@@ -204,87 +264,86 @@
 
 .tt-desk:hover .tt-tickmark,
 .tt-desk.is-drag .tt-tickmark {
-  width: 14px;
+  width: 9px;
+  background: rgba(255, 255, 255, 0.55);
 }
 
-/* the playhead: the tape's head across the line */
+/* Current position head */
 .tt-head {
   position: absolute;
   left: 50%;
   top: 0;
-  width: 12px;
+  width: 8px;
   height: 2px;
-  margin: -1px 0 0 -6px;
-  background: var(--tt-ink);
-  box-shadow: 0 0 6px rgba(140, 217, 242, 0.7);
-  transition: width 0.2s var(--ease-smooth), margin 0.2s var(--ease-smooth);
+  margin: -1px 0 0 -4px;
+  background: #ffffff;
+  transition: width 0.22s var(--ease-smooth), margin 0.22s var(--ease-smooth);
 }
 
 .tt-desk:hover .tt-head,
 .tt-desk.is-drag .tt-head,
 .tt-track:focus-visible .tt-head {
-  width: 20px;
-  margin-left: -10px;
+  width: 14px;
+  margin-left: -7px;
 }
 
+/* Pointer hairline on hover */
 .tt-hoverline {
   position: absolute;
   left: 50%;
   top: 0;
-  width: 20px;
+  width: 12px;
   height: 1px;
-  margin-left: -10px;
-  background: var(--tt-ink);
+  margin-left: -6px;
+  background: #ffffff;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 
 .tt-desk:hover .tt-hoverline {
-  opacity: 0.7;
+  opacity: 0.65;
 }
 
 .tt-desk.is-drag .tt-hoverline {
   opacity: 0;
 }
 
-/* the playhead's display, its last letter's ink on the grid's right line */
-.tt-label,
-.tt-preview {
+/* Minimal readout: hidden at rest, visible ONLY while actively dragging or rewinding */
+.tt-readout {
   position: fixed;
   top: 0;
   right: var(--grid-margin);
-  transition: opacity 0.15s ease;
-}
-
-.tt-label.is-near {
-  opacity: 0.25;
-}
-
-.tt-desk[data-mode='wind'] .tt-mode {
-  animation: tt-blink 0.66s steps(1) infinite;
-}
-
-@keyframes tt-blink {
-  50% {
-    visibility: hidden;
-  }
-}
-
-.tt-preview {
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45em;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: #ffffff;
   opacity: 0;
+  transition: opacity 0.18s ease;
 }
 
-.tt-desk:hover .tt-preview {
-  opacity: 0.8;
+.tt-desk.is-drag .tt-readout,
+.tt-desk.is-wind .tt-readout {
+  opacity: 1;
 }
 
-.tt-desk.is-drag .tt-preview,
-.tt-desk.is-cue .tt-preview {
-  opacity: 0;
+.tt-readout-num {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
 }
 
-/* the chapters at their ticks: shown on hover / focus. Each button reaches from its name to
-   the track, so the pointer can move between them */
+.tt-readout-sep {
+  opacity: 0.4;
+}
+
+/* Chapter labels: quiet until hover / drag / keyboard focus */
 .tt-chapters ol {
   margin: 0;
   padding: 0;
@@ -298,29 +357,45 @@
   translate: 0 -50%;
 }
 
+.tt-tick:first-child {
+  translate: 0 0;
+}
+
 .tt-tick-btn {
   appearance: none;
   display: flex;
-  align-items: flex-start;
-  height: 24px;
+  align-items: center;
+  height: 26px;
   margin: 0;
-  padding: 0 calc(var(--tt-x) - var(--tt-hit) / 2) 0 1rem;
+  padding: 0 max(4px, calc(var(--grid-margin) - var(--tt-x) - var(--tt-hit) / 2)) 0 1.25rem;
   border: 0;
   background: none;
+  color: #ffffff;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
-  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+  transform: translate3d(6px, 0, 0);
+  transition: opacity 0.2s ease, transform 0.25s var(--ease-smooth);
 }
 
 .tt-tick-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55em;
   white-space: nowrap;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   line-height: 1;
+  color: rgba(255, 255, 255, 0.52);
+  transition: color 0.16s ease;
 }
 
 .tt-tick-code {
-  color: rgba(194, 214, 224, 0.55);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
 }
 
 .tt-desk:hover .tt-tick-btn,
@@ -328,17 +403,7 @@
 .tt-chapters:focus-within .tt-tick-btn {
   opacity: 1;
   pointer-events: auto;
-}
-
-.tt-desk.is-cue .tt-tick-btn {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* (a keyboard reaches them at the hero too) */
-.tt-desk.is-cue .tt-chapters:focus-within .tt-tick-btn {
-  opacity: 1;
-  pointer-events: auto;
+  transform: translate3d(0, 0, 0);
 }
 
 .tt-tick.is-near .tt-tick-btn {
@@ -348,7 +413,11 @@
 .tt-tick-btn:hover .tt-tick-text,
 .tt-tick-btn:focus-visible .tt-tick-text,
 .tt-tick-btn[aria-current] .tt-tick-text {
-  color: var(--tt-ink);
+  color: #ffffff;
+}
+
+.tt-tick-btn[aria-current] .tt-tick-code {
+  opacity: 0.9;
 }
 
 .tt-tick-btn:focus-visible {
@@ -356,115 +425,32 @@
 }
 
 .tt-tick-btn:focus-visible .tt-tick-text {
-  outline: 2px solid var(--tt-ink);
+  outline: 1.5px solid #ffffff;
   outline-offset: 4px;
 }
 
 .tt-track:focus-visible::after {
   content: '';
   position: absolute;
-  inset: -4px 2px;
-  border: 1px solid rgba(228, 238, 242, 0.6);
-}
-
-/* ---- the hero's cue: the start of the tape ----
-   Two columns wide, standing on the safe area's bottom line, from the second-to-last column
-   line to the track: there the tape turns the corner up into the margin. */
-.tt-cue {
-  position: fixed;
-  left: calc(var(--grid-margin) + (var(--col) + var(--grid-gutter)) * (var(--grid-cols) - 2));
-  right: calc(var(--tt-x) - 1px);
-  bottom: var(--safe-bottom);
-  pointer-events: auto;
-}
-
-.tt-cue.is-wound {
-  pointer-events: none;
-}
-
-.tt-cue-btn {
-  appearance: none;
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 0 0 calc(var(--grid-gutter) * 0.5);
-  border: 0;
-  background: none;
-  text-align: left;
-  cursor: pointer;
-  color: var(--tt-ink);
-  text-shadow: 0 0 0.6em rgba(140, 217, 242, 0.55), 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
-}
-
-.tt-cue-btn:focus-visible {
-  outline: none;
-}
-
-.tt-cue-btn:focus-visible .tt-cue-read {
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-}
-
-.tt-cue-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: calc(var(--grid-gutter) * 0.4);
-}
-
-.tt-cue-hint {
-  line-height: 1;
-}
-
-.tt-cue-read {
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: clamp(1.25rem, 0.9rem + 0.9vw, 2.25rem);
-  line-height: 0.82;
-  letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tt-cue-btn:hover .tt-cue-hint {
-  color: var(--tt-ink);
-}
-
-/* the tape itself: the horizontal stretch; it winds into the corner (scaleX from the right) */
-.tt-cue-tape {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: var(--tt-c2);
-  transform-origin: 100% 50%;
+  inset: -4px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
 }
 
 /* =====================================================================
-   TOUCH / NARROW: the counter line in the bottom margin
+   TOUCH / NARROW: clean monochrome progress bar in the bottom margin
    ===================================================================== */
-.tt-mob-cue {
-  position: fixed;
-  left: var(--grid-margin);
-  bottom: var(--safe-bottom);
-  line-height: 1;
-  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
-}
-
 .tt-mob-bar {
   appearance: none;
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
-  /* the whole bottom zone (index.css --tape-zone: with the gap above it, 44 px): the safe
-     area, and every chapter's UI in it, ends above */
   height: max(44px, calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + var(--zone-gap)));
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
+  color: #ffffff;
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -475,11 +461,10 @@
 }
 
 .tt-mob-bar:focus-visible .tt-mob-row {
-  outline: 2px solid var(--tt-ink);
+  outline: 1.5px solid #ffffff;
   outline-offset: 4px;
 }
 
-/* the row sits in the tape zone's middle */
 .tt-mob-row {
   position: absolute;
   left: var(--grid-margin);
@@ -488,24 +473,30 @@
   translate: 0 50%;
   display: flex;
   align-items: center;
-  gap: 0.75em;
-  color: var(--tt-ink);
-  text-shadow: 0 0 0.35em var(--tt-c0), 0 1px 0 rgba(0, 0, 0, 0.6);
+  gap: 0.85em;
+  color: #ffffff;
 }
 
-.tt-mob-count {
-  font-family: var(--font-title);
-  font-weight: 700;
-  font-size: var(--fs-small);
+.tt-mob-num,
+.tt-mob-name {
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   line-height: 1;
-  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tt-mob-num {
   font-variant-numeric: tabular-nums;
+  opacity: 0.6;
 }
 
 .tt-mob-name {
-  min-width: 5.2em;
+  min-width: 5.5em;
   text-align: right;
-  line-height: 1;
+  opacity: 0.9;
 }
 
 .tt-mob-line {
@@ -523,38 +514,35 @@
 .tt-mob-base {
   top: 0.5px;
   bottom: 0.5px;
-  background: rgba(194, 214, 224, 0.4);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .tt-mob-played {
-  background: var(--tt-c2);
+  background: #ffffff;
   transform: scaleX(0);
   transform-origin: 0 50%;
 }
 
-/* the chapters' borders: a cut in the line */
 .tt-mob-tick {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--tt-c1);
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.45);
 }
 
 .tt-mob-head {
   position: absolute;
   left: 0;
-  top: -5px;
+  top: -4px;
   width: 2px;
-  height: 12px;
+  height: 10px;
   margin-left: -1px;
-  background: var(--tt-ink);
-  box-shadow: 0 0 6px rgba(140, 217, 242, 0.7);
+  background: #ffffff;
 }
 
 /* =====================================================================
-   THE INDEX (touch): a teletext page
+   THE INDEX (touch): teletext chapter sheet (TapeIndex.jsx)
    ===================================================================== */
 .ttx-index {
   --ttx-black: #05070a;
@@ -713,7 +701,6 @@
   background: var(--ttx-cyan);
 }
 
-/* short landscape: the chapters in two columns, the page fits without scrolling */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .ttx-page {
     max-width: none;
@@ -733,7 +720,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tt-desk[data-mode='wind'] .tt-mode {
+  .tt-hero-drop {
     animation: none;
+    height: 100%;
+    opacity: 0.7;
   }
 }

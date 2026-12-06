@@ -42,59 +42,29 @@ const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',
 //  kbps:  Opus bitrate (AAC gets ~1.6x)
 //  ph:    placeholder recipe (ffmpeg lavfi) when there is no source yet
 // ---------------------------------------------------------------------
-const AMB = { kind: 'loop', lufs: -30, mono: true, xf: 1.2, kbps: 40 };
-const SFX = { kind: 'shot', lufs: -18, mono: false, kbps: 64 };
-const SFX_M = { kind: 'shot', lufs: -18, mono: true, kbps: 48 };
-const UI = { kind: 'shot', lufs: -26, mono: true, kbps: 40 };
+const SFX = { kind: 'shot', lufs: -19, mono: false, kbps: 64 };
+const SFX_M = { kind: 'shot', lufs: -19, mono: true, kbps: 48 }; // mono: crisp HRTF 3D point sources
+const SUB = { kind: 'shot', lufs: -22, mono: false, kbps: 80, sub: true }; // sub-bass: minimal limiter drive
+const UI = { kind: 'shot', lufs: -24, mono: true, kbps: 40 };
 
 const SPEC = {
-  // entrance
-  'gate-insert': { ...SFX_M, lufs: -20, kbps: 40 }, // the only file the boot loads (~10 KB)
-  'tape-hiss': { ...AMB, lufs: -36, xf: 1.5, kbps: 32 },
-  // S1-S2
-  'hero-room': AMB,
-  'dust-pull': { ...SFX, lufs: -22 },
-  'cracks-charge': { ...SFX, lufs: -20 },
-  'wall-burst': { ...SFX, kbps: 80 },
-  // S3-S4
-  'bullet-time': { ...SFX, kbps: 80 },
-  'whip-hole': SFX,
-  // S5
-  tower: { ...AMB, lufs: -29 },
-  'panel-lock': { ...SFX_M, lufs: -22 },
-  'lost-media-glitch': SFX,
-  'album-open': { ...SFX, lufs: -20 },
-  // S6
-  'lens-reveal': SFX,
-  clinic: AMB,
-  'capsule-seal': SFX_M,
-  'laser-scan': { kind: 'loop', lufs: -22, mono: true, xf: 0.25, kbps: 40 },
-  particles: SFX,
-  morph: { ...SFX, lufs: -20 },
-  // S7
-  'dvd-flip': SFX,
-  'dvd-case': SFX_M,
-  // S8
-  'crt-room': AMB,
-  'crt-pull': {
-    ...SFX,
-    lufs: -22,
-    // placeholder: a low airy pull-back (brown noise swelling under a falling band-pass)
-    ph: { dur: 3, lavfi: 'anoisesrc=d=3:c=brown:a=0.6:r=48000', af: 'bandpass=f=420:w=500,afade=t=in:d=1.4:curve=qsin,afade=t=out:st=2.1:d=0.9,asetrate=48000*0.9,aresample=48000' }
-  },
-  'channel-switch': SFX_M,
-  'teletext-beep': UI,
-  'dive-in': SFX,
-  // tape seek + UI
-  'tape-wind': { kind: 'loop', lufs: -20, mono: true, xf: 0.25, kbps: 40 },
-  'vcr-stop': { ...SFX_M, lufs: -20 },
-  'ui-hover': { ...UI, lufs: -32 },
+  // Boot sound gate ("Z dźwiękiem" — the only file loaded in index.html)
+  'gate-insert': { ...SFX_M, lufs: -20, kbps: 44 },
+  // Minimal tactile UI click (also pitched for DŹWIĘK toggle)
   'ui-click': UI,
-  'menu-wave': { ...SFX, lufs: -22 },
-  // the rapper's snippets (art/audio/tracks/), streamed through <audio>: stereo, -16 LUFS
-  // 'za-kazdym-razem': { kind: 'track', lufs: -16, mono: false, kbps: 96, len: 15 },
+  // S2-S3: Tiled room — wall charge riser, wall burst impact, bullet-time sub-drop
+  'charge-riser': { ...SUB, lufs: -21 },
+  'wall-burst': SUB,
+  'bullet-time': { ...SUB, lufs: -24 },
+  // S4 & Menu: dark low-pass cinematic sub-whoosh
+  'deep-whoosh': { ...SUB, lufs: -22, kbps: 64 },
+  // S5: Dark album tower — album reveal
+  'panel-lock': { ...SFX_M, lufs: -21 },
+  // S8: CRT room — authentic 1990s CRT channel static zap + degauss thump
+  'channel-switch': { ...SFX_M, lufs: -20 }
 };
-const TRACK = { kind: 'track', lufs: -16, mono: false, kbps: 96, len: 20 };
+const TRACK = { kind: 'track', lufs: -16, mono: false, kbps: 96, len: 24 };
+const BED_TRACK = { kind: 'track', lufs: -22, mono: false, kbps: 96, len: 60, loop: true };
 
 const EXT = /\.(wav|mp3|flac|ogg|m4a|aiff?|webm)$/i;
 
@@ -284,8 +254,9 @@ function processOne(name, spec, sources, isPlaceholder) {
     writeWav(tmp, chans);
     const { I, TP } = measure(tmp);
     let gain = spec.lufs - I;
-    // a little limiting is fine (it is what a fast flick does anyway); more and it pumps
-    gain = Math.min(gain, -1 - TP + 6);
+    // Keep pure sub-bass impacts round and un-clipped; allow gentle peak control on crisp transients
+    const maxDrive = spec.sub ? 1.5 : 3.5;
+    gain = Math.min(gain, -1.5 - TP + maxDrive);
     const bytes = encode(tmp, base, spec, gain);
     const dur = chans[0].length / SR;
     info[variant] = { mtime, dur: +dur.toFixed(4), bytes, lufsIn: +I.toFixed(1), gain: +gain.toFixed(1) };
@@ -318,7 +289,7 @@ for (const [name, spec] of Object.entries(SPEC)) {
 // snippets: every file in art/audio/tracks/ (name before the optional @seconds)
 for (const f of trackFiles) {
   const name = f.replace(/@.*$|\.[^.]+$/g, '');
-  const spec = SPEC[name] && SPEC[name].kind === 'track' ? SPEC[name] : TRACK;
+  const spec = name.startsWith('bed-') || name === 'ambient-bed' ? BED_TRACK : SPEC[name] && SPEC[name].kind === 'track' ? SPEC[name] : TRACK;
   processOne(name, spec, [{ variant: 'a', file: join(TRACKS, f) }], false);
 }
 
