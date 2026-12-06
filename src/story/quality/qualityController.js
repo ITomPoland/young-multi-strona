@@ -9,6 +9,9 @@
 // 60 / 120 / 144 Hz screens (no GPU timer needed).
 // =====================================================================
 
+// the lowest resolution at which the dither's cells keep their size (AdaptiveQuality.jsx)
+export const DITHER_MIN_DPR = 0.82;
+
 const SLOW_MS = 1000 / 52;
 const FAST_MS = 1000 / 58;
 const WINDOW = 0.5; // s

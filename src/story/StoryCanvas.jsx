@@ -13,6 +13,7 @@ import TvRoom from './tv/TvRoom';
 import { ensureThreeState } from './storyThree';
 import { markStoryReady } from './storyReady';
 import AdaptiveQuality from './quality/AdaptiveQuality';
+import { DITHER_MIN_DPR } from './quality/qualityController';
 import PerfHud from './quality/PerfHud';
 import { PERF_ON } from './quality/gpuInfo';
 
@@ -130,7 +131,7 @@ function StoryCanvas({ storyVh, state, slotRef }) {
             <Studio state={state} />
             <TvRoom state={state} />
             <Compositor state={state} />
-            <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : 0.6} />
+            <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : DITHER_MIN_DPR} />
           </Canvas>
         )}
       </div>
