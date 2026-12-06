@@ -685,6 +685,13 @@ export function createParticleSim(gl, size) {
   posMesh.frustumCulled = false;
   posScene.add(posMesh);
 
+  // Both programs are compiled now, in the background (KHR_parallel_shader_compile), not by the
+  // first step: the curl-noise pass alone took ~2 s of FXC on an Intel HD 520 and that froze
+  // the preloader. `ready` settles once they can be used without a wait.
+  const ready = gl.compileAsync
+    ? Promise.all([gl.compileAsync(velScene, orthoCam), gl.compileAsync(posScene, orthoCam)]).catch(() => {})
+    : Promise.resolve();
+
   // Render geometry: one vertex per texel, carrying its FBO UV in `aSimUv`
   const uvArr = new Float32Array(count * 2);
   const posDummy = new Float32Array(count * 3);
@@ -757,6 +764,7 @@ export function createParticleSim(gl, size) {
   return {
     size,
     count,
+    ready,
     pointsGeo,
     shared,
     velUniforms: velMat.uniforms,

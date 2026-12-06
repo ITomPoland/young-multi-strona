@@ -941,18 +941,26 @@ export default function Studio({ state }) {
     sim.setTargetData(3, target3);
     sim.setTargetData(4, meta);
 
-    // Pre-compile & warm up the GPGPU simulation shaders right now (0 hitches mid-scroll)
-    sim.shared.uScanY.value = scanRange.current[0];
-    sim.shared.uScanOn.value = 0;
-    sim.shared.uMorph.value = 0;
-    sim.step(gl, 1 / 60, true);
-    mats.dots.uniforms.tSimPos.value = sim.posTex;
-    mats.dots.uniforms.tSimVel.value = sim.velTex;
-    simNeedsReset.current = true;
+    // Warm up the GPGPU simulation (0 hitches mid-scroll) once its shaders, compiled in the
+    // background since the sim was made, are ready: the first step no longer compiles them here
+    let live = true;
+    sim.ready.then(() => {
+      if (!live) return;
+      sim.shared.uScanY.value = scanRange.current[0];
+      sim.shared.uScanOn.value = 0;
+      sim.shared.uMorph.value = 0;
+      sim.step(gl, 1 / 60, true);
+      mats.dots.uniforms.tSimPos.value = sim.posTex;
+      mats.dots.uniforms.tSimVel.value = sim.velTex;
+      simNeedsReset.current = true;
 
-    // the studio is complete (its head, if there is one, and the shapes): the Compositor may
-    // warm it up (compile + upload) now; each new version is warmed again
-    state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
+      // the studio is complete (its head, if there is one, and the shapes): the Compositor may
+      // warm it up (compile + upload) now; each new version is warmed again
+      state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
+    });
+    return () => {
+      live = false;
+    };
   }, [sim, gl, asset, assetTried, visorDots, parts, logoImg, logoTried, clinic, clinicTried, mats, state]);
 
   // hand the scene + camera to the Compositor

@@ -468,7 +468,21 @@ export default function TvRoom({ state }) {
       markTvWarm();
     };
     requestAnimationFrame(() => {
+      // (the hidden parts too: else the off-screen draw below compiles them on this thread)
+      const shown = [];
+      tv.scene.traverse((o) => {
+        if (!o.visible) {
+          o.visible = true;
+          shown.push(o);
+        }
+      });
+      const prev = gl.getRenderTarget();
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+      gl.setRenderTarget(rt);
       const c = gl.compileAsync?.(tv.scene, tv.camera);
+      gl.setRenderTarget(prev);
+      rt.dispose();
+      shown.forEach((o) => (o.visible = false));
       (c ? c.catch(() => {}) : Promise.resolve()).then(() => requestAnimationFrame(draw));
     });
     return () => {

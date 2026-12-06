@@ -3,7 +3,7 @@
 // hero typography, and hero video first frame) finishes BEHIND the closed preloader blinds
 // instead of stuttering the reveal and first 3-4 seconds of the hero.
 
-function deferred() {
+function deferred(name) {
   let resolve;
   const promise = new Promise((r) => {
     resolve = r;
@@ -15,16 +15,18 @@ function deferred() {
     mark() {
       if (done) return;
       done = true;
+      // (a timeline for ?perf and the browser's performance panel)
+      performance.mark?.(`ready:${name}`);
       resolve();
     }
   };
 }
 
-const world = deferred(); // hero empty-room + release cover textures
-const studioWarm = deferred(); // World + Tower + Studio + Dust shaders compiled & textures uploaded
-const tvWarm = deferred(); // TvRoom glTF models/textures loaded, compiled & drawn off-screen
-const heroType = deferred(); // YOUNG MULTI typography canvas drawn with loaded fonts
-const heroVideo = deferred(); // hero-stacked.mp4 first frame decoded (or fallback)
+const world = deferred('world'); // hero empty-room + release cover textures
+const studioWarm = deferred('studioWarm'); // World + Tower + Studio + Dust shaders compiled & textures uploaded
+const tvWarm = deferred('tvWarm'); // TvRoom glTF models/textures loaded, compiled & drawn off-screen
+const heroType = deferred('heroType'); // YOUNG MULTI typography canvas drawn with loaded fonts
+const heroVideo = deferred('heroVideo'); // hero-stacked.mp4 first frame decoded (or fallback)
 
 export const markStoryReady = () => world.mark();
 export const markStoryWarm = () => studioWarm.mark();
@@ -73,6 +75,7 @@ const heroListeners = new Set();
 export function playHero() {
   if (heroPlayed) return;
   heroPlayed = true;
+  performance.mark?.('hero:play');
   heroListeners.forEach((f) => f());
 }
 export function onHeroPlay(f) {

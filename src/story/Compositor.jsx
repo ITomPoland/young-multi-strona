@@ -94,6 +94,14 @@ function textureReady(gl, t) {
   const p = gl.properties.get(t);
   return !p.__webglTexture || p.__version !== t.version;
 }
+function countMeshes(root) {
+  let n = 0;
+  root.traverse((o) => {
+    if (o.material) n++;
+  });
+  return n;
+}
+
 function startTextureTrickle(gl, getRoots) {
   const until = performance.now() + 90000;
   const idle = window.requestIdleCallback ?? ((f) => setTimeout(() => f({ timeRemaining: () => 8 }), 1));
@@ -485,6 +493,7 @@ export default function Compositor({ state }) {
   const loupeStr = useRef(0);
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
+  const bootCompile = useRef({ busy: false, clean: false, n: -1 });
 
   useFrame((frame, delta) => {
     const s = state.current;
@@ -540,6 +549,34 @@ export default function Compositor({ state }) {
     if (videoReady) media.res.set(video.videoWidth, video.videoHeight);
     else if (media.poster) media.res.set(media.poster.image.naturalWidth, media.poster.image.naturalHeight);
 
+    // --- under the boot nothing is seen, so no frame may compile a shader on this thread: the
+    //     world and the passes are compiled in the background (KHR_parallel_shader_compile) as
+    //     they arrive, and a frame is drawn only once a round found nothing new to compile. (A
+    //     first draw used to compile them synchronously: ~3 s of a frozen tape on an HD 520) ---
+    let skipDraw = false;
+    if (!s.heroStart) {
+      const BC = bootCompile.current;
+      const n = countMeshes(scene);
+      if (!BC.busy) {
+        BC.busy = true;
+        BC.n = n;
+        const n0 = gl.info.programs?.length ?? 0;
+        const prev = gl.getRenderTarget();
+        gl.setRenderTarget(targets.sceneRT); // (the same target type as the real draw: same programs)
+        const rounds = [gl.compileAsync(scene, camera), gl.compileAsync(passes.trailScene, passes.orthoCam)];
+        gl.setRenderTarget(null);
+        rounds.push(gl.compileAsync(passes.compScene, passes.orthoCam));
+        gl.setRenderTarget(prev);
+        Promise.all(rounds)
+          .catch(() => {})
+          .then(() => {
+            BC.busy = false;
+            BC.clean = (gl.info.programs?.length ?? 0) === n0;
+          });
+      }
+      skipDraw = !BC.clean || n !== BC.n;
+    }
+
     // --- the brush: a weight on a spring, not a copy of the cursor. It lags behind a fast
     //     flick, swings a little past where the cursor stopped and settles by itself, so the
     //     smear keeps painting for a moment after the hand has stopped (aspect-correct space,
@@ -580,7 +617,7 @@ export default function Compositor({ state }) {
     const ts = trailState.current;
     // (also while the single is up: the same brush paints its cover clean)
     const tileFx = !studio && !tvMode && (s.single ?? 0) > 0.05 && (s.turn ?? 0) < 0.05 ? 1 : 0;
-    if (heroOn || (tvMode && chan > 1) || tileFx) {
+    if (!skipDraw && (heroOn || (tvMode && chan > 1) || tileFx)) {
       if (!ts.write) ts.write = targets.trailA;
       const tu = passes.trailMat.uniforms;
       tu.u_prevTrail.value = ts.read ? ts.read.texture : targets.trailInit;
@@ -627,6 +664,8 @@ export default function Compositor({ state }) {
     if (tvMode && s.tv?.camera) updateSpatialAudio(s.tv.camera, s, 'tv');
     else if (studio && s.studio?.camera) updateSpatialAudio(s.studio.camera, s, 'studio');
     else updateSpatialAudio(camera, s, 'world');
+
+    if (skipDraw) return;
 
     // --- 2. the world (from the reveal on: into the lens, and the studio onto the screen) ---
     // the lens's target is first bound long before the seam (its framebuffer allocated then)
