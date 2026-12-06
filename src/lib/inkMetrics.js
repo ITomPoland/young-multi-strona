@@ -28,20 +28,9 @@ function isPrimaryFontLoaded(decl) {
   return false;
 }
 
-export function inkBox(text, font, size = 1000) {
-  const SIZE = Math.round(size * 100) / 100;
-  const decl = font(SIZE);
-  const key = `${decl}|${text}`;
-  if (cache.has(key)) return cache.get(key);
-
-  if (!canvas) canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.font = decl;
-  const pad = Math.ceil(SIZE * 0.3) + 4;
-  const w = Math.ceil(ctx.measureText(text).width + pad * 2);
-  const h = Math.ceil(SIZE * 1.7) + 4;
-  const penX = pad;
-  const base = Math.round(SIZE * 1.25);
+// draws `text` with its pen at (penX, base) on a w x h canvas and finds its ink (alpha >= half)
+function scanInk(ctx, decl, text, penX, base, w, h) {
+  if (!(w > 0 && h > 0)) return null;
   canvas.width = w;
   canvas.height = h;
   ctx.font = decl; // (resizing resets the context)
@@ -57,17 +46,57 @@ export function inkBox(text, font, size = 1000) {
   let maxY = -1;
   for (let y = 0; y < h; y++) {
     const row = y * w;
-    for (let x = 0; x < w; x++) {
-      // alpha is the top byte (little-endian RGBA); half coverage = the glyph's edge
-      if (px[row + x] >>> 24 >= 128) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
+    // alpha is the top byte (little-endian RGBA); half coverage = the glyph's edge.
+    // A row's first ink from the left, then its last from the right (the same box as testing
+    // every pixel, without walking through the middle of each letter)
+    let x = 0;
+    while (x < w && px[row + x] >>> 24 < 128) x++;
+    if (x === w) continue;
+    if (x < minX) minX = x;
+    let r = w - 1;
+    while (px[row + r] >>> 24 < 128) r--;
+    if (r > maxX) maxX = r;
+    if (y < minY) minY = y;
+    maxY = y;
+  }
+  // any coverage at all on the border: the ink may run past it
+  let clipped = false;
+  for (let x = 0; x < w && !clipped; x++) clipped = px[x] >>> 24 > 0 || px[(h - 1) * w + x] >>> 24 > 0;
+  for (let y = 0; y < h && !clipped; y++) clipped = px[y * w] >>> 24 > 0 || px[y * w + w - 1] >>> 24 > 0;
+  return { minX, maxX, minY, maxY, penX, base, clipped };
+}
+
+export function inkBox(text, font, size = 1000) {
+  const SIZE = Math.round(size * 100) / 100;
+  const decl = font(SIZE);
+  const key = `${decl}|${text}`;
+  if (cache.has(key)) return cache.get(key);
+
+  if (!canvas) canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.font = decl;
+  // The canvas is cut to measureText's own (padded, ~0.6% loose) box plus a margin, not to
+  // generous fixed proportions: the scan reads ~3x fewer pixels (it was ~1.5 s of the boot on
+  // a 2-core laptop). The pen stays on whole pixels, so the glyphs rasterise exactly as before;
+  // if any ink touches the edge the old full-size canvas measures it instead.
+  const tm = ctx.measureText(text);
+  const m = Math.ceil(SIZE * 0.03) + 4;
+  const tight = scanInk(
+    ctx,
+    decl,
+    text,
+    Math.ceil(Math.max(tm.actualBoundingBoxLeft, 0)) + m,
+    Math.ceil(Math.max(tm.actualBoundingBoxAscent, 0)) + m,
+    Math.ceil(Math.max(tm.actualBoundingBoxLeft, 0) + Math.max(tm.actualBoundingBoxRight, tm.width)) + m * 2,
+    Math.ceil(Math.max(tm.actualBoundingBoxAscent, 0) + Math.max(tm.actualBoundingBoxDescent, 0)) + m * 2
+  );
+  let s = tight;
+  if (!s || s.clipped) {
+    const pad = Math.ceil(SIZE * 0.3) + 4;
+    s = scanInk(ctx, decl, text, pad, Math.round(SIZE * 1.25), Math.ceil(tm.width + pad * 2), Math.ceil(SIZE * 1.7) + 4);
   }
   canvas.width = canvas.height = 1; // free the bitmap
+  const { minX, maxX, minY, maxY, penX, base } = s;
 
   const out =
     maxX < 0
