@@ -3,6 +3,7 @@ import Lenis from 'lenis';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { registerLenis, isScrollLocked, registerStorySnap } from '../../lib/scrollLock';
+import { scrollSignals } from '../../lib/scrollSignals';
 import { snapTarget } from '../../story/story.config';
 import { scrollToStoryVh, storyVhToScroll } from '../../story/useStoryScroll';
 
@@ -39,10 +40,16 @@ const SmoothScroll = () => {
         let touching = 0;
         let snapping = false;
         let lastY = window.scrollY;
+        // (the sound design listens: a held transition resumes when the snap carries it on)
+        const setSnapping = (on, to = null) => {
+            snapping = on;
+            scrollSignals.snapping = on;
+            scrollSignals.snapTo = on ? to : null;
+        };
         const trySnap = () => {
             idle = 0;
             // a snap cut off by lenis.stop() (an album opened mid-glide) never completes
-            if (snapping && !lenis.isScrolling) snapping = false;
+            if (snapping && !lenis.isScrolling) setSnapping(false);
             if (snapping || touching > 0 || isScrollLocked() || reducedMotion() || window.__noSnap) return;
             if (Math.abs(lenis.velocity) > 0.05) {
                 idle = setTimeout(trySnap, IDLE_MS);
@@ -52,14 +59,12 @@ const SmoothScroll = () => {
             const to = snapTarget(vh, dir);
             if (to === null) return;
             const dist = Math.abs(to - vh);
-            snapping = true;
+            setSnapping(true, to);
             lenis.scrollTo(storyVhToScroll(to), {
                 // a short hop is quick, a long transition takes its time (it is the show)
                 duration: Math.min(Math.max(dist / 70, 0.7), 2.6),
                 easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-                onComplete: () => {
-                    snapping = false;
-                },
+                onComplete: () => setSnapping(false),
             });
         };
         const onScroll = () => {
@@ -75,7 +80,7 @@ const SmoothScroll = () => {
         // the user takes over: a snap in progress is theirs to stop
         const onInput = () => {
             if (snapping) {
-                snapping = false;
+                setSnapping(false);
                 lenis.scrollTo(lenis.animatedScroll, { immediate: true, force: true });
             }
         };
@@ -111,6 +116,7 @@ const SmoothScroll = () => {
 
         return () => {
             clearTimeout(idle);
+            setSnapping(false);
             window.removeEventListener('wheel', onInput);
             window.removeEventListener('touchstart', onTouchStart);
             window.removeEventListener('touchend', onTouchEnd);

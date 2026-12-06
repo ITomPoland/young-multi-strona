@@ -1,0 +1,66 @@
+/* The sound switch: one grid column between SHOP and the menu (its label's ink on the column's
+   left line), in the VCR display's type (Antonio, the boot screen's OSD). The header blends
+   with `exclusion`, so it is plain white like the rest of it. */
+.sound-toggle {
+  appearance: none;
+  background: none;
+  border: 0;
+  margin: 0 0 0 var(--grid-gutter);
+  padding: 0;
+  width: var(--col);
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.42em;
+  color: #ffffff;
+  font-family: var(--font-heading), 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  font-size: clamp(0.72rem, 0.56rem + 0.36vw, 1.25rem);
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sound-toggle__label {
+  transition: opacity 0.2s steps(3);
+}
+
+.sound-toggle[aria-pressed="false"] .sound-toggle__label {
+  opacity: 0.55;
+}
+
+/* the meter: five blocks rising left to right, lit by the level (like the VCR's audio meter);
+   off = five flat dashes */
+.sound-toggle__meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.14em;
+  height: 0.78em;
+  translate: 0 -0.02em;
+}
+
+.sound-toggle__meter i {
+  display: block;
+  width: 0.2em;
+  height: calc(var(--h) * 100%);
+  background: currentColor;
+  opacity: 0.28;
+}
+
+.sound-toggle__meter i.is-lit {
+  opacity: 1;
+}
+
+.sound-toggle[aria-pressed="false"] .sound-toggle__meter i {
+  height: 0.12em;
+  opacity: 0.55;
+}
+
+.sound-toggle:focus-visible {
+  outline: 1.5px solid #ffffff;
+  outline-offset: 4px;
+}

@@ -49,3 +49,12 @@
 
 /*.bin
   Cache-Control: public, max-age=31536000, immutable
+
+/audio/manifest.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/audio/*.webm
+  Cache-Control: public, max-age=604800
+
+/audio/*.m4a
+  Cache-Control: public, max-age=604800

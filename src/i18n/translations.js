@@ -15,7 +15,8 @@ export const TRANSLATIONS = {
       shopAria: 'Oficjalny sklep YFL',
       langSwitchAria: 'Zmień język na angielski',
       menuOpenAria: 'Otwórz menu',
-      menuCloseAria: 'Zamknij menu'
+      menuCloseAria: 'Zamknij menu',
+      soundLabel: 'Dźwięk'
     },
     hero: {
       scrollCue: 'Przewiń, aby odkryć'
@@ -186,7 +187,8 @@ export const TRANSLATIONS = {
       shopAria: 'Official YFL Store',
       langSwitchAria: 'Switch language to Polish',
       menuOpenAria: 'Open menu',
-      menuCloseAria: 'Close menu'
+      menuCloseAria: 'Close menu',
+      soundLabel: 'Sound'
     },
     hero: {
       scrollCue: 'Scroll to explore'

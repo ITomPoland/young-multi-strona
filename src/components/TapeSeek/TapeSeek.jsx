@@ -9,6 +9,7 @@ import { lockScroll, unlockScroll, jumpTo } from '../../lib/scrollLock';
 import { storyVhToScroll } from '../../story/useStoryScroll';
 import { timecode } from '../../lib/tapeClock';
 import { createTapeNoise } from '../../lib/tapeNoise';
+import { soundCue } from '../../audio/sound';
 import './TapeSeek.css';
 
 const IN_S = 0.34;
@@ -40,6 +41,14 @@ export default function TapeSeek() {
     counterRef.current.textContent = timecode(job.from);
 
     lockScroll();
+    // the sound of it (audio/engine: the whir rises, the world sinks, STOP clunks at the end)
+    let soundOn = true;
+    const soundEnd = () => {
+      if (!soundOn) return;
+      soundOn = false;
+      soundCue('seek-end');
+    };
+    soundCue('seek-start', { forward });
     let phase = 'in';
     let phaseT = 0;
     let holdSteady = 0;
@@ -78,9 +87,12 @@ export default function TapeSeek() {
         holdSteady = dtMs < STEADY_MS ? holdSteady + 1 : 0;
         const run = clamp01(phaseT / HOLD_MIN_S);
         counterRef.current.textContent = timecode(job.from + (job.to - job.from) * easeInOut(run));
+        // the whir follows the counter's speed (the derivative of its ease, 0..1)
+        soundCue('seek-rate', { forward, k: run < 1 ? Math.min(1, (run < 0.5 ? 12 * run * run : 12 * (1 - run) * (1 - run)) / 3) : 0 });
         draw(1.04, t);
         if ((phaseT >= HOLD_MIN_S && holdSteady >= STEADY_FRAMES) || phaseT >= HOLD_MAX_S) {
           counterRef.current.textContent = timecode(job.to);
+          soundEnd();
           phase = 'out';
           phaseT = 0;
         }
@@ -98,6 +110,7 @@ export default function TapeSeek() {
     };
     raf = requestAnimationFrame(tick);
     return () => {
+      soundEnd();
       if (raf) {
         cancelAnimationFrame(raf);
         unlockScroll();

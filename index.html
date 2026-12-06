@@ -534,6 +534,15 @@
         opts[0].style.visibility = opts[1].style.visibility = 'hidden';
         dither(opts[0], false, 380, 60);
         dither(opts[1], false, 380, 190);
+        // the gate's confirm sound (~8 KB, the only audio the boot loads): fetched while the gate
+        // is up, decoded and played on "Z dźwiękiem" (src/audio/ plays everything else after PLAY)
+        var gateBytes = null;
+        try {
+          var webm = document.createElement('audio').canPlayType('audio/webm; codecs="opus"');
+          gateBytes = fetch('/audio/gate-insert-a.' + (webm ? 'webm' : 'm4a'))
+            .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+            .catch(function () { return null; });
+        } catch (err) { /* no fetch: silent */ }
         var picked = false;
         function pick(e) {
           if (picked) return;
@@ -545,10 +554,33 @@
           if (on) {
             try {
               var AC = window.AudioContext || window.webkitAudioContext;
-              if (AC) { window.__audioCtx = window.__audioCtx || new AC(); window.__audioCtx.resume(); }
+              if (AC) {
+                var ac = window.__audioCtx = window.__audioCtx || new AC();
+                ac.resume();
+                // iOS: play through the silent switch, like a video would (only after this choice)
+                if (navigator.audioSession) navigator.audioSession.type = 'playback';
+                // (a silent buffer started inside the gesture unlocks older WebKit)
+                var unlock = ac.createBufferSource();
+                unlock.buffer = ac.createBuffer(1, 1, 22050);
+                unlock.connect(ac.destination);
+                unlock.start(0);
+                // the cassette goes in: decoded now, played as the tape starts to run
+                if (gateBytes) gateBytes.then(function (ab) {
+                  if (!ab) return;
+                  ac.decodeAudioData(ab, function (buf) {
+                    var src = ac.createBufferSource();
+                    var g = ac.createGain();
+                    g.gain.value = 0.6;
+                    src.buffer = buf;
+                    src.connect(g);
+                    g.connect(ac.destination);
+                    src.start(0);
+                  }, function () { /* undecodable: silent */ });
+                });
+              }
             } catch (err) { /* no audio: carry on silent */ }
           }
-          try { sessionStorage.setItem('ym-sound', on ? '1' : '0'); } catch (err) { /* private mode */ }
+          try { sessionStorage.setItem('ym-sound', on ? '1' : '0'); localStorage.setItem('ym-sound', on ? '1' : '0'); } catch (err) { /* private mode */ }
           if (performance.mark) performance.mark('boot:play');
           var other = btn === opts[0] ? opts[1] : opts[0];
           dither(other, true, 220, 0);
