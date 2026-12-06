@@ -16,7 +16,6 @@ import AlbumsOverlay from './overlays/AlbumsOverlay';
 import AboutOverlay from './overlays/AboutOverlay';
 import MerchOverlay from './overlays/MerchOverlay';
 import EchoOverlay from './overlays/EchoOverlay';
-import StoryWayfinding from './overlays/StoryWayfinding';
 import { useDebris, usePixelReveal } from './overlays/scrubText';
 import { Chars, PixelFilters } from './overlays/TextMask';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -232,9 +231,6 @@ const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
 
           {/* === S8: back in the first room, the tape rewinds -> kontakt (VCR menu) === */}
           <EchoOverlay storyVh={storyVh} state={stateRef} />
-
-          {/* === Wayfinding: Hero scroll cue + subtle chapter progress rail === */}
-          <StoryWayfinding storyVh={storyVh} />
         </div>
       </section>
 

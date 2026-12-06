@@ -52,7 +52,18 @@
 }
 
 .grid-gap--bottom {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone));
+}
+
+/* the tape counter's zone (touch / narrow screens only: 0 high on desktops) */
+.grid-zone--bottom {
   bottom: env(safe-area-inset-bottom, 0px);
+  height: var(--tape-zone);
+  border-top-width: 1px;
+}
+
+.grid-zone--bottom span {
+  top: 4px;
 }
 
 .grid-safe {

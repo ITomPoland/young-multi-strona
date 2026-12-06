@@ -56,6 +56,7 @@ export default function GridOverlay() {
   const [cols, setCols] = useState(4);
   const [rows, setRows] = useState(8);
   const [showRows, setShowRows] = useState(true);
+  const [desk, setDesk] = useState(true);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -75,6 +76,7 @@ export default function GridOverlay() {
       const cs = getComputedStyle(document.documentElement);
       setCols(parseInt(cs.getPropertyValue('--grid-cols'), 10) || 4);
       setRows(parseInt(cs.getPropertyValue('--grid-rows'), 10) || 8);
+      setDesk(window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches);
     };
     read();
     window.addEventListener('resize', read);
@@ -110,6 +112,11 @@ export default function GridOverlay() {
         </span>
       </div>
       <div className="grid-gap grid-gap--bottom" />
+      {!desk && (
+        <div className="grid-zone grid-zone--bottom">
+          <span>TAPE · --tape-zone</span>
+        </div>
+      )}
       <div className="grid-margin grid-margin--l" />
       <div className="grid-margin grid-margin--r" />
     </div>

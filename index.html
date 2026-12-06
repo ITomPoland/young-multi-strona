@@ -236,7 +236,7 @@
     #boot canvas{position:absolute;left:0;bottom:0;image-rendering:pixelated;image-rendering:crisp-edges}
     /* the display stands in the grid's safe area (index.css tokens; the header's real height is
        measured by the app, GridOverlay): every line is set by its ink (alignOsd below) */
-    #boot .boot-osd{position:absolute;inset:calc(var(--header-h,7rem) + var(--zone-gap,1rem)) var(--grid-margin,clamp(1.25rem,3.2vw,4.5rem)) calc(env(safe-area-inset-bottom,0px) + var(--zone-gap,1rem));color:#e4eef2;text-shadow:0 0 .6em rgba(140,217,242,.55),0 1px 0 rgba(0,0,0,.6)}
+    #boot .boot-osd{position:absolute;inset:calc(var(--header-h,7rem) + var(--zone-gap,1rem)) var(--grid-margin,clamp(1.25rem,3.2vw,4.5rem)) var(--safe-bottom,calc(env(safe-area-inset-bottom,0px) + var(--zone-gap,1rem)));color:#e4eef2;text-shadow:0 0 .6em rgba(140,217,242,.55),0 1px 0 rgba(0,0,0,.6)}
     #boot .boot-mode,#boot .boot-label,#boot .boot-counter{visibility:hidden}
     #boot .boot-mode{position:absolute;left:0;top:0;font:700 clamp(1.4rem,3.2vw,2.6rem)/1 Antonio,'Arial Narrow',sans-serif;letter-spacing:.04em}
     #boot .boot-read{position:absolute;left:0;bottom:0;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--grid-gutter,1rem)*.5)}

@@ -57,7 +57,11 @@
   --logo-h: clamp(36px, calc(20px + 2vw), 88px);
   --logo-ink-top: calc(var(--header-pad-y) + env(safe-area-inset-top, 0px) + var(--logo-h) * 0.2075);
   --safe-top: calc(var(--header-h) + var(--zone-gap));
-  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--zone-gap));
+  /* the bottom zone: on touch / narrow screens the tape counter lives there (components/
+     TapeTimeline: its bar is a 44 px target that must not cover the chapters' UI), so the safe
+     area ends above it. 0 on desktops (the counter is in the right margin there). */
+  --tape-zone: 0px;
+  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + var(--zone-gap));
   /* one column / n columns + their gutters, for widths: calc(var(--col) * n + var(--grid-gutter) * (n - 1)) */
   /* (--page-w: the page's width without the scrollbar, measured by GridOverlay; 100vw would
      count the scrollbar and every span would end a few px past its column line) */
@@ -102,6 +106,13 @@
 @media (min-aspect-ratio: 1/1) {
   :root {
     --grid-rows: 6;
+  }
+}
+
+/* touch / narrow: the tape counter's zone at the bottom (with the gap above it: 44 px) */
+@media not all and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  :root {
+    --tape-zone: max(0px, calc(44px - var(--zone-gap)));
   }
 }
 
@@ -154,64 +165,25 @@ li {
 }
 
 /* ============================================
-   CUSTOM SCROLLBAR - Industrial Chrome Style
+   SCROLLBARS
    ============================================ */
 
-/* Webkit Browsers (Chrome, Safari, Edge) */
-::-webkit-scrollbar {
-  width: 10px;
-  background: #0a0a0a;
+/* The page's own scrollbar is hidden (scrolling stays): the tape counter on the right margin
+   is the scrollbar (components/TapeTimeline). Never overflow: hidden on <html> (it breaks the
+   story's position: sticky). With no scrollbar the page is always the full viewport wide, so
+   the grid (--page-w) and the boot's hand-over never see the width change. */
+html {
+  scrollbar-width: none;
 }
 
-::-webkit-scrollbar-track {
-  background: linear-gradient(180deg, #050505 0%, #111 50%, #050505 100%);
-  border-left: 1px solid rgba(255, 255, 255, 0.05);
-  /* Noise texture overlay effect */
-  box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.5);
+html::-webkit-scrollbar {
+  display: none;
 }
 
-::-webkit-scrollbar-thumb {
-  /* Metallic chrome gradient - matching the website's title style */
-  background: linear-gradient(180deg,
-      #ffffff 0%,
-      #b0b0b0 30%,
-      #333333 50%,
-      #555555 51%,
-      #888888 100%);
-  border-radius: 5px;
-  border: 2px solid #0a0a0a;
-  transition: all 0.3s ease;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(180deg,
-      #ffffff 0%,
-      #dddddd 30%,
-      #555555 50%,
-      #777777 51%,
-      #aaaaaa 100%);
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.15),
-    inset 0 0 5px rgba(255, 255, 255, 0.1);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background: linear-gradient(180deg,
-      #cccccc 0%,
-      #999999 30%,
-      #222222 50%,
-      #444444 51%,
-      #666666 100%);
-}
-
-/* Firefox */
+/* inner scroll areas (the album scene's tracklist): thin, in the site's tones */
 * {
   scrollbar-width: thin;
   scrollbar-color: #666666 #0a0a0a;
-}
-
-/* Corner piece (where scrollbars meet) */
-::-webkit-scrollbar-corner {
-  background: #050505;
 }
 
 /* === ACCESSIBILITY: Reduced Motion === */
