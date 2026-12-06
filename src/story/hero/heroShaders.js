@@ -189,6 +189,13 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uCellK;     // dither cell scale: 2 for the first beat after the preloader (its last level), then 1
   varying vec2 vUv;
 
+  // Every texture this pass reads has no mip chain (render targets, the video, the type canvas),
+  // so an explicit level 0 samples exactly what texture() does. It matters on Windows: ANGLE's
+  // HLSL compiler cannot branch around an implicit-gradient sample, so it flattened every if
+  // below and ran all of their ~60 fetches on every pixel (half the frame on an integrated GPU).
+  #undef texture2D
+  #define texture2D(t, c) textureLod(t, c, 0.0)
+
   const float ZERO = 128.0 / 255.0;
 
   ${GLSL_COMMON}
