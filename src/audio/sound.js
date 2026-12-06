@@ -79,14 +79,25 @@ export function getSoundLevel() {
   return engine && isSoundOn() ? engine.level() : 0;
 }
 
+// The engine's chunk is fetched while the boot's sound gate is up (Preloader), so a pick of
+// "Z dźwiękiem" finds it in memory: its set-up (the graph, the rooms' reverb impulses, ~0.1 s
+// of main thread on a 2-core laptop) then runs during the gate's confirm blink, before PLAY,
+// and never on the hero's first frames (it used to land right on them, the chunk still loading).
+export function prefetchEngine() {
+  loadEngine().catch(() => {
+    loading = null;
+  });
+}
+
 // Start the engine IMMEDIATELY when the user picks "Z dźwiękiem" in the boot gate
 // (simultaneously with the cassette insert sound — zero 1.7s post-PLAY silence!).
+// (in its own task: the click's own work, the AudioContext, is painted first)
 function startIfOn() {
   if (started) return;
   if (!isSoundOn()) return;
   started = true;
   listeners.forEach((f) => f(true));
-  loadEngine().then((m) => m.setOn(true, { instant: true }));
+  loadEngine().then((m) => setTimeout(() => m.setOn(true, { instant: true }), 0));
 }
 
 if (typeof window !== 'undefined') {

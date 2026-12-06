@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { getLoadProgress, whenAppReady, playHero } from '../../story/storyReady';
 import { lockScroll, unlockScroll } from '../../lib/scrollLock';
+import { prefetchEngine } from '../../audio/sound';
 
 // The preloader IS the hero's first frame, still loading (index.html #boot: drawn before any
 // JavaScript arrives). The tape rewinds to its start: the hero's frame in the hero's dither,
@@ -67,8 +68,10 @@ function Preloader({ onComplete }) {
         playHero();
         release();
       };
-      if (window.__boot) window.__boot.ready(onPlay);
-      else onPlay();
+      if (window.__boot) {
+        prefetchEngine(); // (the sound engine's chunk, while the gate waits for the pick)
+        window.__boot.ready(onPlay);
+      } else onPlay();
     });
 
     return () => {
