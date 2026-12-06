@@ -4,9 +4,9 @@ export const TRANSLATIONS = {
   pl: {
     htmlLang: 'pl',
     meta: {
-      title: 'Young Multi – oficjalna strona | Lost Media, muzyka, merch',
+      title: 'Young Multi – fanowski koncept strony | Lost Media, muzyka, merch',
       description:
-        'Oficjalna strona Young Multi (Michał Rychlik). Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt do bookingu.',
+        'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt do bookingu.',
       notFoundTitle: '404 – nie ma takiej strony | Young Multi'
     },
     header: {
@@ -176,9 +176,9 @@ export const TRANSLATIONS = {
   eng: {
     htmlLang: 'en',
     meta: {
-      title: 'Young Multi – Official Website | Lost Media, Music, Merch',
+      title: 'Young Multi – Fan-made Concept Site | Lost Media, Music, Merch',
       description:
-        'Official website of Polish rapper Young Multi (Michał Rychlik). New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking.',
+        'Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking.',
       notFoundTitle: '404 – Page Not Found | Young Multi'
     },
     header: {

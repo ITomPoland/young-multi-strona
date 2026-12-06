@@ -149,7 +149,6 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const openVh = useRef(0);
   const openSlack = useRef(12);
   const indexRef = useRef(null);
-  const labelRef = useRef(null);
 
   useEffect(() => {
     let live = true;
@@ -178,8 +177,6 @@ export default function AlbumsOverlay({ storyVh, state }) {
       const headerBot = headerEl ? Math.max(0, headerEl.getBoundingClientRect().bottom - f.top) : H * 0.1;
       const bannerTop = H * 0.94;
       const idxR = indexEl.getBoundingClientRect();
-      const lblEl = labelRef.current;
-      const lblR = lblEl && getComputedStyle(lblEl).display !== 'none' ? lblEl.getBoundingClientRect() : null;
 
       let x0;
       let x1;
@@ -188,7 +185,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
       if (stacked) {
         x0 = 0.06;
         x1 = 0.94;
-        const topPx = lblR ? Math.max(headerBot, lblR.bottom - f.top) : headerBot;
+        const topPx = headerBot;
         const botPx = idxR.top - f.top;
         y0 = Math.min(Math.max((topPx + 10) / H, 0.08), 0.35);
         y1 = Math.min(Math.max((botPx - 10) / H, y0 + 0.18), 0.85);
@@ -308,8 +305,6 @@ export default function AlbumsOverlay({ storyVh, state }) {
       {canOpen && (
         <button type="button" className="story-albums-hit" onClick={openAlbum} tabIndex={-1} aria-hidden="true" />
       )}
-
-      <span ref={labelRef} className={`story-albums-label${open >= 0 ? ' is-hidden' : ''}`}>{t.albums.sectionTitle}</span>
 
       <div
         ref={indexRef}

@@ -57,7 +57,17 @@ function drawBarcode(ctx, x, y, w, h, color) {
   }
 }
 
-function buildCaseDetails(logoImg) {
+// The booklet's copy follows the page language (/pl or /eng)
+const BOOKLET_COPY = {
+  pl: { header: 'OŚRODEK TERAPII WSPOMNIEŃ // BOOKLET', more: '—   + POZOSTAŁE NAGRANIA (11.12.2026)' },
+  eng: { header: 'MEMORY THERAPY CENTRE // BOOKLET', more: '—   + MORE TRACKS (11.12.2026)' }
+};
+
+// Small print in Inter (the site's UI face), titles in Antonio: no Courier anywhere
+const UI_FONT = '"Inter", sans-serif';
+
+function buildCaseDetails(logoImg, lang) {
+  const copy = BOOKLET_COPY[lang] || BOOKLET_COPY.pl;
   // 1. Molded DVD Spine (128 x 1024)
   const cSpine = document.createElement('canvas');
   cSpine.width = 128;
@@ -77,7 +87,8 @@ function buildCaseDetails(logoImg) {
   sctx.font = '700 44px "Antonio", sans-serif';
   sctx.fillText('YOUNG MULTI   —   LOST MEDIA', 0, 14);
   sctx.fillStyle = 'rgba(140, 217, 242, 0.78)';
-  sctx.font = '600 18px "Courier New", monospace';
+  sctx.font = `600 16px ${UI_FONT}`;
+  sctx.letterSpacing = '3px';
   sctx.fillText('YFL // DVD BOX EDITION', 0, -28);
   sctx.restore();
 
@@ -101,14 +112,18 @@ function buildCaseDetails(logoImg) {
   bctx.strokeRect(32, 32, 704, 1024);
 
   bctx.fillStyle = 'rgba(140, 217, 242, 0.88)';
-  bctx.font = '700 22px "Courier New", monospace';
-  bctx.fillText('OŚRODEK TERAPII WSPOMNIEŃ // BOOKLET', 64, 92);
+  bctx.font = `600 18px ${UI_FONT}`;
+  bctx.letterSpacing = '3px';
+  bctx.fillText(copy.header, 64, 92);
+  bctx.letterSpacing = '0px';
   bctx.fillStyle = '#eef5f8';
   bctx.font = '700 72px "Antonio", sans-serif';
   bctx.fillText('LOST MEDIA', 64, 182);
   bctx.fillStyle = 'rgba(220, 236, 242, 0.55)';
-  bctx.font = '600 19px "Courier New", monospace';
+  bctx.font = `500 17px ${UI_FONT}`;
+  bctx.letterSpacing = '2px';
   bctx.fillText('MEMORIES AND EMOTIONS  ·  YOUNG MULTI  ·  2026', 64, 222);
+  bctx.letterSpacing = '0px';
 
   bctx.fillStyle = 'rgba(140, 217, 242, 0.35)';
   bctx.fillRect(64, 248, 640, 2);
@@ -119,11 +134,11 @@ function buildCaseDetails(logoImg) {
     '06  POWER UP',
     '12  MŁODY MANSON',
     '19  GDZIE MÓJ DOM?',
-    '—   + POZOSTAŁE NAGRANIA (11.12.2026)'
+    copy.more
   ];
   tracks.forEach((t, i) => {
     bctx.fillStyle = i < 5 ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
-    bctx.font = '700 26px "Courier New", monospace';
+    bctx.font = i < 5 ? '700 32px "Antonio", sans-serif' : `600 20px ${UI_FONT}`;
     bctx.fillText(t, 64, 332 + i * 68);
     bctx.fillStyle = 'rgba(220, 236, 242, 0.10)';
     bctx.fillRect(64, 352 + i * 68, 640, 1);
@@ -132,17 +147,18 @@ function buildCaseDetails(logoImg) {
   bctx.fillStyle = '#b91c22';
   bctx.fillRect(64, 832, 220, 44);
   bctx.fillStyle = '#ffffff';
-  bctx.font = '700 20px "Courier New", monospace';
+  bctx.font = `700 19px ${UI_FONT}`;
   bctx.fillText('! WARNING', 86, 861);
   bctx.fillStyle = '#eef5f8';
   bctx.fillRect(284, 832, 420, 44);
   bctx.fillStyle = '#0b0e11';
-  bctx.font = '700 17px "Courier New", monospace';
+  bctx.font = `600 16px ${UI_FONT}`;
   bctx.fillText('CONSULT A DOCTOR, MR. [REDACTED]', 302, 860);
 
   drawBarcode(bctx, 64, 928, 220, 66, 'rgba(232, 242, 246, 0.8)');
   bctx.fillStyle = 'rgba(220, 236, 242, 0.55)';
-  bctx.font = '600 18px "Courier New", monospace';
+  bctx.font = `500 16px ${UI_FONT}`;
+  bctx.letterSpacing = '2px';
   bctx.textAlign = 'right';
   bctx.fillText('YOUNG FAMILY LABEL · POLAND', 704, 982);
 
@@ -287,6 +303,8 @@ export default function LostMediaBox({ state }) {
   const [backTex, setBackTex] = useState(null);
   const [logoImg, setLogoImg] = useState(null);
   const [fontsReady, setFontsReady] = useState(false);
+  const [lang, setLang] = useState(() => state?.current?.lang || 'pl');
+  const langRef = useRef(lang);
 
   useEffect(() => {
     let live = true;
@@ -316,7 +334,12 @@ export default function LostMediaBox({ state }) {
     imLogo.src = logoUrl;
 
     if (document.fonts) {
-      Promise.all([document.fonts.load('700 72px "Antonio"'), document.fonts.ready])
+      Promise.all([
+        document.fonts.load('700 72px "Antonio"'),
+        document.fonts.load('600 18px "Inter"'),
+        document.fonts.load('500 17px "Inter"'),
+        document.fonts.ready
+      ])
         .then(() => live && setFontsReady(true))
         .catch(() => {});
     }
@@ -329,8 +352,8 @@ export default function LostMediaBox({ state }) {
 
   const details = useMemo(() => {
     void fontsReady;
-    return buildCaseDetails(logoImg);
-  }, [logoImg, fontsReady]);
+    return buildCaseDetails(logoImg, lang);
+  }, [logoImg, fontsReady, lang]);
   useEffect(
     () => () => {
       details.spine.dispose();
@@ -407,6 +430,12 @@ export default function LostMediaBox({ state }) {
 
   useFrame((frame, dt) => {
     const s = state.current;
+    // PL <-> ENG switch while on the page: redraw the booklet in the new language
+    const l = s.lang || 'pl';
+    if (l !== langRef.current) {
+      langRef.current = l;
+      setLang(l);
+    }
     const g = groupRef.current;
     if (!g) return;
 

@@ -20,6 +20,9 @@
   --font-accent: 'Bernoru', 'Antonio', sans-serif;
   --fs-label: clamp(0.6875rem, 0.62rem + 0.18vw, 0.8125rem);
   --fs-small: clamp(0.8125rem, 0.74rem + 0.2vw, 0.9375rem);
+  /* small UI text over the live WebGL: a tight contour (keeps the glyph edges sharp on any
+     background) + a soft, short halo; never a wide blur, that reads as out of focus */
+  --ink-shadow: 0 1px 1px rgba(3, 7, 9, 0.9), 0 0 0.6em rgba(3, 7, 9, 0.55);
   --fs-body: clamp(0.9375rem, 0.86rem + 0.25vw, 1.125rem);
   --fs-lead: clamp(1.125rem, 0.95rem + 0.6vw, 1.5rem);
   --fs-h3: clamp(1.5rem, 1.1rem + 1.4vw, 2.5rem);
