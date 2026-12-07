@@ -958,6 +958,12 @@ a.album-track-inner:focus-visible {
   color: #f1f5f7;
 }
 
+.album-track.is-active .album-track-inner {
+  text-shadow:
+    0 1px 12px rgba(0, 0, 0, 0.85),
+    0 0 calc(8px + var(--audio-lvl, 0) * 24px) color-mix(in srgb, var(--album-tint, #8cd9f2) calc(22% + var(--audio-lvl, 0) * 58%), transparent);
+}
+
 a.album-track-inner {
   cursor: pointer;
 }

@@ -17,7 +17,7 @@ const ZETA = 0.74; // a touch under critical: a small, soft overshoot
 
 export function ensureScene(s) {
   if (!s.scene) {
-    s.scene = { index: -1, target: 0, open: 0, vel: 0, chase: 0, pull: 0, dir: 1, ndc: null, uv: null };
+    s.scene = { index: -1, target: 0, open: 0, vel: 0, chase: 0, pull: 0, dir: 1, ndc: null, uv: null, barrelVel: 0 };
   }
   return s.scene;
 }

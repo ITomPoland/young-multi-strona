@@ -3,6 +3,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { isReducedMotion } from '../../lib/reducedMotion';
+import { soundCue } from '../../audio/sound';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
 import { markTvWarm } from '../storyReady';
@@ -184,6 +185,8 @@ const GLASS_FRAG = /* glsl */ `
   uniform float uK;      // fisheye
   uniform float uLines;  // scanlines over the glass height
   uniform float uTime;
+  uniform float uDegauss; // 0 = idle, 0..1 = physical CRT degauss coil wave
+  uniform vec4 uMagnet;   // xy = cursor glass UV (0..1), z = active strength, w = brush speed
   varying vec2 vUv;
 
   float h21(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -220,6 +223,37 @@ const GLASS_FRAG = /* glsl */ `
     vec2 scr = gl_FragCoord.xy / uRes;
     vec2 g = barrel(vUv, uK * uCrt);
 
+    // Physical CRT Degauss coil wave + local magnetic cursor attraction on the glass
+    float degEnv = uDegauss > 0.001 ? sin(3.14159 * uDegauss) * exp(-uDegauss * 2.4) * uCrt : 0.0;
+    float degRing = 0.0;
+    vec2 degChroma = vec2(0.0);
+    if (degEnv > 0.001) {
+      vec2 dq = g - 0.5;
+      float dr = length(dq);
+      float front = uDegauss * 1.15;
+      degRing = exp(-pow((dr - front) / 0.14, 2.0)) * degEnv;
+      float osc = sin(uDegauss * 34.0 - dr * 16.0);
+      // Damped horizontal + radial coil wobble
+      g += normalize(dq + vec2(1e-4)) * osc * 0.018 * degEnv;
+      g.x += sin(g.y * 18.0 + uDegauss * 42.0) * 0.012 * degEnv;
+      degChroma = normalize(dq + vec2(1e-4)) * (0.018 * degEnv + 0.022 * degRing);
+    }
+
+    // Magnetic cursor spot on the CRT glass (subtle phosphor attraction + degauss halo)
+    float magHalo = 0.0;
+    vec2 magChroma = vec2(0.0);
+    if (uMagnet.z > 0.005 && uCrt > 0.15) {
+      vec2 md = (g - uMagnet.xy) * vec2(4.0 / 3.0, 1.0);
+      float mDist = length(md);
+      float mField = exp(-(mDist * mDist) / 0.022) * uMagnet.z * uCrt;
+      float mSpeed = clamp(uMagnet.w, 0.0, 1.5);
+      // Tiny pincushion pull towards the magnet (keeps teletext razor-sharp & readable)
+      vec2 mDir = md / max(mDist, 1e-4);
+      g -= mDir * vec2(0.75, 1.0) * (0.0045 + 0.004 * mSpeed) * mField * smoothstep(0.0, 0.06, mDist);
+      magChroma = mDir * vec2(0.75, 1.0) * (0.0038 + 0.0045 * mSpeed) * mField;
+      magHalo = exp(-pow((mDist - 0.085) / 0.055, 2.0)) * uMagnet.z * uCrt * (0.55 + 0.45 * mSpeed);
+    }
+
     // channel switching: static, a rolling picture, a flash
     float t1 = clamp(uChan, 0.0, 1.0);
     float t2 = clamp(uChan - 1.0, 0.0, 1.0);
@@ -235,10 +269,20 @@ const GLASS_FRAG = /* glsl */ `
     float px = fwidth(cm.x) + 1e-4;
     float inX = smoothstep(-px, px, cm.x) * smoothstep(-px, px, 1.0 - cm.x);
     float inside = mix(1.0, inX, uMap);
+    vec2 crtCh = degChroma + magChroma;
     vec3 col;
     if (uChan < 0.5) col = mix(sideFill(tA, gr, aCh), texture2D(tA, clamp(uvAC, 0.0, 1.0)).rgb, inside);
-    else if (uChan < 1.5) col = texture2D(tB, gr).rgb;
-    else if (uWide > 0.5) {
+    else if (uChan < 1.5) {
+      if (length(crtCh) > 0.0004) {
+        col = vec3(
+          texture2D(tB, clamp(gr + crtCh, 0.0, 1.0)).r,
+          texture2D(tB, clamp(gr, 0.0, 1.0)).g,
+          texture2D(tB, clamp(gr - crtCh, 0.0, 1.0)).b
+        );
+      } else {
+        col = texture2D(tB, gr).rgb;
+      }
+    } else if (uWide > 0.5) {
       // narrow screens: the whole film fills the glass (4:3, no type); while diving in, the
       // middle strip turns into the real upright hero frame (same scale, so only the type
       // comes in), and the glass mapping hands it to the screen as before
@@ -265,11 +309,13 @@ const GLASS_FRAG = /* glsl */ `
     float vig = 1.0 - smoothstep(0.45, 1.45, length(q * vec2(0.85, 1.0)));
     col *= mix(1.0, shape * mix(0.55, 1.0, vig), uCrt);
     col *= 1.0 + 0.1 * uCrt;
-    // the curved glass catches the room
+    // the curved glass catches the room + subtle phosphor degauss/magnet bloom
     vec2 vq = vUv * 2.0 - 1.0;
     float refl = smoothstep(1.1, 0.0, length(vq - vec2(-0.5, 0.6))) * 0.06;
     float rim = smoothstep(0.75, 1.0, max(abs(vq.x), abs(vq.y))) * 0.03;
     col += vec3(0.7, 0.82, 0.88) * (refl + rim) * uCrt;
+    col += vec3(0.32, 0.78, 0.92) * magHalo * 0.14;
+    col += vec3(0.55, 0.35, 0.95) * degRing * 0.28;
     gl_FragColor = vec4(col, 0.25); // (alpha < 0.5: the composite shows these pixels raw)
   }
 `;
@@ -347,7 +393,9 @@ export default function TvRoom({ state }) {
           uK: { value: FISHEYE },
           uLines: { value: 160 },
           uTime: { value: 0 },
-          uBulge: { value: 0 }
+          uBulge: { value: 0 },
+          uDegauss: { value: 0 },
+          uMagnet: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }
         }
       })
     };
@@ -506,6 +554,18 @@ export default function TvRoom({ state }) {
 
   // teletext is drawn in VT323: redraw once the font is in
   const redraw = useMemo(() => ({ key: '', fontReady: false }), []);
+  const fxRef = useMemo(
+    () => ({
+      degaussStart: -10,
+      enteredChan1: false,
+      lastLang: null,
+      lastDegaussAt: 0,
+      magU: 0.5,
+      magV: 0.5,
+      magStr: 0
+    }),
+    []
+  );
   useEffect(() => {
     document.fonts?.load('40px "VT323"').then(() => {
       redraw.fontReady = true;
@@ -556,9 +616,12 @@ export default function TvRoom({ state }) {
     };
   }, [zone]);
 
-  useFrame((frame) => {
+  useFrame((frame, dt) => {
     const s = state.current;
-    if (!s.tvOn) return;
+    if (!s.tvOn) {
+      fxRef.enteredChan1 = false;
+      return;
+    }
     const time = frame.clock.elapsedTime;
     const cam = tv.camera;
     const aspect = size.width / Math.max(size.height, 1);
@@ -692,12 +755,56 @@ export default function TvRoom({ state }) {
     const glassPxH = Math.abs(pts[5] - pts[1]) * (buf.y / Math.max(size.height, 1));
     u.uLines.value = THREE.MathUtils.clamp(glassPxH / 3.2, 70, 200);
 
-    // --- the TV's light in the room (the picture's colour, a little flicker) ---
+    // --- Physical CRT Degauss wave (on S8 entry, PL<->ENG switch, or Teletext page jump) ---
+    const reduce = isReducedMotion();
+    const curLang = s.lang || 'pl';
+    const nowMs = performance.now();
+    const triggerDegauss = () => {
+      if (reduce) return;
+      fxRef.degaussStart = time;
+      soundCue('degauss');
+    };
+    if (chan > 0.72 && chan < 1.25) {
+      if (!fxRef.enteredChan1) {
+        fxRef.enteredChan1 = true;
+        fxRef.lastLang = curLang;
+        triggerDegauss();
+      } else if (fxRef.lastLang && fxRef.lastLang !== curLang) {
+        fxRef.lastLang = curLang;
+        triggerDegauss();
+      }
+    }
+    const extDeg = s.ttx?.degaussAt ?? 0;
+    if (extDeg && extDeg !== fxRef.lastDegaussAt) {
+      fxRef.lastDegaussAt = extDeg;
+      triggerDegauss();
+    }
+    const degEl = time - fxRef.degaussStart;
+    u.uDegauss.value = !reduce && degEl >= 0 && degEl < 0.44 ? degEl / 0.44 : 0;
+
+    // --- Magnetic CRT Cursor spot (using exact bulged glass intersection + global momentum brush) ---
+    const b = s.brush;
+    const dStep = Math.min(dt ?? 1 / 60, 0.05);
+    let wantMag = 0;
+    if (!reduce && !s.touch && crt > 0.2 && b && s.tvGlassUv) {
+      const [gu, gv] = s.tvGlassUv(b.x * viewW, (1 - b.y) * viewH);
+      if (gu >= -0.05 && gu <= 1.05 && gv >= -0.05 && gv <= 1.05) {
+        const mk = 1 - Math.exp(-dStep * 14);
+        fxRef.magU += (gu - fxRef.magU) * mk;
+        fxRef.magV += (gv - fxRef.magV) * mk;
+        wantMag = 1;
+      }
+    }
+    fxRef.magStr += (wantMag - fxRef.magStr) * (1 - Math.exp(-dStep * 8));
+    u.uMagnet.value.set(fxRef.magU, fxRef.magV, fxRef.magStr, b?.speed ?? 0);
+
+    // --- the TV's light in the room (the picture's colour, subtle flicker & audio-reactive cathode glow) ---
     const L = mats.light;
     if (chan < 1) L.uGlowCol.value.copy(GLOW_A).lerp(GLOW_B, smooth(0.45, 0.55, chan));
     else L.uGlowCol.value.copy(GLOW_B).lerp(GLOW_C, smooth(1.45, 1.55, chan));
     const nz = Math.max(Math.sin(Math.PI * clamp01(chan)), Math.sin(Math.PI * clamp01(chan - 1)));
-    const flicker = isReducedMotion() ? 0 : Math.sin(time * 13.1) * 0.03 + Math.sin(time * 3.7) * 0.02 + nz * 0.5;
+    const audioGlow = reduce ? 0 : (s.audioLvl ?? 0) * 0.22;
+    const flicker = reduce ? 0 : Math.sin(time * 13.1) * 0.03 + Math.sin(time * 3.7) * 0.02 + nz * 0.5 + audioGlow;
     // (exposure: the room is dithered like the hero, so it has to sit in the dither's mid-tones)
     L.uGlowI.value = TV_EXPOSURE * (1 + flicker) * (0.4 + 0.6 * smooth(0.05, 0.5, pull));
 
@@ -705,14 +812,18 @@ export default function TvRoom({ state }) {
     if (chan > 0.3 && chan < 1.7) {
       // Switch to large 24x18 teletext grid on narrow portrait AND short mobile landscape (e.g. 844x390)
       const narrow = aspect < 0.9 || size.height < 520;
-      const lang = s.lang || 'pl';
+      const lang = curLang;
       const clock = new Intl.DateTimeFormat(lang === 'pl' ? 'pl-PL' : 'en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
-      // (the page comes in like real teletext once the set has switched to it: scrubbed)
-      const build = Math.min(Math.max(((s.vh ?? 0) - (ECHO.chan1[1] - 6)) / 18, 0), 1);
-      const key = `${lang}|${narrow}|${clock}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}|${build.toFixed(3)}`;
+      // (the page comes in like real teletext once the set has switched to it: scrubbed, or animated on P100/P200/P300 switch)
+      const scrollBuild = Math.min(Math.max(((s.vh ?? 0) - (ECHO.chan1[1] - 6)) / 18, 0), 1);
+      const pageId = s.ttx?.page || 100;
+      const pageAge = s.ttx?.pageAt ? (nowMs - s.ttx.pageAt) / 360 : 1;
+      const pageBuild = reduce ? 1 : Math.min(Math.max(pageAge, 0), 1);
+      const build = Math.min(scrollBuild, pageBuild);
+      const key = `${lang}|${narrow}|${clock}|${pageId}|${s.ttx?.hover}|${s.ttx?.copied}|${redraw.fontReady}|${build.toFixed(3)}`;
       if (key !== redraw.key) {
         redraw.key = key;
-        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied, build, lang });
+        ttx.draw({ narrow, clock, hover: s.ttx?.hover, copied: s.ttx?.copied, build, lang, pageId });
         ttxTex.needsUpdate = true;
       }
     }

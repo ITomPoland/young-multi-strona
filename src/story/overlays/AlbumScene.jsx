@@ -103,7 +103,7 @@ function splitFeat(title) {
   return m ? [m[1], m[2]] : [title, ''];
 }
 
-export default function AlbumScene({ album, tint, onClose }) {
+export default function AlbumScene({ album, tint, storyState, onClose }) {
   const { t } = useLanguage();
   const rootRef = useRef(null);
   const closeRef = useRef(null);
@@ -145,6 +145,7 @@ export default function AlbumScene({ album, tint, onClose }) {
   useEffect(() => {
     const items = itemsRef.current;
     const root = rootRef.current;
+    const sCur = storyState?.current;
     const barrel = root.querySelector('.album-scene-barrel');
     const info = root.querySelector('.album-scene-info');
     const topBar = root.querySelector('.album-scene-top');
@@ -213,6 +214,12 @@ export default function AlbumScene({ album, tint, onClose }) {
       fade += reduce ? 1 - fade : (1 - fade) * (1 - Math.exp(-dt * 4));
       const { viewH, compact, shortLandscape, infoGap, topLimit, bottomLimit } = metrics;
       const Rb = metrics.R / Math.max(curve, 1e-3);
+      // Share smoothed barrel spin velocity with 3D Tower backdrop & compute Kinetic Type Slant
+      const normVel = reduce ? 0 : Math.max(-2, Math.min(2, vel / Math.max(H * 8, 1)));
+      if (sCur?.scene) sCur.scene.barrelVel = normVel;
+      const slantDeg = reduce ? 0 : Math.max(-5.5, Math.min(5.5, -normVel * 3.6));
+      const audioLvl = reduce ? 0 : sCur?.audioLvl ?? 0;
+      if (root) root.style.setProperty('--audio-lvl', audioLvl.toFixed(3));
       for (let i = 0; i < items.length; i++) {
         const el = items[i];
         if (!el) continue;
@@ -226,7 +233,8 @@ export default function AlbumScene({ album, tint, onClose }) {
         const infoFade = Math.min(1, Math.max(0, (infoGap - ty - H * 0.5) / H));
         const topFade = Math.min(1, Math.max(0, (ty - H * 0.4 - topLimit) / (H * 0.85)));
         const bottomFade = Math.min(1, Math.max(0, (bottomLimit - ty - H * 0.45) / (H * 0.85)));
-        el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)`;
+        const slantStr = Math.abs(slantDeg) > 0.05 ? ` skewX(${slantDeg.toFixed(2)}deg)` : '';
+        el.style.transform = `translate3d(0, ${ty.toFixed(1)}px, ${tz.toFixed(1)}px) rotateX(${(-a).toFixed(4)}rad)${slantStr}`;
         const edge = compact ? Math.sqrt(band) : band;
         const floor = shortLandscape ? 0.34 : 0.28;
         const op = fade * vis * (floor + (1 - floor) * edge) * infoFade * topFade * bottomFade;
@@ -251,8 +259,9 @@ export default function AlbumScene({ album, tint, onClose }) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('resize', measure);
+      if (sCur?.scene) sCur.scene.barrelVel = 0;
     };
-  }, [count]);
+  }, [count, storyState]);
 
   // --- input: wheel / touch / keys drive the barrel; Esc closes ---
   useEffect(() => {

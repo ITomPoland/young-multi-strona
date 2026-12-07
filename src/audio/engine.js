@@ -768,6 +768,9 @@ export function cue(type, d = {}) {
     case 'dvd-action':
       E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on));
       break;
+    case 'degauss':
+      E.synth.degauss?.();
+      break;
     default:
   }
 }

@@ -6,6 +6,7 @@ import { storyVhToScroll } from '../useStoryScroll';
 import { TTX_ACTIONS, tvBarrel } from '../tv/teletext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { soundCue } from '../../audio/sound';
+import { isMenuModalOpen } from '../../lib/modalState';
 import './EchoOverlay.css';
 
 // =====================================================================
@@ -208,6 +209,28 @@ export default function EchoOverlay({ storyVh, state }) {
       const a = TTX_ACTIONS[id];
       const s = state?.current;
       if (!a) return;
+      if (a.page) {
+        if (s?.ttx) {
+          const now = performance.now();
+          if (s.ttx.page !== a.page) {
+            s.ttx.page = a.page;
+            s.ttx.pageAt = now;
+            s.ttx.degaussAt = now;
+            s.ttx.hover = null;
+            soundCue('teletext', { kind: 'hover' });
+            const pageLabel =
+              a.page === 200
+                ? lang === 'eng' ? 'Teletext page P200 Archive' : 'Strona Teletekstu P200 Archiwum'
+                : a.page === 300
+                  ? lang === 'eng' ? 'Teletext page P300 Credits and Tech Stack' : 'Strona Teletekstu P300 Credits i Technologia'
+                  : lang === 'eng' ? 'Teletext page P100 Contact' : 'Strona Teletekstu P100 Kontakt';
+            setCopiedMsg(pageLabel);
+            clearTimeout(copyTimer.current);
+            copyTimer.current = setTimeout(() => setCopiedMsg(''), 2200);
+          }
+        }
+        return;
+      }
       if (a.href) {
         window.open(a.href, '_blank', 'noopener,noreferrer');
         return;
@@ -227,6 +250,22 @@ export default function EchoOverlay({ storyVh, state }) {
     },
     [state, lang]
   );
+
+  // Teletext Easter-Egg keyboard shortcuts: keys 1 / 2 / 3 switch P100 / P200 / P300 while viewing S8 CRT
+  useEffect(() => {
+    const onTtxKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || isMenuModalOpen()) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const s = state?.current;
+      if (!s?.tvOn || Math.abs((s.tvChan ?? 0) - 1) > 0.12) return;
+      if (e.key === '1') run('p100');
+      else if (e.key === '2') run('p200');
+      else if (e.key === '3') run('p300');
+    };
+    window.addEventListener('keydown', onTtxKey);
+    return () => window.removeEventListener('keydown', onTtxKey);
+  }, [state, run]);
 
   // the hover is re-checked on scroll updates while the pointer rests on the CRT glass (no idle rAF!)
   const lastPt = useRef(null);

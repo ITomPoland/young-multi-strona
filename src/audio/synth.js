@@ -166,11 +166,55 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
     glide(l.o2.frequency, 390 + scanPos * 170, 0.14, 0.01);
   }
 
+  // Physical Sony Trinitron CRT degauss coil thump: relay click + damped 50Hz/100Hz hum
+  function degauss() {
+    const t = ctx.currentTime;
+    microTick(0.06, 980);
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o1.type = 'sawtooth';
+    o2.type = 'sine';
+    o1.frequency.setValueAtTime(52, t);
+    o1.frequency.exponentialRampToValueAtTime(48, t + 0.42);
+    o2.frequency.setValueAtTime(104, t);
+    o2.frequency.exponentialRampToValueAtTime(96, t + 0.42);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(340, t);
+    lp.frequency.exponentialRampToValueAtTime(110, t + 0.42);
+    lp.Q.value = 1.8;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.085, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.44);
+    o1.connect(lp);
+    o2.connect(lp);
+    lp.connect(g);
+    g.connect(sfxBus);
+    if (reverbInput) {
+      const rv = ctx.createGain();
+      rv.gain.value = 0.25;
+      g.connect(rv);
+      rv.connect(reverbInput);
+    }
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + 0.46);
+    o2.stop(t + 0.46);
+    o1.onended = () => {
+      o1.disconnect();
+      o2.disconnect();
+      lp.disconnect();
+      g.disconnect();
+    };
+  }
+
   return {
     hover: () => {},
     toggle: (on) => microTick(0.075, on ? 1520 : 940),
     barrel: () => microTick(0.055, 1100),
     dvdAction,
+    degauss,
     teletext: (kind) => {
       if (kind === 'copy') {
         microTick(0.08, 1600);

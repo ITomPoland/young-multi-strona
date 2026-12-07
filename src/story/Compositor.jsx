@@ -7,6 +7,8 @@ import { markHeroTypeReady, markHeroVideoReady, markStoryWarm } from './storyRea
 import { detectHdrFboType } from './fboType';
 import { waveState } from '../lib/waveState';
 import { updateSpatialAudio } from '../audio/spatialBridge';
+import { getSoundLevel } from '../audio/sound';
+import { isMenuModalOpen } from '../lib/modalState';
 import { isReducedMotion } from '../lib/reducedMotion';
 
 const _proj = new THREE.Matrix4();
@@ -307,7 +309,10 @@ export default function Compositor({ state }) {
         u_prevMouse: { value: new THREE.Vector2(0.5, 0.5) },
         u_velocity: { value: new THREE.Vector2() },
         u_aspect: { value: 1 },
-        u_active: { value: 0 }
+        u_active: { value: 0 },
+        u_dt: { value: 1 / 60 },
+        u_time: { value: 0 },
+        u_charge: { value: 0 }
       }
     });
     const trailScene = new THREE.Scene();
@@ -342,12 +347,14 @@ export default function Compositor({ state }) {
         uRawDither: { value: 0 },
         uBreach: { value: 0 },
         uLoupe: { value: new THREE.Vector4(0.5, 0.5, 0, 0.125) },
+        uLoupeVel: { value: new THREE.Vector2(0, 0) },
         uNoFilm: { value: 0 },
         uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
         uWave2: { value: new THREE.Vector3(0, 0, 0) },
         uTileFx: { value: 0 },
         uTileHover: { value: new THREE.Vector3(0.5, 0.5, 0) },
-        uCellK: { value: 1 }
+        uCellK: { value: 1 },
+        uChargePos: { value: new THREE.Vector3(0.5, 0.5, 0) }
       }
     });
     const compScene = new THREE.Scene();
@@ -463,10 +470,12 @@ export default function Compositor({ state }) {
     };
   }, [size.width, size.height, media, passes]);
 
-  // ---------- pointer (trail + parallax) ----------
+  // ---------- pointer (trail + parallax + Hero Hold-to-Charge) ----------
   const pointer = useRef({
     x: 0.5, y: 0.5, prevX: 0.5, prevY: 0.5, targetX: 0.5, targetY: 0.5,
-    parallaxX: 0, parallaxY: 0, initialized: false, activeFrames: 0
+    parallaxX: 0, parallaxY: 0, initialized: false, activeFrames: 0,
+    holding: false, charge: 0,
+    loupeX: 0.5, loupeY: 0.5, loupeVx: 0, loupeVy: 0
   });
   useEffect(() => {
     const p = pointer.current;
@@ -479,8 +488,8 @@ export default function Compositor({ state }) {
       const nx = THREE.MathUtils.clamp((clientX - rect.left) / rect.width, 0, 1);
       const ny = THREE.MathUtils.clamp(1.0 - (clientY - rect.top) / rect.height, 0, 1);
       if (!p.initialized) {
-        p.x = p.prevX = p.targetX = nx;
-        p.y = p.prevY = p.targetY = ny;
+        p.x = p.prevX = p.targetX = p.loupeX = nx;
+        p.y = p.prevY = p.targetY = p.loupeY = ny;
         p.initialized = true;
       } else {
         p.targetX = nx;
@@ -495,11 +504,30 @@ export default function Compositor({ state }) {
     const onTouch = (e) => {
       if (e.touches && e.touches[0]) update(e.touches[0].clientX, e.touches[0].clientY);
     };
+    const onDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const s = state.current;
+      if (!s.heroStart || s.tr > 0.12 || s.studioOn || s.tvOn || isMenuModalOpen() || isReducedMotion()) return;
+      if (e.target?.closest?.('a, button, header, nav, [role="dialog"], [role="slider"]')) return;
+      update(e.clientX, e.clientY);
+      p.holding = true;
+    };
+    const onUp = () => {
+      p.holding = false;
+    };
     window.addEventListener('mousemove', onMouse, { passive: true });
     window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointerup', onUp, { passive: true });
+    window.addEventListener('pointercancel', onUp, { passive: true });
+    window.addEventListener('blur', onUp);
     return () => {
       window.removeEventListener('mousemove', onMouse);
       window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('blur', onUp);
     };
   }, [gl, state]);
 
@@ -629,22 +657,31 @@ export default function Compositor({ state }) {
       skipDraw = !BC.clean || n !== BC.n;
     }
 
-    // --- the brush: a weight on a spring, not a copy of the cursor. It lags behind a fast
-    //     flick, swings a little past where the cursor stopped and settles by itself, so the
-    //     smear keeps painting for a moment after the hand has stopped (aspect-correct space,
-    //     sub-stepped: the same feel at 60 and 144 Hz) ---
+    // --- global smoothed audio level (for subtle shader reactivity across all scenes) ---
+    const dtA = Math.min(delta ?? 1 / 60, 0.05);
+    const rawAudio = reduce ? 0 : Math.min(getSoundLevel() * 2.4, 1);
+    const prevAudio = s.audioLvl ?? 0;
+    const audioK = 1 - Math.exp(-dtA * (rawAudio > prevAudio ? 14 : 5.5));
+    s.audioLvl = prevAudio + (rawAudio - prevAudio) * audioK;
+
+    // --- the fluid-momentum brush: a weighted nib on an adaptive spring-inertia rig.
+    //     Fast swings lower damping slightly so momentum carries an organic ribbon tail past
+    //     where the hand stopped, shared across Hero, Single, Tower, AlbumScene, Clinic & Loupe ---
     const p = pointer.current;
     p.prevX = p.x;
     p.prevY = p.y;
     const asp = buf.x / Math.max(buf.y, 1);
     const dtB = Math.min(Math.max(delta ?? 1 / 60, 1 / 240), 1 / 20);
-    const OMEGA = 15; // stiffness (rad/s)
-    const ZETA = 0.52; // under-damped: one soft overshoot
     p.vx = p.vx ?? 0;
     p.vy = p.vy ?? 0;
+    const curSpd = Math.hypot(p.vx, p.vy);
+    // Adaptive inertia: silky coast on fast swings, crisp settle on slow precision movements
+    const fastFactor = THREE.MathUtils.clamp(curSpd * 0.42, 0, 1);
+    const OMEGA = THREE.MathUtils.lerp(15.5, 11.8, fastFactor);
+    const ZETA = THREE.MathUtils.lerp(0.56, 0.42, fastFactor);
     for (let k = 0, n = 4; k < n; k++) {
       const h = dtB / n;
-      const ax = ((p.targetX - p.x) * asp) * OMEGA * OMEGA - 2 * ZETA * OMEGA * p.vx;
+      const ax = (p.targetX - p.x) * asp * OMEGA * OMEGA - 2 * ZETA * OMEGA * p.vx;
       const ay = (p.targetY - p.y) * OMEGA * OMEGA - 2 * ZETA * OMEGA * p.vy;
       p.vx += ax * h;
       p.vy += ay * h;
@@ -653,10 +690,29 @@ export default function Compositor({ state }) {
     }
     p.parallaxX = THREE.MathUtils.clamp(p.parallaxX + (p.targetX - 0.5 - p.parallaxX) * 0.06, -0.5, 0.5);
     p.parallaxY = THREE.MathUtils.clamp(p.parallaxY + (p.targetY - 0.5 - p.parallaxY) * 0.06, -0.5, 0.5);
-    // it paints while the hand moves AND while the brush is still swinging home
-    const brushMoving = Math.hypot(p.vx, p.vy) > 0.02;
-    const pointerActive = p.activeFrames > 0 || brushMoving ? 1 : 0;
+
+    // Hero "Hold to Charge" micro-interaction (only on S1 Hero before wall burst)
+    const canCharge = heroOn && tr < 0.12 && !reduce && p.holding;
+    const chargeTarget = canCharge ? 1 : 0;
+    const chargeRate = canCharge ? 1.25 : 3.2;
+    p.charge = THREE.MathUtils.clamp(p.charge + (chargeTarget - p.charge) * (1 - Math.exp(-dtB * chargeRate)), 0, 1);
+    if (!canCharge && p.charge < 0.004) p.charge = 0;
+    s.heroCharge = p.charge;
+
+    // Publish shared brush state to all scenes (zero allocations)
+    const brushSpd = Math.hypot(p.vx, p.vy);
+    const brushMoving = brushSpd > 0.02;
+    const pointerActive = p.activeFrames > 0 || brushMoving || p.charge > 0.01 ? 1 : 0;
     if (p.activeFrames > 0) p.activeFrames--;
+    if (s.brush) {
+      s.brush.x = p.x;
+      s.brush.y = p.y;
+      s.brush.vx = p.vx;
+      s.brush.vy = p.vy;
+      s.brush.speed = brushSpd;
+      if (brushMoving) s.brush.angle = Math.atan2(p.vy, p.vx);
+      s.brush.active = pointerActive;
+    }
 
     // (a straight ramp: the shader turns it into a Bayer-ordered develop of the type)
     const dtR = Math.min(delta ?? 1 / 60, 0.05);
@@ -667,9 +723,10 @@ export default function Compositor({ state }) {
 
     // --- 1. trail ---
     const ts = trailState.current;
-    // (also while the single is up: the same brush paints its cover clean)
+    // Also run while S3 single is up (paints cover clean) OR while an AlbumScene is open (fluid backdrop warp)
     const tileFx = !studio && !tvMode && (s.single ?? 0) > 0.05 && (s.turn ?? 0) < 0.05 ? 1 : 0;
-    if (!skipDraw && (heroOn || (tvMode && chan > 1) || tileFx)) {
+    const albumOpenFx = !studio && !tvMode && (s.scene?.open ?? 0) > 0.05;
+    if (!skipDraw && (heroOn || (tvMode && chan > 1) || tileFx || albumOpenFx)) {
       if (!ts.write) ts.write = targets.trailA;
       const tu = passes.trailMat.uniforms;
       tu.u_prevTrail.value = ts.read ? ts.read.texture : targets.trailInit;
@@ -677,13 +734,17 @@ export default function Compositor({ state }) {
       tu.u_prevMouse.value.set(p.prevX, p.prevY);
       tu.u_velocity.value.set(p.x - p.prevX, p.y - p.prevY);
       tu.u_aspect.value = buf.x / Math.max(buf.y, 1);
-      tu.u_active.value = pointerActive;
+      tu.u_active.value = reduce ? 0 : pointerActive;
+      tu.u_dt.value = dtB;
+      tu.u_time.value = time;
+      tu.u_charge.value = heroOn ? p.charge : 0;
       gl.setRenderTarget(ts.write);
       gl.render(passes.trailScene, passes.orthoCam);
       const done = ts.write;
       ts.write = done === targets.trailA ? targets.trailB : targets.trailA;
       ts.read = done;
     }
+    s.trailTex = ts.read ? ts.read.texture : targets.trailInit;
 
     // --- dust uniforms (both copies) ---
     const dustOn = !reduce && supportsDust && heroOn && tr > 0.01;
@@ -761,6 +822,8 @@ export default function Compositor({ state }) {
         hu.uRawDither.value = 0;
         hu.uBreach.value = 0;
         hu.uLoupe.value.z = 0;
+        hu.uLoupeVel.value.set(0, 0);
+        hu.uChargePos.value.z = 0;
         hu.uNoFilm.value = 1;
         hu.uWave2.value.x = 0; // (the TV's picture is not under the menu's wave)
         gl.setRenderTarget(targets.heroRT);
@@ -863,8 +926,28 @@ export default function Compositor({ state }) {
       p.y > 0.18 &&
       p.y < 0.84;
     const loupeTarget = inStage ? 1 : 0;
-    loupeStr.current += (loupeTarget - loupeStr.current) * 0.14;
-    u.uLoupe.value.set(p.x, p.y, loupeStr.current, 0.115);
+    loupeStr.current += (loupeTarget - loupeStr.current) * (1 - Math.exp(-dtB * 9));
+    // Weighted optical glass inertia for S7 Crystal Loupe (glides smoothly behind the brush)
+    if (loupeStr.current > 0.002) {
+      const lPrevX = p.loupeX;
+      const lPrevY = p.loupeY;
+      const lK = reduce ? 1 : 1 - Math.exp(-dtB * 10.5);
+      p.loupeX += (p.x - p.loupeX) * lK;
+      p.loupeY += (p.y - p.loupeY) * lK;
+      const lvx = (p.loupeX - lPrevX) / Math.max(dtB, 1e-3);
+      const lvy = (p.loupeY - lPrevY) / Math.max(dtB, 1e-3);
+      const lvK = 1 - Math.exp(-dtB * 12);
+      p.loupeVx += (lvx - p.loupeVx) * lvK;
+      p.loupeVy += (lvy - p.loupeVy) * lvK;
+    } else {
+      p.loupeX = p.x;
+      p.loupeY = p.y;
+      p.loupeVx = 0;
+      p.loupeVy = 0;
+    }
+    u.uLoupe.value.set(p.loupeX, p.loupeY, loupeStr.current, 0.115);
+    u.uLoupeVel.value.set(reduce ? 0 : p.loupeVx, reduce ? 0 : p.loupeVy);
+    u.uChargePos.value.set(p.x, p.y, heroOn ? p.charge : 0);
     u.uTileFx.value = tileFx;
     // the hover's develop: from the brush (it trails the cursor softly), phones from the tile
     const hAt = s.tileHoverAt;

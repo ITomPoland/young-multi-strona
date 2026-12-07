@@ -388,6 +388,7 @@ const DOTS_VERT = /* glsl */ `
   uniform sampler2D tLabel; // the Nowa Fala cover, on the label
   uniform float uHasLabel;
   uniform float uWide; // the clinic's wide shot: the shapes step back into the room
+  uniform float uAudio; // 0..1 smoothed audio breath (subtle cinematic dot density/glow pulse)
   varying vec3 vCol;
   varying float vA;
   varying float vBokeh;
@@ -471,7 +472,8 @@ const DOTS_VERT = /* glsl */ `
     float bokeh = smoothstep(0.085, 0.34, depthOff);
 
     float shimmer = 0.92 + 0.08 * sin(uTime * 3.8 + rnd * 62.8318);
-    float sizeScale = (0.68 + 0.64 * rnd) * (1.0 + bokeh * 1.15 + energy * 0.35 + fly * 0.2) * shimmer;
+    float audioBreath = 1.0 + uAudio * (0.14 + 0.12 * sin(hp.y * 18.0 + uTime * 2.4));
+    float sizeScale = (0.68 + 0.64 * rnd) * (1.0 + bokeh * 1.15 + energy * 0.35 + fly * 0.2) * shimmer * audioBreath;
     // (a floor: from the wide shot's 4 m the dots fall under a pixel and the logo turns to noise)
     gl_PointSize = clamp(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 1.35 * uDpr, 52.0) * step(0.005, shown);
 
@@ -497,7 +499,7 @@ const DOTS_VERT = /* glsl */ `
     float kineticGlow = clamp(energy * 0.75 + smoothstep(0.16, 0.85, speed) * 0.65, 0.0, 1.35);
     vec3 hotCol = uRim * 1.45 + vec3(0.28, 0.36, 0.40);
     vCol = mix(vCol, hotCol, clamp(kineticGlow * 0.68, 0.0, 0.88));
-    vCol *= 1.0 + kineticGlow * 0.45;
+    vCol *= 1.0 + kineticGlow * 0.45 + uAudio * 0.14;
     vCol = min(vCol, vec3(1.15)); // (a dense pour never blows out to a white blob)
     vCol *= 1.0 - 0.15 * uWide;
 
@@ -787,6 +789,7 @@ export default function Studio({ state }) {
           tLabel: { value: null },
           uWide: { value: 0 },
           uHasLabel: { value: 0 },
+          uAudio: { value: 0 },
           uRim: rim
         }
       }),
@@ -1305,10 +1308,13 @@ export default function Studio({ state }) {
     const lc = s.albumColors?.[0];
     if (lc) du.uLabelCol.value.set(lc[0], lc[1], lc[2]);
 
-    // --- 3D cursor ray + swipe velocity in head-local space ---
+    // --- 3D cursor ray + swipe velocity in head-local space (unified with global momentum brush) ---
     const fastK = 1 - Math.exp(-d * 26);
-    F.cx += (p.x - F.cx) * fastK;
-    F.cy += (p.y - F.cy) * fastK;
+    const b = s.brush;
+    const tgtCx = b && !s.touch ? b.x * 2 - 1 : p.x;
+    const tgtCy = b && !s.touch ? b.y * 2 - 1 : p.y;
+    F.cx += (tgtCx - F.cx) * fastK;
+    F.cy += (tgtCy - F.cy) * fastK;
     _ndc.set(F.cx, F.cy);
     raycaster.setFromCamera(_ndc, cam);
     _invHead.copy(hg.matrixWorld).invert();
@@ -1337,9 +1343,11 @@ export default function Studio({ state }) {
     F.cursorSpd += (normSpd - F.cursorSpd) * (1 - Math.exp(-d * (normSpd > F.cursorSpd ? 16 : 4)));
 
     // Live kinetic cloud energy drives reactive bounce light on the plinth, floor reflections & ribs
+    const audioLvl = s.audioLvl ?? 0;
     const scanPulse = s.revScan * (1 - s.revScan) * 2.2;
-    const rawCloudEnergy = Math.min(1.0, F.cursorSpd * 0.55 + Math.min(Math.abs(F.mv), 1.5) * 0.45 + scanPulse * 0.6);
+    const rawCloudEnergy = Math.min(1.0, F.cursorSpd * 0.55 + Math.min(Math.abs(F.mv), 1.5) * 0.45 + scanPulse * 0.6 + audioLvl * 0.25);
     studioState.current.cloudEnergy += (rawCloudEnergy - studioState.current.cloudEnergy) * (1 - Math.exp(-d * 6));
+    du.uAudio.value = audioLvl;
     updateParticleAudio(F.cursorSpd * F.cursorOn, Math.abs(F.mv), F.cx, s.studioOn && !s.tvOn && j < 0.35 && (hold > 0.05 || scanOn > 0.05));
 
     if (sim) {
@@ -1357,6 +1365,7 @@ export default function Studio({ state }) {
       vu.uCursorOn.value = F.cursorOn;
       vu.uCursorSpd.value = F.cursorSpd;
       vu.uMorphVel.value = Math.abs(F.mv);
+      vu.uAudio.value = audioLvl;
       // the capsule's glass shuts the dots in (world space: the head's rotation gets them there)
       sh.uHeadRot.value.setFromMatrix4(hg.matrixWorld);
       sh.uHeadRotInv.value.copy(sh.uHeadRot.value).transpose();

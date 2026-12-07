@@ -7,6 +7,7 @@ import {
   GLSL_CRACKS, GLSL_HOLE, GLSL_PULSE, GROUT_LIGHT
 } from './calibration';
 import { getHoleTexture } from './hole';
+import { isReducedMotion } from '../../lib/reducedMotion';
 
 // =====================================================================
 // 616 tiles of the back wall in ONE draw call.
@@ -26,6 +27,11 @@ const VERT = /* glsl */ `
   uniform vec3 uHeroPos;  // the single's tile: debris flows around it instead of through it
   uniform vec3 uCamPos;   // ...and around the lens when the camera flies through the debris
   uniform float uClean;   // album ring: debris that flew behind the wall clears out of the way
+  uniform vec4 uBrush;    // xy = smoothed brush UV (0..1), zw = brush velocity (screen-space)
+  uniform float uBrushOn; // 0..1 active during S3 debris cloud
+  uniform float uAspect;
+  uniform float uAudio;
+  uniform float uCharge;
 
   varying vec3 vRestWorld;
   varying vec2 vUv;
@@ -75,9 +81,11 @@ const VERT = /* glsl */ `
     vec3 offset = vec3(0.0);
 
     // --- anticipation: cracked tiles shiver and pop out a few mm ---
-    float shiver = cracked * (1.0 - smoothstep(0.0, 0.25, uBurst));
-    offset.z += shiver * (0.004 + aRand.y * 0.018);
-    float wob = sin(uTime * (22.0 + aRand.x * 14.0) + aRand.z * 6.28) * 0.012 * shiver;
+    float effCrack = max(uCrack, uCharge * 0.22);
+    float shiver = smoothstep(cd - 1.5, cd + 0.4, effCrack * 12.0) * (1.0 - smoothstep(0.0, 0.25, uBurst));
+    float audioKick = 1.0 + uAudio * 0.35 + uCharge * 0.55;
+    offset.z += shiver * (0.004 + aRand.y * 0.018) * audioKick;
+    float wob = sin(uTime * (22.0 + aRand.x * 14.0) + aRand.z * 6.28) * 0.012 * shiver * audioKick;
     mat3 shiverRot = rotAxis(normalize(aRand.xyz - 0.5 + 0.001), wob);
     local = shiverRot * local;
     n = shiverRot * n;
@@ -116,8 +124,31 @@ const VERT = /* glsl */ `
     }
 
     // keep flying debris out of the hero tile and away from the lens (no interpenetration)
+    // + S3 global momentum brush physically nudges & tumbles nearby floating shards!
     if (zone > 1.5) {
       vec3 c = center + offset;
+      if (uBrushOn > 0.005) {
+        vec4 clipC = projectionMatrix * viewMatrix * vec4(c, 1.0);
+        if (clipC.w > 0.1) {
+          vec2 scrUv = clipC.xy / clipC.w * 0.5 + 0.5;
+          vec2 dScr = (scrUv - uBrush.xy) * vec2(uAspect, 1.0);
+          float bDist = length(dScr);
+          float bInf = exp(-(bDist * bDist) / 0.075) * uBrushOn;
+          if (bInf > 0.003) {
+            vec2 bVel = clamp(uBrush.zw, vec2(-2.2), vec2(2.2));
+            float bSpd = length(bVel);
+            vec2 pushDir = dScr / max(bDist, 1e-4);
+            // Push away slightly from beam + carry gently along brush momentum vector
+            c.xy += (pushDir * (0.055 + 0.075 * bSpd) + bVel * 0.14) * bInf;
+            c.z += bInf * (0.04 + 0.06 * bSpd) * (aRand.x - 0.35);
+            // Impart responsive rotational torque to nudged tile shards
+            vec3 brushAxis = normalize(vec3(-bVel.y, bVel.x, 0.35 * (aRand.z - 0.5)) + vec3(0.001));
+            mat3 brushSpin = rotAxis(brushAxis, bInf * (0.32 + bSpd * 0.95));
+            local = brushSpin * local;
+            n = brushSpin * n;
+          }
+        }
+      }
       vec3 dh = c - uHeroPos;
       float lh = length(dh);
       if (lh < 0.36) c += (dh / max(lh, 1e-4)) * (0.36 - lh);
@@ -143,6 +174,8 @@ const FRAG = /* glsl */ `
   uniform float uCrack;
   uniform float uBurst;
   uniform float uPulse;
+  uniform float uAudio;
+  uniform float uCharge;
 
   varying vec3 vRestWorld;
   varying vec2 vUv;
@@ -181,7 +214,7 @@ const FRAG = /* glsl */ `
       float lineAmt = vCrack * smoothstep(0.26, 0.5, uCrack);
       float glow = lines * lineAmt * (1.0 - smoothstep(0.05, 0.4, uBurst));
       col = mix(col, col * 0.35, lines * lineAmt);
-      col += vec3(0.85, 1.05, 1.15) * glow * 1.4;
+      col += vec3(0.85, 1.05, 1.15) * glow * (1.4 + uAudio * 0.55 + uCharge * 0.65);
     } else if (vFace < 1.5) {
       col = vec3(0.70, 0.80, 0.84); // glazed ceramic edge
     } else {
@@ -244,20 +277,47 @@ export default function TileWall({ photo, state }) {
       uHole: { value: getHoleTexture() },
       uHeroPos: { value: new THREE.Vector3(0, 0, 99) },
       uCamPos: { value: new THREE.Vector3(0, 0, 99) },
-      uClean: { value: 0 }
+      uClean: { value: 0 },
+      uBrush: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+      uBrushOn: { value: 0 },
+      uAspect: { value: 1 },
+      uAudio: { value: 0 },
+      uCharge: { value: 0 }
     }),
     [photo]
   );
 
-  useFrame((_, dt) => {
+  const smoothBrush = useRef({ vx: 0, vy: 0, on: 0 });
+
+  useFrame(({ size }, dt) => {
     const u = matRef.current?.uniforms;
     if (!u) return;
-    u.uCrack.value = state.current.crack;
-    u.uBurst.value = state.current.burst;
-    u.uPulse.value = state.current.pulse;
-    u.uClean.value = state.current.clean;
-    if (state.current.heroTile) u.uHeroPos.value.copy(state.current.heroTile.position);
-    if (state.current.camPos) u.uCamPos.value.copy(state.current.camPos);
+    const s = state.current;
+    u.uCrack.value = s.crack;
+    u.uBurst.value = s.burst;
+    u.uPulse.value = s.pulse;
+    u.uClean.value = s.clean;
+    u.uAudio.value = s.audioLvl ?? 0;
+    u.uCharge.value = s.heroCharge ?? 0;
+    u.uAspect.value = size.width / Math.max(size.height, 1);
+    const sb = smoothBrush.current;
+    const reduce = isReducedMotion();
+    const brushActive = !reduce && !s.touch && s.burst > 0.25 && (s.turn ?? 0) < 0.35 && !s.studioOn && !s.tvOn;
+    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 9);
+    sb.on += ((brushActive ? 1 : 0) - sb.on) * k;
+    const b = s.brush;
+    if (b && brushActive) {
+      sb.vx += (b.vx - sb.vx) * k;
+      sb.vy += (b.vy - sb.vy) * k;
+      u.uBrush.value.set(b.x, b.y, sb.vx, sb.vy);
+    } else {
+      sb.vx *= Math.exp(-Math.min(dt, 0.05) * 6);
+      sb.vy *= Math.exp(-Math.min(dt, 0.05) * 6);
+      u.uBrush.value.set(b?.x ?? 0.5, b?.y ?? 0.5, sb.vx, sb.vy);
+    }
+    u.uBrushOn.value = sb.on;
+    if (s.heroTile) u.uHeroPos.value.copy(s.heroTile.position);
+    if (s.camPos) u.uCamPos.value.copy(s.camPos);
     u.uTime.value += dt;
   });
 

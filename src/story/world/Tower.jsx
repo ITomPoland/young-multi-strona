@@ -7,6 +7,7 @@ import { TOWER, TOWER_HOLE_SCALE, PITCH_X, HOLE_CENTER, GLSL_HOLE } from './cali
 import { getHoleTexture } from './hole';
 import { ensureScene, stepScene } from '../sceneState';
 import { albumColor, ROOM_LIGHT } from './albumColor';
+import { isReducedMotion } from '../../lib/reducedMotion';
 
 // =====================================================================
 // S5: THE TOWER. The room is inside it; we flew out through the wound in its skin.
@@ -70,6 +71,9 @@ const RIBBON_VERT = /* glsl */ `
   uniform float uH;
   uniform float uW;
   uniform float uPh[7];
+  uniform vec4 uBrush;    // xy = smoothed brush UV, zw = brush velocity
+  uniform float uBrushOn;
+  uniform float uAspect;
   varying vec2 vUv;
   varying vec3 vWorld;
 
@@ -115,6 +119,17 @@ const RIBBON_VERT = /* glsl */ `
       * (1.0 - smoothstep(${(RIBBON_Q[1] - 0.7).toFixed(2)}, ${RIBBON_Q[1].toFixed(2)}, q));
     float width = uW * (0.85 + 0.15 * sin(2.6 * q + uPh[0]));
     vec3 p = c + wdir * aS * width * 0.5 * taper;
+    // Global momentum brush: subtle elastic deflection when cursor sweeps past the 3D ribbon
+    if (uBrushOn > 0.005) {
+      vec4 clipP = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      if (clipP.w > 0.1) {
+        vec2 scrUv = clipP.xy / clipP.w * 0.5 + 0.5;
+        vec2 dScr = (scrUv - uBrush.xy) * vec2(uAspect, 1.0);
+        float bInf = exp(-dot(dScr, dScr) / 0.048) * uBrushOn * taper;
+        vec2 bVel = clamp(uBrush.zw, vec2(-1.8), vec2(1.8));
+        p += up * (bVel.y * 0.24 * bInf) + side * ((length(bVel) * 0.16 + 0.05) * bInf);
+      }
+    }
     vUv = vec2(aL / ${(2 * Math.PI * TICKER_R).toFixed(4)}, aS * 0.5 + 0.5); // same density as a full ring
     vWorld = p;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -296,6 +311,8 @@ const PANEL_VERT = /* glsl */ `
   uniform mat4 uCamM;
   uniform vec4 uFr; // left, right, bottom, top per unit depth
   uniform float uDepth;
+  uniform vec4 uBrush;    // xy = smoothed brush UV, zw = brush velocity
+  uniform float uBrushOn;
   varying vec2 vUv;
   varying vec2 vCov; // where on the cover this point is once opened (outside 0..1: beyond it)
   void main() {
@@ -335,6 +352,13 @@ const PANEL_VERT = /* glsl */ `
     float sway = 0.035 * sin(t * 0.33 + uSeed * 3.1) * (1.0 - uFocus * 0.6) * calm;
     p += t0 * (p.y * sway);
     p += nrm * (x * sway * 0.6);
+    // S5 Brush Magnetism: focused 3D album cover subtly leans & flexes toward the cursor momentum
+    if (uBrushOn > 0.005 && uFocus > 0.05) {
+      vec2 mOff = (uBrush.xy - 0.5) * 2.0;
+      float mag = uFocus * calm * uBrushOn;
+      p += nrm * ((x * mOff.x * 0.11 + y * mOff.y * 0.09) * mag);
+      p += t0 * (clamp(uBrush.z, -1.6, 1.6) * (1.0 - x * x) * 0.055 * mag);
+    }
 
     vec4 world = modelMatrix * vec4(p, 1.0);
     if (abs(uOpen) > 0.0001 || abs(uPull) > 0.0001) {
@@ -391,6 +415,12 @@ const PANEL_FRAG = /* glsl */ `
   uniform vec3 uCol;
   uniform float uReveal;
   uniform vec2 uCrackC;
+  uniform sampler2D tTrail;
+  uniform vec2 uRes;
+  uniform vec4 uBrush;
+  uniform float uBrushOn;
+  uniform float uBarrelVel;
+  uniform float uAudio;
   varying vec2 vUv;
   varying vec2 vCov;
 
@@ -442,6 +472,27 @@ const PANEL_FRAG = /* glsl */ `
     // (and bottom) edge of every cover flickered
     cuv = 1.0 - abs(1.0 - mod(abs(cuv), 2.0));
 
+    // --- Interactive fluid backdrop when album is open (uOpen > 0.05):
+    //     shares the global momentum brush (tTrail), tracklist barrel spin wave & audio breath ---
+    vec2 trailVel = vec2(0.0);
+    float trailEnergy = 0.0;
+    float openFx = smoothstep(0.15, 0.9, uOpen);
+    if (openFx > 0.005) {
+      vec2 scrUv = clamp(gl_FragCoord.xy / max(uRes, vec2(1.0)), vec2(0.002), vec2(0.998));
+      vec4 trS = texture2D(tTrail, scrUv);
+      trailVel = (trS.rg - (128.0 / 255.0)) * 2.0 * openFx;
+      trailEnergy = clamp(trS.b, 0.0, 1.0) * openFx;
+      // Fluid smear displacement from brush momentum
+      vec2 fluidWarp = -trailVel * (0.095 * trailEnergy + 0.035 * trailEnergy * trailEnergy);
+      // Barrel scroll wave: spinning the tracklist ripples the backdrop vertically & horizontally
+      float bv = clamp(uBarrelVel, -2.0, 2.0) * openFx;
+      float waveY = sin(scrUv.y * 14.0 - uTime * 5.2 + scrUv.x * 3.5) * abs(bv) * 0.012;
+      float waveX = cos(scrUv.y * 9.0 + uTime * 3.8) * bv * 0.016;
+      // Subtle audio bass depth breath (zooms micro-margin softly from center on beats)
+      vec2 audioZoom = (cuv - 0.5) * (-uAudio * 0.022 * openFx);
+      cuv = clamp(cuv + fluidWarp + vec2(waveX, waveY) + audioZoom, vec2(0.001), vec2(0.999));
+    }
+
     // --- glitch: rows jump sideways (speed, the lock-on burst, the damaged tape) ---
     float tick = floor(uTime * 22.0);
     float tapeFlick = uUpcoming * (0.35 + 0.65 * step(0.86, hash(vec2(floor(uTime * 6.0), uSeed))));
@@ -454,11 +505,13 @@ const PANEL_FRAG = /* glsl */ `
     float band = uUpcoming * exp(-pow((fract(cuv.y * 0.7 + uTime * 0.12) - 0.5) * 9.0, 2.0));
     cuv.x += band * 0.04 * sin(cuv.y * 180.0 + uTime * 30.0);
 
-    float shift = uVel * 0.014 + jump * g * 0.012 + band * 0.01;
+    vec2 fluidChroma = (length(trailVel) > 0.001 ? normalize(trailVel) : vec2(1.0, 0.0)) * (0.012 * trailEnergy);
+    float shift = uVel * 0.014 + jump * g * 0.012 + band * 0.01 + abs(uBarrelVel) * 0.006 * openFx;
+    vec2 chOff = vec2(shift, 0.0) + fluidChroma;
     vec3 cover = vec3(
-      textureGrad(uMap, clamp(cuv + vec2(shift, 0.0), 0.0, 1.0), gdx, gdy).r,
+      textureGrad(uMap, clamp(cuv + chOff, 0.0, 1.0), gdx, gdy).r,
       textureGrad(uMap, clamp(cuv, 0.0, 1.0), gdx, gdy).g,
-      textureGrad(uMap, clamp(cuv - vec2(shift, 0.0), 0.0, 1.0), gdx, gdy).b
+      textureGrad(uMap, clamp(cuv - chOff, 0.0, 1.0), gdx, gdy).b
     );
     float lum = dot(cover, vec3(0.299, 0.587, 0.114));
 
@@ -495,7 +548,12 @@ const PANEL_FRAG = /* glsl */ `
     col += groutLight * crack * 1.5;
 
     // opened: the cover dissolves into a darker dither (the album's colour), the backdrop
-    vec3 back = dither3t(lum * 0.62, gl_FragCoord.xy, 0.6) * 0.8;
+    // Fluid trail & audio level breathe subtle tinted highlights and clarity into the dithered cover
+    float audioPulse = 1.0 + uAudio * 0.18 * openFx;
+    vec3 backDith = dither3t(lum * 0.62 * audioPulse + trailEnergy * 0.14, gl_FragCoord.xy, 0.6) * 0.8;
+    float fluidReveal = smoothstep(0.08, 0.65, trailEnergy) * 0.42;
+    vec3 back = mix(backDith, cover * (0.58 + 0.22 * uAudio) + uCol * 0.08, fluidReveal);
+    back += uCol * (trailEnergy * 0.14 + uAudio * 0.065 * openFx);
     col = mix(col, back, smoothstep(0.25, 0.9, uOpen));
     // ...the cover itself bright, its mirrored continuation round it much darker, sinking
     // further towards the screen's edges
@@ -505,7 +563,15 @@ const PANEL_FRAG = /* glsl */ `
     float around = mix(0.24, 1.0, inCover) * (1.0 - 0.6 * smoothstep(0.0, 0.4, beyond));
     col *= mix(1.0, around, clamp(uOpen, 0.0, 1.0));
 
-    col += mix(vec3(0.85, 0.95, 1.05), uCol * 1.15, 0.45 * uFocus) * frame * (0.5 + uBright * 0.9);
+    // S5 Brush Magnetism: subtle moving specular edge glint on the focused 3D cover
+    if (uBrushOn > 0.005 && uOpen < 0.3 && uFocus > 0.1) {
+      float edgeGlint = (1.0 - smoothstep(0.0, 0.09, edge)) * uFocus * (1.0 - uOpen) * uBrushOn;
+      vec2 toM = vUv - clamp(uBrush.xy, vec2(0.0), vec2(1.0));
+      float glintSpot = exp(-dot(toM, toM) * 4.5);
+      col += mix(vec3(0.8, 0.95, 1.0), uCol * 1.35, 0.55) * edgeGlint * glintSpot * 0.55;
+    }
+
+    col += mix(vec3(0.85, 0.95, 1.05), uCol * 1.15, 0.45 * uFocus) * frame * (0.5 + uBright * 0.9 + uAudio * 0.22);
     // scanlines on the damaged tape
     col *= 1.0 - uUpcoming * 0.18 * step(0.5, fract(gl_FragCoord.y / 3.0)) * (1.0 - uOpen);
     col *= 1.0 - uDim;
@@ -590,8 +656,17 @@ function panelCenter(i, out) {
 export default function Tower({ state }) {
   const groupRef = useRef();
   const panelRefs = useRef([]);
-  const { camera } = useThree();
+  const { camera, gl, size } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
+  const fallbackTrail = useMemo(() => {
+    const t = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
+    t.colorSpace = THREE.NoColorSpace;
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  }, []);
+  const resBuf = useMemo(() => new THREE.Vector2(1, 1), []);
   const textures = useCovers();
   const holeTex = getHoleTexture();
   const skyRef = useRef();
@@ -626,8 +701,9 @@ export default function Tower({ state }) {
     () => () => {
       ticker.dispose();
       ribbons.forEach((g) => g.dispose());
+      fallbackTrail.dispose();
     },
-    [ticker, ribbons]
+    [ticker, ribbons, fallbackTrail]
   );
   // whole repeats of the text round each ring, at the text's own aspect
   const repeatFor = (h) => {
@@ -669,9 +745,15 @@ export default function Tower({ state }) {
         uCol: { value: new THREE.Vector3(...colors[i % ALBUMS.length]) },
         uReveal: { value: 0 },
         // where the cracks start: off-centre, a different spot on every cover
-        uCrackC: { value: new THREE.Vector2(0.5 + 0.14 * Math.sin(i * 2.3 + 0.6), 0.52 + 0.12 * Math.cos(i * 1.7 + 0.3)) }
+        uCrackC: { value: new THREE.Vector2(0.5 + 0.14 * Math.sin(i * 2.3 + 0.6), 0.52 + 0.12 * Math.cos(i * 1.7 + 0.3)) },
+        tTrail: { value: fallbackTrail },
+        uRes: { value: new THREE.Vector2(1, 1) },
+        uBrush: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uBrushOn: { value: 0 },
+        uBarrelVel: { value: 0 },
+        uAudio: { value: 0 }
       })),
-    [textures, colors]
+    [textures, colors, fallbackTrail]
   );
   const tickerU = useMemo(
     () =>
@@ -686,6 +768,9 @@ export default function Tower({ state }) {
         uPh: { value: t.ph },
         uH: { value: BILL_H / 2 + RIBBON_GAP + t.h / 2 },
         uW: { value: t.h },
+        uBrush: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
+        uBrushOn: { value: 0 },
+        uAspect: { value: 1 },
         ...tintU
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -730,6 +815,15 @@ export default function Tower({ state }) {
     tintU.uFocusDir.value.lerp(_a.sub(camera.position).normalize(), kt).normalize();
     if (skyRef.current) skyRef.current.position.copy(camera.position);
 
+    gl.getDrawingBufferSize(resBuf);
+    const aspect = size.width / Math.max(size.height, 1);
+    const reduce = isReducedMotion();
+    const brush = s.brush;
+    const brushOn = !reduce && !s.touch && !s.studioOn && !s.tvOn && (s.clean ?? 0) > 0.1 ? 1 : 0;
+    const trailTex = s.trailTex || fallbackTrail;
+    const audioLvl = s.audioLvl ?? 0;
+    const barrelVel = reduce ? 0 : sc.barrelVel ?? 0;
+
     g.traverse((o) => {
       const u = o.material?.uniforms;
       if (!u) return;
@@ -738,6 +832,9 @@ export default function Tower({ state }) {
       // copied, not shared), so setting tintU alone left the void black on the first pass
       if (u.uTintAmt) u.uTintAmt.value = tintU.uTintAmt.value;
       if (u.uTime) u.uTime.value += dt;
+      if (u.uBrush && brush) u.uBrush.value.set(brush.x, brush.y, brush.vx, brush.vy);
+      if (u.uBrushOn) u.uBrushOn.value = brushOn;
+      if (u.uAspect) u.uAspect.value = aspect;
       if (o.userData.album !== undefined) {
         const i = o.userData.album;
         const w = 1 - Math.min(Math.abs(f - i), 1);
@@ -747,6 +844,10 @@ export default function Tower({ state }) {
         u.uFocus.value += (focus - u.uFocus.value) * k;
         u.uFlat.value += (focus * 0.85 - u.uFlat.value) * k;
         u.uVel.value = (s.towerVel ?? 0) * (1 - sc.open);
+        u.tTrail.value = trailTex;
+        u.uRes.value.copy(resBuf);
+        u.uAudio.value = audioLvl;
+        u.uBarrelVel.value = barrelVel;
         // the moment the camera locks on: a short glitch burst, and the crack run starts
         // (an event at its own speed, not scrubbed by the scroll)
         // The covers coming round again past LOST MEDIA are clean from the start (no cover

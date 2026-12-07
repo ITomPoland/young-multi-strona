@@ -11,6 +11,7 @@ import { inkLeftEm } from '../../lib/inkMetrics';
 import AlbumScene from './AlbumScene';
 import { cssColor } from '../world/albumColor';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { isReducedMotion } from '../../lib/reducedMotion';
 
 // S5 overlay: the whole discography as a numbered list (bottom left), the album the camera
 // is on grown big, its cover the 3D billboard on the right. A row of another album glides
@@ -252,9 +253,13 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
   const handleSceneClose = useCallback(() => close({ restoreFocus: true }), [close]);
   const settlingUntil = useRef(0);
+  const kineticRef = useRef({ lastV: 0, lastT: 0, skew: 0, raf: 0 });
+  const listRef = useRef(null);
 
   // Menu/Header navigation explicitly closes any open album (even within openSlack)
   useEffect(() => subscribeCloseAlbum(() => close({ restoreFocus: false })), [close]);
+
+  useEffect(() => () => cancelAnimationFrame(kineticRef.current.raf), []);
 
   useMotionValueEvent(storyVh, 'change', (v) => {
     // the page moved anyway while a scene was open (menu jump, focus): let it go
@@ -269,6 +274,37 @@ export default function AlbumsOverlay({ storyVh, state }) {
     setFocus((prev) => (prev === next ? prev : next));
     const n = Math.min(Math.max(i, 0), ALBUMS.length - 1);
     setNear((prev) => (prev === n ? prev : n));
+
+    // Kinetic Type Slant: subtle italic lean on the album list proportional to scroll speed,
+    // elastically relaxing back to 0 when scrolling stops (no idle rAF when at rest).
+    if (!isReducedMotion() && listRef.current && v > FIRST_ALBUM_VH - 30 && v < REVEAL.pull[0] + 10) {
+      const K = kineticRef.current;
+      const now = performance.now();
+      const dt = Math.max((now - K.lastT) / 1000, 0.008);
+      if (K.lastT > 0 && dt < 0.2) {
+        const vel = (v - K.lastV) / dt;
+        const targetSkew = Math.max(-4.5, Math.min(4.5, -vel * 0.018));
+        K.skew += (targetSkew - K.skew) * 0.35;
+        if (!K.raf) {
+          const relax = () => {
+            K.skew *= 0.86;
+            if (Math.abs(K.skew) < 0.04) {
+              K.skew = 0;
+              K.raf = 0;
+              if (listRef.current) listRef.current.style.transform = '';
+              return;
+            }
+            if (listRef.current) {
+              listRef.current.style.transform = `skewX(${K.skew.toFixed(2)}deg)`;
+            }
+            K.raf = requestAnimationFrame(relax);
+          };
+          K.raf = requestAnimationFrame(relax);
+        }
+      }
+      K.lastV = v;
+      K.lastT = now;
+    }
   });
 
   const opacity = useTransform(
@@ -359,7 +395,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
           className={`story-albums-index${open >= 0 ? ' is-hidden' : ''}`}
           style={{ '--album-tint': tintOf(near) }}
         >
-          <ol className="story-albums-list">
+          <ol ref={listRef} className="story-albums-list">
             {ALBUMS.map((a, i) => (
               <AlbumRow
                 key={a.id}
@@ -401,7 +437,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
       </motion.div>
       {/* outside the list's layer: it must never inherit the list's fade (opened as it fades) */}
-      <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} onClose={handleSceneClose} />}</AnimatePresence>
+      <AnimatePresence>{open >= 0 && <AlbumScene key={ALBUMS[open].id} album={ALBUMS[open]} tint={tintOf(open)} storyState={state} onClose={handleSceneClose} />}</AnimatePresence>
     </>
   );
 }

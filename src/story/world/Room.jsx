@@ -62,6 +62,8 @@ const WALL_FRONT_FRAG = /* glsl */ `
   uniform float uBurst;
   uniform float uTime;
   uniform float uPulse;
+  uniform float uAudio;
+  uniform float uCharge;
   varying vec3 vWorld;
   ${GLSL_PHOTO_PROJECTION}
   ${GLSL_PULSE}
@@ -104,9 +106,12 @@ const WALL_FRONT_FRAG = /* glsl */ `
     // and keeps spreading with the crack front (one curve, story.config crackFront)
     float grout = 1.0 - smoothstep(0.03, 0.085, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
     float cd = crackDist(cell);
-    float lit = smoothstep(cd - 1.5, cd + 0.4, uCrack * 12.0);
+    // Hero Hold-to-Charge subtly pre-illuminates inner wall grout fissures around the hole
+    float effCrack = max(uCrack, uCharge * 0.24);
+    float lit = smoothstep(cd - 1.5, cd + 0.4, effCrack * 12.0);
     float flicker = 0.88 + 0.12 * sin(uTime * 13.0 + cell.x * 3.1 + cell.y * 1.7);
-    float leak = grout * lit * (1.0 - tileGone) * (1.0 - smoothstep(0.04, 0.35, uBurst)) * flicker;
+    float audioPulse = 1.0 + uAudio * 0.36 + uCharge * 0.45;
+    float leak = grout * lit * (1.0 - tileGone) * (1.0 - smoothstep(0.04, 0.35, uBurst)) * flicker * audioPulse;
     col += ${GROUT_LIGHT} * leak;
     // the burst pulse lights all the grout as it passes
     col += ${GROUT_LIGHT} * pulseRing(vWorld) * grout * (1.0 - tileGone) * 0.28;
@@ -208,7 +213,9 @@ export default function Room({ photo, state }) {
       uCrack: { value: 0 },
       uBurst: { value: 0 },
       uTime: { value: 0 },
-      uPulse: { value: 0 }
+      uPulse: { value: 0 },
+      uAudio: { value: 0 },
+      uCharge: { value: 0 }
     }),
     [photo, holeTex]
   );
@@ -240,6 +247,8 @@ export default function Room({ photo, state }) {
       u.uBurst.value = s.burst;
       u.uTime.value += dt;
       u.uPulse.value = s.pulse;
+      u.uAudio.value = s.audioLvl ?? 0;
+      u.uCharge.value = s.heroCharge ?? 0;
     }
     if (slabRef.current) {
       slabRef.current.uniforms.uBurst.value = s.burst;

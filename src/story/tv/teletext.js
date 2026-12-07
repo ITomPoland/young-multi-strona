@@ -27,19 +27,130 @@ export const TTX_ACTIONS = {
   ig: { href: 'https://www.instagram.com/youngmulti/' },
   yt: { href: 'https://www.youtube.com/channel/UCiP6-9NHJ36BCxUWL-gNKYg' },
   sp: { href: 'https://open.spotify.com/artist/5CkZIA3WpaEFxp0wSjMzRI' },
-  shop: { href: 'https://sklep.yfl.pl/' }
+  shop: { href: 'https://sklep.yfl.pl/' },
+  p100: { page: 100 },
+  p200: { page: 200 },
+  p300: { page: 300 }
 };
 
 import { TRANSLATIONS } from '../../i18n/translations';
 
 // the page: rows of { r, h (1|2), bg?, cells: [{ c, text, fg, action? }] }
-function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
+function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl', pageId = 100) {
   const tx = (TRANSLATIONS[lang] || TRANSLATIONS.pl).contact.teletext;
+  const isEng = lang === 'eng';
   const cols = narrow ? 24 : 40;
   const rows = narrow ? 19 : 22;
   const L = [];
   const mail = (id, v) => (copied === id ? tx.copied : v);
   const dots = (label, page, width) => label + ' ' + '.'.repeat(Math.max(1, width - label.length - page.length - 2)) + ' ' + page;
+
+  if (pageId === 200) {
+    if (!narrow) {
+      L.push({ r: 0, h: 1, cells: [
+        { c: 1, text: pageNo, fg: C.white },
+        { c: 7, text: 'YFL·TXT', fg: C.cyan },
+        { c: 16, text: isEng ? 'ARCHIVE' : 'ARCHIWUM', fg: C.white },
+        { c: 31, text: clock, fg: C.yellow }
+      ] });
+      L.push({ r: 2, h: 2, bg: C.blue, cells: [
+        { c: 2, text: isEng ? 'DISCOGRAPHY 2017-2026' : 'DYSKOGRAFIA 2017-2026', fg: C.yellow }
+      ] });
+      L.push({ r: 5, h: 1, cells: [{ c: 2, text: dots('2017 NOWA FALA', '20 TRK', 36), fg: C.white }] });
+      L.push({ r: 6, h: 1, cells: [{ c: 4, text: isEng ? '#1 OLIS · PLATINUM DEBUT' : '#1 OLIS · PLATYNOWY DEBIUT', fg: C.cyan }] });
+      L.push({ r: 8, h: 1, cells: [{ c: 2, text: dots('2018 TRAPSTAR', '14 TRK', 36), fg: C.white }] });
+      L.push({ r: 9, h: 1, cells: [{ c: 4, text: isEng ? '#1 OLIS · PLATINUM LP' : '#1 OLIS · PLATYNA', fg: C.cyan }] });
+      L.push({ r: 11, h: 1, cells: [{ c: 2, text: dots('2019 TRAP AFTER DEATH', '12 TRK', 36), fg: C.white }] });
+      L.push({ r: 12, h: 1, cells: [{ c: 4, text: 'PROD. FAST LIFE SHARKY', fg: C.cyan }] });
+      L.push({ r: 14, h: 1, cells: [{ c: 2, text: dots('2021 TOXIC', '17 TRK', 36), fg: C.white }] });
+      L.push({ r: 15, h: 1, cells: [{ c: 4, text: isEng ? 'RAGE ERA · PLATINUM' : 'ERA RAGE · PLATYNA', fg: C.cyan }] });
+      L.push({ r: 17, h: 1, cells: [{ c: 2, text: dots('2026 LOST MEDIA', '20 TRK', 36), fg: C.yellow }] });
+      L.push({ r: 18, h: 1, cells: [{ c: 4, text: isEng ? 'OUT 11.12.2026 · CD/DVD · YFL' : 'PREMIERA 11.12.2026 · CD/DVD · YFL', fg: C.magenta }] });
+      L.push({ r: 20, h: 1, fastext: true, cells: [
+        { c: 0, w: 10, text: '100', bg: C.red, fg: C.black, action: 'p100' },
+        { c: 10, w: 10, text: '200', bg: C.green, fg: C.black, action: 'p200' },
+        { c: 20, w: 10, text: '300', bg: C.yellow, fg: C.black, action: 'p300' },
+        { c: 30, w: 10, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
+      ] });
+      L.push({ r: 21, h: 1, cells: [{ c: 2, text: isEng ? 'KEYS [1][2][3] · YFL TELETEXT' : 'KLAWISZE [1][2][3] · YFL TELETEKST', fg: C.white }] });
+    } else {
+      L.push({ r: 0, h: 1, cells: [
+        { c: 1, text: pageNo, fg: C.white },
+        { c: 6, text: 'YFL', fg: C.cyan },
+        { c: 15, text: clock, fg: C.yellow }
+      ] });
+      L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: isEng ? 'ARCHIVE' : 'ARCHIWUM', fg: C.yellow }] });
+      L.push({ r: 4, h: 1, cells: [{ c: 1, text: '2017 NOWA FALA', fg: C.white }] });
+      L.push({ r: 5, h: 1, cells: [{ c: 2, text: isEng ? '#1 OLIS · PLATINUM' : '#1 OLIS · PLATYNA', fg: C.cyan }] });
+      L.push({ r: 7, h: 1, cells: [{ c: 1, text: '2018 TRAPSTAR', fg: C.white }] });
+      L.push({ r: 8, h: 1, cells: [{ c: 2, text: isEng ? '#1 OLIS · PLATINUM' : '#1 OLIS · PLATYNA', fg: C.cyan }] });
+      L.push({ r: 10, h: 1, cells: [{ c: 1, text: '2019 TRAP AFTER DEATH', fg: C.white }] });
+      L.push({ r: 12, h: 1, cells: [{ c: 1, text: '2021 TOXIC · PLATYNA', fg: C.white }] });
+      L.push({ r: 14, h: 1, cells: [{ c: 1, text: '2026 LOST MEDIA', fg: C.yellow }] });
+      L.push({ r: 15, h: 1, cells: [{ c: 2, text: '11.12.2026 · 20 TRK', fg: C.magenta }] });
+      L.push({ r: 17, h: 1, fastext: true, cells: [
+        { c: 0, w: 6, text: '100', bg: C.red, fg: C.black, action: 'p100' },
+        { c: 6, w: 6, text: '200', bg: C.green, fg: C.black, action: 'p200' },
+        { c: 12, w: 6, text: '300', bg: C.yellow, fg: C.black, action: 'p300' },
+        { c: 18, w: 6, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
+      ] });
+    }
+    return { cols, rows, lines: L };
+  }
+
+  if (pageId === 300) {
+    if (!narrow) {
+      L.push({ r: 0, h: 1, cells: [
+        { c: 1, text: pageNo, fg: C.white },
+        { c: 7, text: 'YFL·TXT', fg: C.cyan },
+        { c: 16, text: 'CREDITS', fg: C.white },
+        { c: 31, text: clock, fg: C.yellow }
+      ] });
+      L.push({ r: 2, h: 2, bg: C.blue, cells: [
+        { c: 2, text: 'CREDITS & TECH STACK', fg: C.yellow }
+      ] });
+      L.push({ r: 5, h: 1, cells: [{ c: 2, text: isEng ? 'PROJECT STATUS' : 'STATUS PROJEKTU', fg: C.cyan }] });
+      L.push({ r: 6, h: 1, cells: [{ c: 2, text: isEng ? 'UNOFFICIAL FAN CONCEPT · YOUNG MULTI' : 'NIEOFICJALNY KONCEPT · YOUNG MULTI', fg: C.white }] });
+      L.push({ r: 8, h: 1, cells: [{ c: 2, text: isEng ? 'DESIGN & DEVELOPMENT' : 'PROJEKT I KOD', fg: C.cyan }] });
+      L.push({ r: 9, h: 1, cells: [{ c: 2, text: 'ITOM.DEV · POLAND · 2026', fg: C.yellow }] });
+      L.push({ r: 11, h: 1, cells: [{ c: 2, text: '3D & SHADERS', fg: C.cyan }] });
+      L.push({ r: 12, h: 1, cells: [{ c: 2, text: 'THREE.JS · R3F · WEBGL2 · BAYER 4X4', fg: C.white }] });
+      L.push({ r: 13, h: 1, cells: [{ c: 2, text: 'GPGPU CURL SIM · FLUID RIBBON TRAIL', fg: C.white }] });
+      L.push({ r: 15, h: 1, cells: [{ c: 2, text: 'SPATIAL AUDIO', fg: C.cyan }] });
+      L.push({ r: 16, h: 1, cells: [{ c: 2, text: 'WEBAUDIO HRTF · CONVOLVER · SYNTH', fg: C.white }] });
+      L.push({ r: 18, h: 1, cells: [{ c: 2, text: '[1] P100   [2] P200   [3] P300', fg: C.magenta }] });
+      L.push({ r: 20, h: 1, fastext: true, cells: [
+        { c: 0, w: 10, text: '100', bg: C.red, fg: C.black, action: 'p100' },
+        { c: 10, w: 10, text: '200', bg: C.green, fg: C.black, action: 'p200' },
+        { c: 20, w: 10, text: '300', bg: C.yellow, fg: C.black, action: 'p300' },
+        { c: 30, w: 10, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
+      ] });
+      L.push({ r: 21, h: 1, cells: [{ c: 2, text: tx.footer, fg: C.white }] });
+    } else {
+      L.push({ r: 0, h: 1, cells: [
+        { c: 1, text: pageNo, fg: C.white },
+        { c: 6, text: 'YFL', fg: C.cyan },
+        { c: 15, text: clock, fg: C.yellow }
+      ] });
+      L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: 'CREDITS & TECH', fg: C.yellow }] });
+      L.push({ r: 4, h: 1, cells: [{ c: 1, text: isEng ? 'FAN CONCEPT SITE' : 'KONCEPT FANOWSKI', fg: C.cyan }] });
+      L.push({ r: 5, h: 1, cells: [{ c: 1, text: 'SITE BY ITOM.DEV', fg: C.yellow }] });
+      L.push({ r: 7, h: 1, cells: [{ c: 1, text: 'ENGINE', fg: C.cyan }] });
+      L.push({ r: 8, h: 1, cells: [{ c: 1, text: 'THREE.JS · R3F · GLSL', fg: C.white }] });
+      L.push({ r: 10, h: 1, cells: [{ c: 1, text: 'PHYSICS & AUDIO', fg: C.cyan }] });
+      L.push({ r: 11, h: 1, cells: [{ c: 1, text: 'GPGPU CURL · BAYER 4X4', fg: C.white }] });
+      L.push({ r: 12, h: 1, cells: [{ c: 1, text: 'WEBAUDIO HRTF SYNTH', fg: C.white }] });
+      L.push({ r: 14, h: 1, cells: [{ c: 1, text: 'LOST MEDIA · 2026', fg: C.magenta }] });
+      L.push({ r: 17, h: 1, fastext: true, cells: [
+        { c: 0, w: 6, text: '100', bg: C.red, fg: C.black, action: 'p100' },
+        { c: 6, w: 6, text: '200', bg: C.green, fg: C.black, action: 'p200' },
+        { c: 12, w: 6, text: '300', bg: C.yellow, fg: C.black, action: 'p300' },
+        { c: 18, w: 6, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
+      ] });
+    }
+    return { cols, rows, lines: L };
+  }
+
   if (!narrow) {
     L.push({ r: 0, h: 1, cells: [
       { c: 1, text: pageNo, fg: C.white },
@@ -64,7 +175,11 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
     L.push({ r: 14, h: 1, cells: [{ c: 2, text: dots('YOUTUBE', '102', 36), fg: C.white, action: 'yt' }] });
     L.push({ r: 15, h: 1, cells: [{ c: 2, text: dots('SPOTIFY', '103', 36), fg: C.white, action: 'sp' }] });
     L.push({ r: 16, h: 1, cells: [{ c: 2, text: dots(tx.shopLabel, '104', 36), fg: C.white, action: 'shop' }] });
-    L.push({ r: 18, h: 1, cells: [{ c: 2, text: 'LOST MEDIA · 11.12.2026 · YFL', fg: C.magenta }] });
+    L.push({ r: 18, h: 1, cells: [
+      { c: 2, text: 'LOST MEDIA · 11.12.2026', fg: C.magenta, action: 'p200' },
+      { c: 27, text: '[200]', fg: C.cyan, action: 'p200' },
+      { c: 33, text: '[300]', fg: C.yellow, action: 'p300' }
+    ] });
     L.push({ r: 20, h: 1, fastext: true, cells: [
       { c: 0, w: 10, text: 'MAIL', bg: C.red, fg: C.black, action: 'booking' },
       { c: 10, w: 10, text: 'IG', bg: C.green, fg: C.black, action: 'ig' },
@@ -93,6 +208,10 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl') {
       { c: 12, w: 6, text: 'YT', bg: C.yellow, fg: C.black, action: 'yt' },
       { c: 18, w: 6, text: tx.fastextShop, bg: C.cyan, fg: C.black, action: 'shop' }
     ] });
+    L.push({ r: 18, h: 1, cells: [
+      { c: 1, text: isEng ? '[200] ARCHIVE' : '[200] ARCHIWUM', fg: C.cyan, action: 'p200' },
+      { c: 17, text: '[300]', fg: C.yellow, action: 'p300' }
+    ] });
   }
   return { cols, rows, lines: L };
 }
@@ -120,10 +239,11 @@ export function createTeletext() {
 
   // build (0..1): the page arriving like real teletext. The header searches through the pages
   // (its number ticking) and the page then fills in row by row from the top; 1 = all there.
-  const draw = ({ narrow, clock, hover, copied, build = 1, lang = 'pl' }) => {
+  const draw = ({ narrow, clock, hover, copied, build = 1, lang = 'pl', pageId = 100 }) => {
     const found = build >= 0.25;
-    const pageNo = found ? 'P100' : `P${String(100 + ((Math.floor(build * 160) * 37) % 899)).padStart(3, '0')}`;
-    page = layout(narrow, clock, copied, pageNo, lang);
+    const targetNo = `P${pageId}`;
+    const pageNo = found ? targetNo : `P${String(100 + ((Math.floor(build * 160) * 37) % 899)).padStart(3, '0')}`;
+    page = layout(narrow, clock, copied, pageNo, lang, pageId);
     rects = actionRects(page);
     const shown = found ? ((build - 0.25) / 0.75) * page.rows : 0; // rows below the header
     const cw = TTX_W / page.cols;

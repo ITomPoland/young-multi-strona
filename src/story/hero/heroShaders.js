@@ -94,7 +94,8 @@ const GLSL_COMMON = /* glsl */ `
 `;
 
 // ---------------------------------------------------------------------
-// PASS 1: ping-pong fluid velocity / smudge trail under the mouse (256x256)
+// PASS 1: ping-pong fluid velocity / momentum ribbon trail under the mouse (256x256)
+// Semi-Lagrangian advection + vorticity curl + velocity-tapered calligraphic ribbon + Hero charge pulse
 // ---------------------------------------------------------------------
 export const TRAIL_FRAG = /* glsl */ `
   varying vec2 vUv;
@@ -105,23 +106,20 @@ export const TRAIL_FRAG = /* glsl */ `
   uniform vec2 u_velocity;
   uniform float u_aspect;
   uniform float u_active;
+  uniform float u_dt;
+  uniform float u_time;
+  uniform float u_charge;
 
   const float ZERO = 128.0 / 255.0;
 
-  float distToSegment(vec2 p, vec2 a, vec2 b) {
-    vec2 pa = p - a;
-    vec2 ba = b - a;
-    float denom = max(dot(ba, ba), 0.00001);
-    float h = clamp(dot(pa, ba) / denom, 0.0, 1.0);
-    return length(pa - ba * h);
-  }
-
   void main() {
     vec2 texel = 1.0 / u_resolution;
+    float dtN = clamp(u_dt * 60.0, 0.25, 2.5);
 
     vec4 center = texture2D(u_prevTrail, vUv);
     vec2 prevVel = (center.rg - ZERO) * 2.0;
-    vec2 advectedUv = clamp(vUv - prevVel * 0.018, vec2(0.002), vec2(0.998));
+    // Semi-Lagrangian advection: velocity field carries the smear forward with inertia
+    vec2 advectedUv = clamp(vUv - prevVel * (0.022 * dtN), vec2(0.002), vec2(0.998));
 
     vec4 s0 = texture2D(u_prevTrail, advectedUv);
     vec4 s1 = texture2D(u_prevTrail, advectedUv + vec2(texel.x, 0.0));
@@ -129,28 +127,66 @@ export const TRAIL_FRAG = /* glsl */ `
     vec4 s3 = texture2D(u_prevTrail, advectedUv + vec2(0.0, texel.y));
     vec4 s4 = texture2D(u_prevTrail, advectedUv - vec2(0.0, texel.y));
 
-    vec4 diffused = s0 * 0.56 + (s1 + s2 + s3 + s4) * 0.11;
+    vec4 diffused = s0 * 0.60 + (s1 + s2 + s3 + s4) * 0.10;
 
-    vec2 vel = (diffused.rg - ZERO) * 0.925;
-    float energy = diffused.b * 0.962;
+    // Subtle vorticity confinement: swirling eddies along shear edges of the ribbon tail
+    float curl = ((s1.g - s2.g) - (s3.r - s4.r)) * 2.0;
+    vec2 gradE = vec2(s1.b - s2.b, s3.b - s4.b);
+    float gLen = length(gradE) + 1e-4;
+    vec2 swirlDir = vec2(-gradE.y, gradE.x) / gLen;
 
-    if (energy < 0.004) {
+    vec2 vel = (diffused.rg - ZERO) * pow(0.946, dtN);
+    vel += swirlDir * curl * 0.028 * dtN;
+    float energy = diffused.b * pow(0.968, dtN);
+
+    if (energy < 0.0035) {
       energy = 0.0;
       vel = vec2(0.0);
     }
 
+    vec2 p = vec2(vUv.x * u_aspect, vUv.y);
+    vec2 a = vec2(u_prevMouse.x * u_aspect, u_prevMouse.y);
+    vec2 b = vec2(u_mouse.x * u_aspect, u_mouse.y);
+
     if (u_active > 0.5) {
-      vec2 p = vec2(vUv.x * u_aspect, vUv.y);
-      vec2 a = vec2(u_prevMouse.x * u_aspect, u_prevMouse.y);
-      vec2 b = vec2(u_mouse.x * u_aspect, u_mouse.y);
+      vec2 pa = p - a;
+      vec2 ba = b - a;
+      float segLenSq = dot(ba, ba);
+      float h = clamp(dot(pa, ba) / max(segLenSq, 1e-5), 0.0, 1.0);
+      vec2 delta = pa - ba * h;
+      float d = length(delta);
 
-      float d = distToSegment(p, a, b);
-      float speed = clamp(length(u_velocity) * 28.0, 0.18, 1.6);
-      float radius = mix(0.115, 0.185, clamp(speed * 0.55, 0.0, 1.0));
-      float brush = exp(-(d * d) / (radius * radius));
+      // Calligraphic momentum ribbon: fast swings taper sleekly & stretch along travel vector
+      float spdRaw = length(u_velocity) * 32.0;
+      float speed = clamp(spdRaw, 0.15, 2.2);
+      float taper = mix(0.68, 1.08, h);
+      float baseRadius = mix(0.105, 0.155, clamp(speed * 0.48, 0.0, 1.0)) * taper;
+      // Subtle organic edge ripple along the ribbon
+      float ribNoise = 1.0 + 0.08 * sin(p.x * 19.0 + p.y * 13.0 - u_time * 4.2);
+      float radius = baseRadius * ribNoise;
+      float brush = exp(-(d * d) / max(radius * radius, 1e-4));
 
-      vel = clamp(vel + u_velocity * brush * 5.2, vec2(-0.48), vec2(0.48));
-      energy = clamp(energy + brush * (0.52 + 0.38 * speed), 0.0, 1.0);
+      // Blend motion impulse with slight tangential momentum swirl
+      vec2 vDir = segLenSq > 1e-6 ? normalize(ba) : vec2(0.0);
+      vec2 vPerp = vec2(-vDir.y, vDir.x);
+      float crossSide = dot(delta, vPerp);
+      vec2 imp = u_velocity * (5.8 + 1.6 * min(speed, 1.4)) + vPerp * (crossSide * speed * 0.18);
+
+      vel = clamp(vel + imp * brush, vec2(-0.49), vec2(0.49));
+      energy = clamp(energy + brush * (0.48 + 0.42 * min(speed, 1.4)), 0.0, 1.0);
+    }
+
+    // Hero "Hold to Charge": builds a living radial tension ring & vortex under the held pointer
+    if (u_charge > 0.005) {
+      vec2 dc = p - b;
+      float distC = length(dc);
+      float chargeR = mix(0.09, 0.27, u_charge);
+      float ring = exp(-pow((distC - chargeR * 0.72) / max(0.055 + 0.03 * u_charge, 0.01), 2.0));
+      float core = exp(-(distC * distC) / max(chargeR * chargeR * 0.6, 0.002));
+      vec2 radDir = dc / max(distC, 1e-4);
+      vec2 tangDir = vec2(-radDir.y, radDir.x);
+      vel = clamp(vel + (radDir * 0.045 + tangDir * 0.035) * (ring + core * 0.5) * u_charge, vec2(-0.49), vec2(0.49));
+      energy = clamp(energy + (core * 0.36 + ring * 0.52) * u_charge, 0.0, 1.0);
     }
 
     gl_FragColor = vec4(vel + ZERO, energy, 1.0);
@@ -183,10 +219,12 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uRawDither; // 0..1: pixels marked raw (alpha < 0.5) join the dither too (the clinic's wide shot)
   uniform float uBreach;    // 0..1 floor-slab cross-section chromatic wipe during S6->S7
   uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
+  uniform vec2 uLoupeVel;   // smoothed loupe glide velocity for subtle optical tilt/prism shift
   uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
   uniform float uTileFx;    // S3: the hero's brush paints the single's cover clean (pixels marked alpha 0.9)
   uniform vec3 uTileHover;  // S3 hover: xy = where it develops from (UV), z = 0..1 how far
   uniform float uCellK;     // dither cell scale: 2 for the first beat after the preloader (its last level), then 1
+  uniform vec3 uChargePos;  // Hero Hold-to-Charge: xy = pointer UV, z = charge strength (0..1)
   varying vec2 vUv;
 
   // Every texture this pass reads has no mip chain (render targets, the video, the type canvas),
@@ -503,10 +541,19 @@ export const COMPOSITE_FRAG = /* glsl */ `
       return;
     }
 
-    // === FILM: scanlines, cursor rim, grain, vignette ===
+    // === FILM: scanlines, cursor rim, charge halo, grain, vignette ===
     float scan = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.4);
     float rim = smoothstep(0.04, 0.20, energy) * (1.0 - smoothstep(0.22, 0.55, energy));
-    col = col * scan + vec3(0.32, 0.52, 0.58) * rim * 0.20;
+    col = col * scan + vec3(0.32, 0.52, 0.58) * rim * 0.22;
+    // Hero Hold-to-Charge subtle radial tension ring
+    if (uHero > 0.001 && uChargePos.z > 0.005) {
+      vec2 cd = (vUv - uChargePos.xy) * vec2(aspect, 1.0);
+      float cDist = length(cd);
+      float cR = mix(0.06, 0.21, uChargePos.z);
+      float cRing = exp(-pow((cDist - cR) / 0.022, 2.0)) * uChargePos.z * uHero;
+      float cCore = exp(-(cDist * cDist) / 0.03) * uChargePos.z * uHero;
+      col += vec3(0.58, 0.88, 0.98) * (cRing * 0.42 + cCore * 0.14);
+    }
     float grain = (hash(gl_FragCoord.xy + fract(uTime * 31.7)) - 0.5) * 0.022;
     float vig = 1.0 - smoothstep(0.45, 1.28, length((vUv - 0.5) * vec2(1.15, 1.05)));
     col = col * mix(0.76, 1.0, vig) + grain;
@@ -519,8 +566,9 @@ export const COMPOSITE_FRAG = /* glsl */ `
       float lDist = length(lMetric);
       float R = uLoupe.w * mix(0.62, 1.0, uLoupe.z);
 
-      // Subtle dark glass rim shadow
-      float shDist = length(lMetric - vec2(0.007, -0.012));
+      // Subtle dark glass rim shadow (shifts slightly with optical inertia velocity)
+      vec2 shOff = vec2(0.007, -0.012) - clamp(uLoupeVel * 0.014, vec2(-0.008), vec2(0.008));
+      float shDist = length(lMetric - shOff);
       float dropSh = smoothstep(R * 1.28, R * 0.88, shDist) * smoothstep(R * 0.96, R * 1.04, lDist);
       col *= 1.0 - dropSh * 0.35 * uLoupe.z;
 
@@ -532,11 +580,13 @@ export const COMPOSITE_FRAG = /* glsl */ `
         vec2 magUv = uLoupe.xy + lDelta * magScale;
         // Isotropic (aspect-corrected) dispersion concentrated near the curved rim so fine print in the center stays razor-sharp
         vec2 rDir = normalize(lMetric + vec2(0.00001)) * vec2(1.0 / aspect, 1.0);
-        float disp = 0.0085 * pow(rn, 3.0) * uLoupe.z;
+        float velBoost = clamp(length(uLoupeVel) * 0.65, 0.0, 0.75);
+        float disp = (0.0085 + 0.0045 * velBoost) * pow(rn, 2.8) * uLoupe.z;
+        vec2 velPrism = clamp(uLoupeVel * 0.0032, vec2(-0.004), vec2(0.004)) * rn * uLoupe.z;
         vec3 lensRgb = vec3(
-          texture2D(tScene, clamp(magUv + rDir * disp, vec2(0.001), vec2(0.999))).r,
+          texture2D(tScene, clamp(magUv + rDir * disp + velPrism, vec2(0.001), vec2(0.999))).r,
           texture2D(tScene, clamp(magUv, vec2(0.001), vec2(0.999))).g,
-          texture2D(tScene, clamp(magUv - rDir * disp, vec2(0.001), vec2(0.999))).b
+          texture2D(tScene, clamp(magUv - rDir * disp - velPrism, vec2(0.001), vec2(0.999))).b
         );
         // Micro-sharpening + subtle optical clarity lift inside lens (reveals fine print & tracklist!)
         vec2 px = 1.0 / uRes;

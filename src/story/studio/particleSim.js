@@ -179,6 +179,7 @@ const SIM_VEL_FRAG = /* glsl */ `
   uniform float uCursorOn; // 0..1 active interaction weight
   uniform float uCursorSpd;// 0..1+ normalized swipe speed
   uniform float uMorphVel; // abs rate of morph change (scroll burst)
+  uniform float uAudio;    // 0..1 smoothed audio breath (cinematic micro-motion)
   ${GLSL_TARGET}
   ${GLSL_CURL}
 
@@ -250,7 +251,7 @@ const SIM_VEL_FRAG = /* glsl */ `
     float tangMix = (1.0 - fly) * (1.0 - smoothstep(0.08, 0.35, speed)) * 0.82;
     vec3 flowDir = mix(curl, curlTang, tangMix);
 
-    float restCurl = (0.09 + 0.14 * edgeMask) * waveBreath * holdW;
+    float restCurl = (0.09 + 0.14 * edgeMask) * waveBreath * holdW * (1.0 + uAudio * 0.42);
     float flyCurl = (0.85 + 0.45 * rnd) * fly + min(uMorphVel, 1.5) * 0.30 * fly;
     float wakeCurl = smoothstep(0.05, 0.55, speed) * 0.38;
     acc += flowDir * (restCurl + flyCurl + wakeCurl);
@@ -645,7 +646,8 @@ export function createParticleSim(gl, size) {
       uSwipeVel: { value: new THREE.Vector3() },
       uCursorOn: { value: 0 },
       uCursorSpd: { value: 0 },
-      uMorphVel: { value: 0 }
+      uMorphVel: { value: 0 },
+      uAudio: { value: 0 }
     }
   });
 
