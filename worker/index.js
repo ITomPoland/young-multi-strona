@@ -215,7 +215,42 @@ function rewriteHtml(resp, { lang, is404, origin }) {
 const MODEL_TYPES = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', bin: 'application/octet-stream' };
 const MODEL_DIRS = ['/studio/', '/tv/'];
 
+// Byte ranges: the static asset server answers a Range request with the whole file (200), so
+// the head dots (headAsset.js asks for its GPU tier's share) and the hero video (Safari will not
+// play an mp4 without 206 answers) get their ranges cut here
+async function serveRange(request, env, url, type) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get('Range') || '').trim());
+  const full = await env.ASSETS.fetch(new Request(url.toString(), { method: 'GET' }));
+  if (!m || full.status !== 200) return full;
+  const buf = await full.arrayBuffer();
+  const total = buf.byteLength;
+  let start;
+  let end;
+  if (m[1] === '') {
+    // a suffix: the last N bytes
+    start = Math.max(0, total - Number(m[2] || 0));
+    end = total - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1);
+  }
+  const headers = new Headers({
+    'Content-Type': type || full.headers.get('Content-Type') || 'application/octet-stream',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Accept-Ranges': 'bytes'
+  });
+  const etag = full.headers.get('ETag');
+  if (etag) headers.set('ETag', etag);
+  if (start >= total || start > end) {
+    headers.set('Content-Range', `bytes */${total}`);
+    return new Response(null, { status: 416, headers });
+  }
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+  return new Response(request.method === 'HEAD' ? null : buf.slice(start, end + 1), { status: 206, headers });
+}
+
 async function serveModel(request, env, url) {
+  if (request.headers.has('Range') && /\.(bin|mp4)$/i.test(url.pathname)) return serveRange(request, env, url);
   const ext = (url.pathname.match(/\.(glb|gltf|bin)$/i) || [])[1]?.toLowerCase();
   const wantsBr = /\bbr\b/.test(request.headers.get('Accept-Encoding') || '');
   if (ext && wantsBr && !request.headers.has('Range') && (request.method === 'GET' || request.method === 'HEAD')) {
@@ -246,6 +281,9 @@ export default {
     const clean = url.pathname.replace(/\/+$/, '') || '/';
 
     if (MODEL_DIRS.some((d) => url.pathname.startsWith(d))) return serveModel(request, env, url);
+    if (url.pathname === '/hero-stacked.mp4') {
+      return request.headers.has('Range') ? serveRange(request, env, url, 'video/mp4') : env.ASSETS.fetch(request);
+    }
 
     if (clean === '/' || clean === '/index.html') {
       const lang = detectLanguage(request);

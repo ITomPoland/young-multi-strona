@@ -13,7 +13,8 @@
     // Non-asset document routes (/, /pl, /eng, /en, and 404s) fall through to worker/index.js
     // so /eng gets English HTML/OG/canonical on first byte and unknown paths return real HTTP 404.
     "not_found_handling": "none",
-    // (/studio/* and /tv/*: worker/index.js serves the models' brotli twins, see serveModel)
-    "run_worker_first": ["/", "/index.html", "/studio/*", "/tv/*"]
+    // (/studio/* and /tv/*: worker/index.js serves the models' brotli twins, see serveModel;
+    //  the head dots and the hero video get their byte ranges cut there too, see serveRange)
+    "run_worker_first": ["/", "/index.html", "/studio/*", "/tv/*", "/hero-stacked.mp4"]
   }
 }
