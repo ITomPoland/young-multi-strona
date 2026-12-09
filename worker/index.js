@@ -208,10 +208,44 @@ function rewriteHtml(resp, { lang, is404, origin }) {
   });
 }
 
+// 3D models and binary buffers: Cloudflare compresses neither model/gltf-binary nor
+// application/octet-stream, so the build writes a brotli twin (vite.config.js: <file>.br) and
+// this serves it as is (encodeBody: 'manual': no second compression, no CPU). Everything else
+// under these folders, a Range request (the head dots) or a client without brotli: the plain file.
+const MODEL_TYPES = { glb: 'model/gltf-binary', gltf: 'model/gltf+json', bin: 'application/octet-stream' };
+const MODEL_DIRS = ['/studio/', '/tv/'];
+
+async function serveModel(request, env, url) {
+  const ext = (url.pathname.match(/\.(glb|gltf|bin)$/i) || [])[1]?.toLowerCase();
+  const wantsBr = /\bbr\b/.test(request.headers.get('Accept-Encoding') || '');
+  if (ext && wantsBr && !request.headers.has('Range') && (request.method === 'GET' || request.method === 'HEAD')) {
+    const br = await env.ASSETS.fetch(new Request(`${url.origin}${url.pathname}.br`, { method: request.method, headers: request.headers }));
+    if (br.status === 200) {
+      const headers = new Headers(br.headers);
+      headers.set('Content-Type', MODEL_TYPES[ext]);
+      headers.set('Content-Encoding', 'br');
+      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.append('Vary', 'Accept-Encoding');
+      return new Response(br.body, { status: 200, headers, encodeBody: 'manual' });
+    }
+  }
+  const res = await env.ASSETS.fetch(request);
+  // (these folders hold only pictures, models and buffers: keep the year-long cache public/_headers
+  // gives them, whatever path the asset server took; a 206 keeps its status and Content-Range)
+  if (res.ok && !/max-age/.test(res.headers.get('Cache-Control') || '')) {
+    const headers = new Headers(res.headers);
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  }
+  return res;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const clean = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (MODEL_DIRS.some((d) => url.pathname.startsWith(d))) return serveModel(request, env, url);
 
     if (clean === '/' || clean === '/index.html') {
       const lang = detectLanguage(request);

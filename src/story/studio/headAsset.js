@@ -8,8 +8,8 @@ const IDENTITY = new THREE.Matrix4();
 // =====================================================================
 // Multi's real head, prepared by scripts/prepare-head.mjs:
 //   /studio/multi-head.glb       the solid head (simplified)
-//   /studio/multi-head-dots.bin  the dots, sampled on the full-resolution model
-//   /studio/multi-portrait.jpg   the photo, projected onto both from the front (PHOTO_FIT)
+//   /studio/multi-head-dots-v2.bin  the dots, sampled on the full-resolution model
+//   /studio/multi-portrait.webp  the photo, projected onto both from the front (PHOTO_FIT)
 // (Published with the owner's consent.) If the files are ever missing,
 // loadHeadAsset() resolves to null and the studio keeps its placeholder head.
 //
@@ -34,22 +34,35 @@ export const HEAD_FIT = {
 // HEAD_FIT (scale 0.25, y offset -0.0445): k = 1580 / 0.25, cy = 1107 - (0.0445 + EYE_Y) k.
 export const PHOTO_FIT = { cx: 914, cy: 775, k: 6320, size: 2000 };
 
+// MHD2: "MHD2" | u32 count | f32 min[3] | f32 max[3] | count x (i16 pos[3], i8 oct[2]), 8 B a
+// dot (scripts/prepare-head.mjs). The file may be cut short (a Range request for the GPU tier's
+// share): every whole record that arrived is used, in file order (the dots are stored shuffled,
+// so a prefix is an even sample of the head)
 function parseDots(buf) {
   const view = new DataView(buf);
   const tag = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-  if (tag !== 'MHD1') throw new Error('not a head dots file');
-  const count = view.getUint32(4, true);
+  if (tag !== 'MHD2') throw new Error('not a head dots file');
+  const count = Math.min(view.getUint32(4, true), Math.floor((buf.byteLength - 32) / 8));
   const min = [0, 1, 2].map((i) => view.getFloat32(8 + i * 4, true));
   const max = [0, 1, 2].map((i) => view.getFloat32(20 + i * 4, true));
-  const q = new Int16Array(buf, 32, count * 6);
+  const q = new Int16Array(buf, 32, count * 4);
+  const o = new Int8Array(buf, 32, count * 8);
   const pos = new Float32Array(count * 3);
   const nrm = new Float32Array(count * 3);
   const rnd = new Float32Array(count);
   for (let k = 0; k < count; k++) {
-    for (let d = 0; d < 3; d++) {
-      pos[k * 3 + d] = min[d] + ((q[k * 6 + d] + 32768) / 65535) * (max[d] - min[d]);
-      nrm[k * 3 + d] = q[k * 6 + 3 + d] / 32767;
-    }
+    for (let d = 0; d < 3; d++) pos[k * 3 + d] = min[d] + ((q[k * 4 + d] + 32768) / 65535) * (max[d] - min[d]);
+    // the normal: octahedron-decoded
+    let x = o[k * 8 + 6] / 127;
+    let y = o[k * 8 + 7] / 127;
+    const z = 1 - Math.abs(x) - Math.abs(y);
+    const t = Math.max(-z, 0);
+    x += x >= 0 ? -t : t;
+    y += y >= 0 ? -t : t;
+    const l = Math.hypot(x, y, z) || 1;
+    nrm[k * 3] = x / l;
+    nrm[k * 3 + 1] = y / l;
+    nrm[k * 3 + 2] = z / l;
     // a fixed per-dot random (golden-ratio sequence: even, and the same every load)
     rnd[k] = (k * 0.6180339887) % 1;
   }
@@ -73,17 +86,22 @@ function loadPhoto(url) {
   });
 }
 
-export async function loadHeadAsset(base = '/studio') {
+// maxDots: how many dots the studio's particle sim can use (its GPU tier): only that share of
+// the file is fetched (a phone: ~0.7 MB of the 2.1 MB)
+export async function loadHeadAsset(base = '/studio', maxDots = Infinity) {
   try {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     const [gltf, dotsBuf, photo] = await Promise.all([
       loader.loadAsync(`${base}/multi-head.glb`),
-      fetch(`${base}/multi-head-dots.bin`).then((r) => {
+      fetch(
+        `${base}/multi-head-dots-v2.bin`,
+        Number.isFinite(maxDots) ? { headers: { Range: `bytes=0-${32 + Math.ceil(maxDots) * 8 - 1}` } } : undefined
+      ).then((r) => {
         if (!r.ok) throw new Error(`dots ${r.status}`);
         return r.arrayBuffer();
       }),
-      loadPhoto(`${base}/multi-portrait.jpg`)
+      loadPhoto(`${base}/multi-portrait.webp`)
     ]);
     // Bake node quantization transform (KHR_mesh_quantization) back into model-space geometry
     gltf.scene.updateMatrixWorld(true);

@@ -185,7 +185,7 @@ export const ALBUMS = [
     id: 'lost-media',
     title: 'LOST MEDIA',
     year: '11.12.2026',
-    cover: '/release-cover.jpg',
+    cover: '/release-cover.webp',
     upcoming: true,
     listenUrl: 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
     note: 'Zapowiedź. Single „Red Alabaster (Intro)”, „Za każdym ra2em”, „Gdzie mój dom?”, „AK47” i „Power Up” już są.',

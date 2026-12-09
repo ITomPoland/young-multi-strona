@@ -1,5 +1,5 @@
 // =====================================================================
-// ROOM CALIBRATION: measured from public/hero-empty-room.jpg (960x640)
+// ROOM CALIBRATION: measured from public/hero-empty-room.webp (960x640)
 // =====================================================================
 // Measured with a grout-line fit on the photo:
 //  - back wall: 28 tile columns, px 210.75 -> 748.35 (pitch 19.2 px)

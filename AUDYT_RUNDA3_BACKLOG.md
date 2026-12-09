@@ -32,6 +32,13 @@
 - **R3-17** licznik bramki `TAPE = 1900`.
 - **R3-18** `og:url` na `/pl`.
 
+- **Optymalizacja assetów (10.12.2026):**
+  - kropki głowy w formacie MHD2 (`multi-head-dots-v2.bin`, normale oct8, 3.12 → 2.08 MB), pobierane przez Range według sprzętu: telefon ~0.65 MB, zintegrowane GPU ~1 MB, desktop ~1.84 MB (`scripts/head-dots-v2.mjs`, `prepare-head.mjs` zapisuje już MHD2);
+  - `.glb` / `.gltf` / `.bin` serwowane jako brotli przez worker (bliźniaki `.br` z `vite.config.js`, `run_worker_first` dla `/studio/*` i `/tv/*`): `multi-head.glb` 783 → 528 KB, modele TV ~3× mniejsze;
+  - portret, okładka singla i pusty pokój hero: JPEG → WebP q82 (−276 KB; `multi-portrait.jpg` zostaje tylko dla JSON-LD).
+  - **Po wdrożeniu do sprawdzenia na produkcji:** `curl -I -H "Accept-Encoding: br" https://youngmulti.itomdev.com/studio/multi-head.glb` → `content-encoding: br`.
+  - **Dalej możliwe:** wideo hero VP9/AV1 (~−0.4 MB przed bramką), KTX2 dla 2048 px (pamięć GPU na telefonach).
+
 **Dalej otwarte:** R3-03 (Worker dla Studio), R3-05, R3-06, R3-08, R3-10, R3-11, R3-13 … R3-29 (poza zrobionymi wyżej).
 
 Legenda źródeł: `[C]` Claude · `[G]` ChatGPT · `[Gm]` Gemini · `[TY]` Twoja uwaga. **Status „potwierdzone”** = sprawdzone w kodzie i/lub odtworzone w przeglądarce w tej sesji.

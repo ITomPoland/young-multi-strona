@@ -13,7 +13,7 @@ export const LATEST_RELEASE = {
   artistsLine: 'Young Multi, Jula',
   albumLine: 'Lost Media',
   producersLine: 'Kubi Producent, Marceli',
-  coverSrc: '/release-cover.jpg',
+  coverSrc: '/release-cover.webp',
   youtubeUrl: 'https://www.youtube.com/watch?v=KMQQtlTJvMo',
   smartLink: 'https://yfl.lnk.to/ZAKAZDYMRA2EM',
   platforms: [

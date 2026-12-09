@@ -695,7 +695,7 @@ export default function Studio({ state }) {
   const glassBottom = useRef(-1); // the glass's lowest point (head space): once the scan is past it, no reflection
   useEffect(() => {
     let live = true;
-    loadHeadAsset().then((a) => {
+    loadHeadAsset(undefined, simSize * simSize).then((a) => {
       if (!live) {
         a?.head?.dispose?.();
         a?.visor?.dispose?.();
@@ -709,7 +709,7 @@ export default function Studio({ state }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [simSize]);
 
   const parts = useMemo(() => {
     const head = makeHeadGeometry();

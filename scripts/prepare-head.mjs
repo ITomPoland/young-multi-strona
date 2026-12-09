@@ -6,10 +6,10 @@
 // 1. the SOLID head: the mesh simplified with meshoptimizer (it ships with three) to
 //    targetTriangles (default 150k), normals recomputed -> <outDir>/multi-head.glb
 // 2. the DOTS: points sampled on the FULL-resolution surface (area-weighted, seeded),
-//    with normals, so the dots keep every detail of the dreads -> <outDir>/multi-head-dots.bin
+//    with normals, so the dots keep every detail of the dreads -> <outDir>/multi-head-dots-v2.bin
 //    Denser on the head than on the shoulders: below SHOULDER_Y (model units) a triangle
 //    counts SHOULDER_WEIGHT of its area.
-//    format: "MHD1" | u32 count | f32 min[3] | f32 max[3] | count x (i16 pos[3], i16 nrm[3])
+//    format: "MHD2" | u32 count | f32 min[3] | f32 max[3] | count x (i16 pos[3], i8 oct[2])
 //
 // 3. the VISOR: Multi's Balenciaga shield as a clean glass mesh (the lens: the reflection is
 //    shown on it). Its outline is traced on the portrait (VISOR_TRACE, photo px; the model was
@@ -27,6 +27,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
+
+// a unit normal -> two int8 (octahedron encoding; decoded in src/story/studio/headAsset.js)
+function octEncode(x, y, z) {
+  const l1 = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1;
+  let u = x / l1;
+  let v = y / l1;
+  if (z < 0) {
+    const pu = (1 - Math.abs(v)) * (u >= 0 ? 1 : -1);
+    const pv = (1 - Math.abs(u)) * (v >= 0 ? 1 : -1);
+    u = pu;
+    v = pv;
+  }
+  return [Math.round(Math.max(-1, Math.min(1, u)) * 127), Math.round(Math.max(-1, Math.min(1, v)) * 127)];
+}
 
 const [, , inPath, outDir = 'public/studio', targetArg = '150000', dotsArg = '120000'] = process.argv;
 if (!inPath) {
@@ -499,21 +513,25 @@ for (let k = 0; k < DOTS; k++) {
   nl = Math.sqrt(nl) || 1;
   for (let d = 0; d < 3; d++) dotNrm[k * 3 + d] /= nl;
 }
-// quantise: positions to int16 inside the bounds, normals to int16 in [-1, 1]
+// quantise (MHD2, 8 B a dot): positions to int16 inside the bounds, the normal octahedron-
+// encoded into two int8 (~1 deg). The samples come out in random order, so any prefix of the
+// file is an even sample of the head: headAsset.js fetches only what its GPU tier simulates
 const db = bounds(dotPos);
-const head = Buffer.alloc(4 + 4 + 24);
-head.write('MHD1', 0, 'ascii');
-head.writeUInt32LE(DOTS, 4);
-[...db.min, ...db.max].forEach((v, i) => head.writeFloatLE(v, 8 + i * 4));
-const q = new Int16Array(DOTS * 6);
+const out = Buffer.alloc(32 + DOTS * 8);
+out.write('MHD2', 0, 'ascii');
+out.writeUInt32LE(DOTS, 4);
+[...db.min, ...db.max].forEach((v, i) => out.writeFloatLE(v, 8 + i * 4));
 for (let k = 0; k < DOTS; k++) {
+  const o = 32 + k * 8;
   for (let d = 0; d < 3; d++) {
     const span = db.max[d] - db.min[d] || 1;
-    q[k * 6 + d] = Math.round(((dotPos[k * 3 + d] - db.min[d]) / span) * 65535 - 32768);
-    q[k * 6 + 3 + d] = Math.round(Math.max(-1, Math.min(1, dotNrm[k * 3 + d])) * 32767);
+    out.writeInt16LE(Math.round(((dotPos[k * 3 + d] - db.min[d]) / span) * 65535 - 32768), o + d * 2);
   }
+  const [u, v] = octEncode(dotNrm[k * 3], dotNrm[k * 3 + 1], dotNrm[k * 3 + 2]);
+  out.writeInt8(u, o + 6);
+  out.writeInt8(v, o + 7);
 }
-const dotsPath = path.join(outDir, 'multi-head-dots.bin');
-fs.writeFileSync(dotsPath, Buffer.concat([head, Buffer.from(q.buffer)]));
+const dotsPath = path.join(outDir, 'multi-head-dots-v2.bin');
+fs.writeFileSync(dotsPath, out);
 console.log(`dots: ${DOTS.toLocaleString()} -> ${dotsPath} ${(fs.statSync(dotsPath).size / 1e6).toFixed(2)} MB`);
 console.log(`done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

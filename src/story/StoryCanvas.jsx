@@ -37,8 +37,8 @@ function useRawTexture(src) {
 }
 
 function World({ state }) {
-  const photo = useRawTexture('/hero-empty-room.jpg');
-  const cover = useRawTexture('/release-cover.jpg');
+  const photo = useRawTexture('/hero-empty-room.webp');
+  const cover = useRawTexture('/release-cover.webp');
   // textures are in (Suspense resolved): the hero frame can be shown
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(markStoryReady));

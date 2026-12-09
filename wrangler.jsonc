@@ -13,6 +13,7 @@
     // Non-asset document routes (/, /pl, /eng, /en, and 404s) fall through to worker/index.js
     // so /eng gets English HTML/OG/canonical on first byte and unknown paths return real HTTP 404.
     "not_found_handling": "none",
-    "run_worker_first": ["/", "/index.html"]
+    // (/studio/* and /tv/*: worker/index.js serves the models' brotli twins, see serveModel)
+    "run_worker_first": ["/", "/index.html", "/studio/*", "/tv/*"]
   }
 }
