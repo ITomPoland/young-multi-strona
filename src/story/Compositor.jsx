@@ -3,13 +3,14 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } from './hero/heroShaders';
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
-import { markHeroTypeReady, markHeroVideoReady, markStoryWarm } from './storyReady';
+import { markHeroTypeReady, markHeroVideoReady, markStoryWarm, isStoryReady, markWorldCompiled } from './storyReady';
 import { detectHdrFboType } from './fboType';
 import { waveState } from '../lib/waveState';
 import { updateSpatialAudio } from '../audio/spatialBridge';
 import { getSoundLevel } from '../audio/sound';
 import { isMenuModalOpen } from '../lib/modalState';
 import { isReducedMotion } from '../lib/reducedMotion';
+import { loadRawTexture } from '../lib/rawTexture';
 
 const _proj = new THREE.Matrix4();
 
@@ -402,7 +403,9 @@ export default function Compositor({ state }) {
   // ---------- video + poster ----------
   useEffect(() => {
     let disposed = false;
-    new THREE.TextureLoader().load('/hero-poster-stacked.jpg', (tex) => {
+    // (decoded off the main thread: lib/rawTexture)
+    loadRawTexture('/hero-poster-stacked.jpg').then((tex) => {
+      if (!tex) return;
       if (disposed) {
         tex.dispose();
         return;
@@ -622,7 +625,7 @@ export default function Compositor({ state }) {
     }
     const mediaTex = (videoReady && media.videoTex) || media.poster || media.fallback;
     if (videoReady) media.res.set(video.videoWidth, video.videoHeight);
-    else if (media.poster) media.res.set(media.poster.image.naturalWidth, media.poster.image.naturalHeight);
+    else if (media.poster) media.res.set(media.poster.image.naturalWidth || media.poster.image.width, media.poster.image.naturalHeight || media.poster.image.height);
 
     // --- under the boot nothing is seen, so no frame may compile a shader on this thread: the
     //     world and the passes are compiled in the background (KHR_parallel_shader_compile) as
@@ -655,6 +658,8 @@ export default function Compositor({ state }) {
         }
       }
       skipDraw = !BC.clean || n !== BC.n;
+      // the world is in and nothing was left to compile: the gate may open (storyReady)
+      if (!skipDraw && !BC.busy && isStoryReady()) markWorldCompiled();
     }
 
     // --- global smoothed audio level (for subtle shader reactivity across all scenes) ---
@@ -914,7 +919,17 @@ export default function Compositor({ state }) {
     // 3D Crystal Magnifying Loupe: active on desktop over the centered LOST MEDIA DVD Box stage
     // Automatically retracts near side HUD flanks, top header, bottom floating dock, or while dragging
     const wide = size.width / Math.max(size.height, 1) > 1.05;
+    // ...and only over the box itself (Studio: merchBoxRect), never over the empty stage beside
+    // it; opened, the booklet half swings out to the left
+    const box = s.merchBoxRect;
+    const boxOpen = s.dvdOpen ?? 0;
+    const overBox =
+      !box ||
+      (p.x > box[0] - box[2] * (1 + 2.1 * boxOpen) - 0.015 &&
+        p.x < box[0] + box[2] + 0.015 &&
+        Math.abs(p.y - box[1]) < box[3] + 0.015);
     const inStage =
+      overBox &&
       !s.touch &&
       studio &&
       !tvMode &&

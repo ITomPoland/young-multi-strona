@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomConfig';
 import { isReducedMotion } from '../../lib/reducedMotion';
+import { loadRawTexture } from '../../lib/rawTexture';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 
 // =====================================================================
@@ -30,19 +31,15 @@ function makeTex(canvas) {
   return tex;
 }
 
+// (decoded off the main thread: lib/rawTexture)
 function loadRawImageTex(url, onLoad) {
-  const im = new Image();
-  im.onload = () => {
-    const tex = new THREE.Texture(im);
-    tex.colorSpace = THREE.NoColorSpace;
+  loadRawTexture(url).then((tex) => {
+    if (!tex) return;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    onLoad(tex, im);
-  };
-  im.src = url;
-  return im;
+    onLoad(tex, tex.image);
+  });
 }
 
 function drawBarcode(ctx, x, y, w, h, color) {

@@ -9,12 +9,13 @@ import TileWall from './world/TileWall';
 import HeroTile from './world/HeroTile';
 import Motes from './world/Motes';
 import { ensureThreeState } from './storyThree';
-import { markStoryReady, onHeroPlay } from './storyReady';
+import { markStoryReady, onHeroPlay, whenGateOpen } from './storyReady';
 import { subscribeSeekTarget } from '../lib/tapeSeek';
 import AdaptiveQuality from './quality/AdaptiveQuality';
 import { DITHER_MIN_DPR } from './quality/qualityController';
 import PerfHud from './quality/PerfHud';
 import { PERF_ON } from './quality/gpuInfo';
+import { RawTextureLoader } from '../lib/rawTexture';
 
 // Progressive lazy loading of late 3D scenes (Tower covers, Studio 3.1MB dots + GLBs, TvRoom CRT)
 // so cold boot only fetches Hero + Single assets (<3.5 MB) and streams the rest after PLAY.
@@ -23,7 +24,8 @@ const Studio = React.lazy(() => import('./studio/Studio'));
 const TvRoom = React.lazy(() => import('./tv/TvRoom'));
 
 function useRawTexture(src) {
-  const tex = useLoader(THREE.TextureLoader, src);
+  // (decoded off the main thread: lib/rawTexture)
+  const tex = useLoader(RawTextureLoader, src);
   useMemo(() => {
     tex.colorSpace = THREE.NoColorSpace; // raw values, identical to the hero's WebGL sampling
     tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -122,12 +124,23 @@ function StoryCanvas({ storyVh, state, slotRef }) {
       }, ms);
       timers.push(id);
     };
+    // the scenes past the hero mount behind the sound gate while it waits for the pick (their
+    // setup, ~100-350 ms of main-thread work each, lands on a still screen, not on the hero's
+    // first seconds); a pick before they are in starts the same schedule from PLAY
+    let live = true;
+    whenGateOpen().then(() => {
+      if (!live) return;
+      schedule(150, 1);
+      schedule(700, 2);
+      schedule(1500, 3);
+    });
     const unsubHero = onHeroPlay(() => {
       schedule(350, 1);
       schedule(1350, 2);
       schedule(2500, 3);
     });
     return () => {
+      live = false;
       unsubSeek();
       unsubHero();
       timers.forEach((id) => clearTimeout(id));
@@ -139,6 +152,9 @@ function StoryCanvas({ storyVh, state, slotRef }) {
 
   const cleanupRef = useRef(null);
   const handleCreated = useCallback(({ gl }) => {
+    // production: no shader error checks. Reading the info logs waits for the GPU to finish
+    // linking, on this thread (getProgramInfoLog: 50-180 ms in the frames after PLAY)
+    gl.debug.checkShaderErrors = import.meta.env.DEV;
     const canvas = gl.domElement;
     const onLost = (e) => {
       e.preventDefault();

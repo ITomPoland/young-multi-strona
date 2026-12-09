@@ -6,6 +6,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import dracoJsUrl from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url';
 import dracoWasmUrl from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url';
 import labelUrl from '../../assets/NowafalaCover.avif?format=webp';
+import { loadRawTexture } from '../../lib/rawTexture';
 
 // =====================================================================
 // "O MNIE": the LOST MEDIA clinic (scripts/clinic/build-clinic.py, then pack.py), in head space
@@ -24,14 +25,12 @@ import labelUrl from '../../assets/NowafalaCover.avif?format=webp';
 let pending = null;
 const TIMEOUT_MS = 15000; // never hold the studio (and the preloader) hostage
 
-function tex(loader, url, repeat = false) {
-  return loader.loadAsync(url).then((t) => {
-    t.colorSpace = THREE.NoColorSpace; // raw values, like every other picture in the story
-    t.flipY = false; // glTF UVs
-    if (repeat) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.flipY = true;
-    }
+// raw values like every other picture in the story, decoded off the main thread (lib/rawTexture:
+// flipY is baked in at load: glTF UVs keep the picture as is; tiled and plain pictures flip)
+function tex(url, { repeat = false, flipY = repeat } = {}) {
+  return loadRawTexture(url, { flipY }).then((t) => {
+    if (!t) throw new Error(`missing ${url}`);
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     t.needsUpdate = true;
     return t;
@@ -65,21 +64,18 @@ export function loadClinicAsset(base = '/studio') {
       draco.setDecoderPath({ js: dracoJsUrl, wasm: dracoWasmUrl });
       const loader = new GLTFLoader();
       loader.setDRACOLoader(draco);
-      const tl = new THREE.TextureLoader();
       const [gltf, room, capsule, floorLight, concrete, padBuf, label] = await Promise.all([
         loader.loadAsync(`${base}/clinic/clinic.glb`),
-        tex(tl, `${base}/clinic/room.webp`),
-        tex(tl, `${base}/clinic/capsule.webp`),
-        tex(tl, `${base}/clinic/floor-light.webp`),
-        tex(tl, `${base}/clinic/concrete.webp`, true),
+        tex(`${base}/clinic/room.webp`),
+        tex(`${base}/clinic/capsule.webp`),
+        // (the floor's light texture is a plain picture of the slab, v up = to the back)
+        tex(`${base}/clinic/floor-light.webp`, { flipY: true }),
+        tex(`${base}/clinic/concrete.webp`, { repeat: true }),
         fetch(`${base}/pad-dots.bin`).then((r) => {
           if (!r.ok) throw new Error(`pad ${r.status}`);
           return r.arrayBuffer();
         }),
-        tex(tl, labelUrl).then((t) => {
-          t.flipY = true;
-          return t;
-        })
+        tex(labelUrl, { flipY: true })
       ]);
       draco.dispose();
       gltf.scene.updateMatrixWorld(true);
@@ -91,9 +87,6 @@ export function loadClinicAsset(base = '/studio') {
         geo[o.name] = g;
       });
       if (!geo.ClinicRoom || !geo.Capsule) throw new Error('clinic.glb: no room');
-      // (the floor's light texture is a plain picture of the slab, v up = to the back)
-      floorLight.flipY = true;
-      floorLight.needsUpdate = true;
       return { geo, tex: { room, capsule, floorLight, concrete }, label, pad: parsePad(padBuf) };
     } catch (e) {
       if (import.meta.env.DEV) console.info('[studio] clinic not available:', e.message);

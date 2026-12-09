@@ -792,6 +792,12 @@
 }
 
 /* ---------- the album scene: backdrop is the 3D cover (dithered), barrel tracklist ---------- */
+/* (focused itself on open so Space never hits CLOSE: no ring around the whole screen) */
+.album-scene:focus,
+.album-scene:focus-visible {
+  outline: none;
+}
+
 .album-scene {
   position: absolute;
   inset: 0;

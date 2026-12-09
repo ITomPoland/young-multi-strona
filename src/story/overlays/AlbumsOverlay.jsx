@@ -147,6 +147,10 @@ export default function AlbumsOverlay({ storyVh, state }) {
   const { t } = useLanguage();
   const [focus, setFocus] = useState(-1);
   const [near, setNear] = useState(0); // the album the camera is nearest (the lit row)
+  // the album a row click sent the camera to: the detail line (note + Tracklist) names it at
+  // once, not the albums the camera passes on the way (-1 = none, the camera's own album)
+  const [pending, setPending] = useState(-1);
+  const pendingRef = useRef(-1);
   const [open, setOpen] = useState(-1);
   const [fontsReady, setFontsReady] = useState(false);
   const openVh = useRef(0);
@@ -360,6 +364,9 @@ export default function AlbumsOverlay({ storyVh, state }) {
       settlingUntil.current = 0;
     }
     setOpen(i);
+    // (the camera settles onto this album now: no row-click target left to name)
+    pendingRef.current = -1;
+    setPending(-1);
   }, [focus, open, state, storyVh]);
 
   // never leave the page locked if the overlay goes away while open
@@ -371,14 +378,43 @@ export default function AlbumsOverlay({ storyVh, state }) {
   }, [state]);
 
   const canOpen = album && open < 0;
-  const goTo = useCallback((i) => glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH)), []);
+  const setTarget = useCallback((i) => {
+    pendingRef.current = i;
+    setPending(i);
+  }, []);
+  const goTo = useCallback(
+    (i) => {
+      setTarget(i);
+      glideTo(storyVhToScroll(FIRST_ALBUM_VH + i * ALBUM_STEP_VH), {
+        onComplete: () => {
+          if (pendingRef.current === i) setTarget(-1);
+        }
+      });
+    },
+    [setTarget]
+  );
+  // the visitor takes the scroll over mid-glide: the camera's own album names the detail again
+  useEffect(() => {
+    if (pending < 0) return undefined;
+    const drop = () => setTarget(-1);
+    const t = setTimeout(drop, 2600); // (a glide never lasts this long)
+    window.addEventListener('wheel', drop, { passive: true });
+    window.addEventListener('touchstart', drop, { passive: true });
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('wheel', drop);
+      window.removeEventListener('touchstart', drop);
+    };
+  }, [pending, setTarget]);
   const handleSelect = useCallback((i, e) => (i === focus ? openAlbum(i, e) : goTo(i)), [focus, openAlbum, goTo]);
   // the album's own colour (read from its cover by the Tower), for its accents
   const tintOf = (i) => {
     const c = state.current.albumColors?.[i];
     return c ? cssColor(c) : undefined;
   };
-  const detailIdx = near;
+  const detailIdx = pending >= 0 ? pending : near;
+  const detailRef = useRef(detailIdx);
+  detailRef.current = detailIdx;
 
   return (
     <>
@@ -410,28 +446,27 @@ export default function AlbumsOverlay({ storyVh, state }) {
               />
             ))}
           </ol>
-          {/* always takes its room (two lines), so nothing above it moves when it changes */}
+          {/* always takes its room (two lines), so nothing above it moves when it changes.
+              One line at a time (no exit animation): a line on its way out kept its album and
+              its Tracklist opened that one, not the album named in the list */}
           <div className="story-albums-detail">
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={ALBUMS[detailIdx].id}
-                className="story-albums-detail-in"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            <motion.div
+              key={ALBUMS[detailIdx].id}
+              className="story-albums-detail-in"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <p className="story-albums-note">{t.albums.notes[ALBUMS[detailIdx].id] || ALBUMS[detailIdx].note}</p>
+              <button
+                type="button"
+                className="story-albums-open"
+                onClick={(e) => openAlbum(detailRef.current, e)}
               >
-                <p className="story-albums-note">{t.albums.notes[ALBUMS[detailIdx].id] || ALBUMS[detailIdx].note}</p>
-                <button
-                  type="button"
-                  className="story-albums-open"
-                  onClick={(e) => openAlbum(detailIdx, e)}
-                >
-                  {ALBUMS[detailIdx].upcoming ? t.albums.playTape : t.albums.tracklist}
-                  <span aria-hidden="true"> ↗</span>
-                </button>
-              </motion.div>
-            </AnimatePresence>
+                {ALBUMS[detailIdx].upcoming ? t.albums.playTape : t.albums.tracklist}
+                <span aria-hidden="true"> ↗</span>
+              </button>
+            </motion.div>
           </div>
         </div>
 

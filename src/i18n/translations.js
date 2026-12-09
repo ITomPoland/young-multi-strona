@@ -153,7 +153,7 @@ export const TRANSLATIONS = {
       teletext: {
         title: 'KONTAKT',
         bookingHead: 'BOOKING · KONCERTY',
-        bookingHeadShort: 'BOOKING·KONCERTY',
+        bookingHeadShort: 'BOOKING·KONC.',
         bizHead: 'BIZNES · WSPÓŁPRACE',
         bizHeadShort: 'BIZNES·WSPÓŁPR.',
         copyBtn: '[KOPIUJ]',

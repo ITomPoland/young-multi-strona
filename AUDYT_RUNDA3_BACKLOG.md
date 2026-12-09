@@ -12,6 +12,28 @@
 
 **Wniosek:** kreatywność jest na poziomie SOTD/SOTM we wszystkich trzech audytach. Wynik ciągnie w dół **Usability (6.3–7.1)**: jeden błąd w albumach, ciężki start, drobne tarcia mobile i a11y. Cel po domknięciu P0+P1: **~7.85–7.95** (mocny SOTD, pewny DEV Award).
 
+### STATUS (10.12.2026)
+
+**Zrobione (zweryfikowane na lokalnym buildzie, Playwright + Chrome):**
+- **R3-01** zły album: panel bez `mode="wait"`, „Tracklista” czyta indeks w chwili kliknięcia, klik w wiersz zapamiętuje album docelowy na czas przelotu. Repro A 8/8 OK, w trakcie przelotu panel od razu pokazuje i otwiera cel.
+- **R3-02** napis hero: za sylwetką wyśrodkowany w pionie i na pełnej szerokości, gdy wysokość pozwala; przed sylwetką (`isTextFront`, też telefon w poziomie) na dole nad cue. Sprawdzone na 1024×768, 1100×1000, 1280×1024, 1366×1024, 1440×900, 2560×1080, 844×390, 390×844.
+- **R3-03 (częściowo)** lagi po wejściu:
+  1. tekstury (portret, klinika, TV, DVD, okładki, hero) dekodowane poza głównym wątkiem (`src/lib/rawTexture.js`, `createImageBitmap`): `texSubImage2D` 329 → ~80 ms;
+  2. bramka dźwięku czeka, aż shadery sceny hero skompilują się pod preloaderem (`worldCompiled`): znika ~0.5 s przycięć zaraz po PLAY, bramka ~0.45 s później;
+  3. Wieża kompiluje shadery i wysyła okładki do GPU w tle (`compileAsync`), zanim kamera dojedzie;
+  4. późne sceny (Wieża, Studio, TV) montują się już za bramką, gdy ktoś wybiera dźwięk;
+  5. produkcja bez `checkShaderErrors`.
+  - **Wynik:** kliknięcie po 2.5 s na bramce daje **0 przycięć po PLAY** (maks. klatka 35 ms, było 333 ms). Kliknięcie natychmiast daje 111/68/366/75 ms (było 534/157/139/374/99).
+  - **Zostaje:** ~350 ms czystego JS w Studio (losowanie kształtów `aboutShapes.makeShapes` + `packHeadParticles`), które przy natychmiastowym kliknięciu trafia ~1.2 s po PLAY. Następny krok: przenieść to do Web Workera (albo pociąć na klatki).
+- **R3-04** Space nie zamyka albumu (fokus na dialogu, pierwszy Tab na „Zamknij”).
+- **R3-07** jeden whoosh przy zamknięciu albumu (deduplikacja w `engine.js`).
+- **R3-09** teletekst mobile: `BOOKING·KONC.` + `KOPIUJ` od kolumny 18.
+- **R3-12** lupa tylko nad pudełkiem (po otwarciu też nad książeczką): `Studio.jsx` (`merchBoxRect`) + `Compositor.jsx`.
+- **R3-17** licznik bramki `TAPE = 1900`.
+- **R3-18** `og:url` na `/pl`.
+
+**Dalej otwarte:** R3-03 (Worker dla Studio), R3-05, R3-06, R3-08, R3-10, R3-11, R3-13 … R3-29 (poza zrobionymi wyżej).
+
 Legenda źródeł: `[C]` Claude · `[G]` ChatGPT · `[Gm]` Gemini · `[TY]` Twoja uwaga. **Status „potwierdzone”** = sprawdzone w kodzie i/lub odtworzone w przeglądarce w tej sesji.
 
 ---

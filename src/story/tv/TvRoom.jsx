@@ -3,6 +3,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { isReducedMotion } from '../../lib/reducedMotion';
+import { loadRawTexture } from '../../lib/rawTexture';
 import { soundCue } from '../../audio/sound';
 import { createTeletext } from './teletext';
 import { ECHO } from '../story.config';
@@ -416,8 +417,8 @@ export default function TvRoom({ state }) {
       t.needsUpdate = true;
       return t;
     };
-    const texLoader = new THREE.TextureLoader();
-    const tex = (f) => new Promise((ok) => texLoader.load(`/tv/textures/${f}`, (t) => ok(raw(t, true)), undefined, () => ok(null)));
+    // (decoded off the main thread: lib/rawTexture; flipped like the old TextureLoader default)
+    const tex = (f) => loadRawTexture(`/tv/textures/${f}`).then((t) => raw(t, true));
     const gltf = new GLTFLoader();
     const model = (f, tint, bright, cut) =>
       gltf.loadAsync(f).then((g) => {

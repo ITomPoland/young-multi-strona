@@ -7,6 +7,7 @@ import {
   markHeroTypeReady,
   markHeroVideoReady,
   markStoryReady,
+  markWorldCompiled,
   markStoryWarm,
   markTvWarm,
   onHeroPlay
@@ -49,6 +50,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
   useEffect(() => {
     if (webgl) return;
     markStoryReady();
+    markWorldCompiled();
     markStoryWarm();
     markTvWarm();
     markHeroTypeReady();

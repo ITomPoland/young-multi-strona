@@ -7,10 +7,12 @@
 //     looked uneven: YOUNG's Y opens wide at the top, MULTI's M stands square, so equal
 //     ink widths read as MULTI being the wider word); portrait: the same span
 //   - between the two words (ink to ink): one gutter
-//   - landscape: the pair is as big as the frame allows from the header row down: YOUNG's
-//     top is level with the header's logo mark (and SHOP / the menu), the pair ends above
-//     the fan banner
-//   - portrait / phones: full width, low over Multi's body, kept inside the safe area
+//   - behind Multi (landscape): the pair is as big as the frame allows (full width when the
+//     height lets it), centred in the room between the header row (the logo mark's top) and
+//     the bottom of the safe area; on 16:9 / 16:10 it fills that room, so YOUNG's top stays
+//     level with the logo mark
+//   - in front of Multi (portrait, phones held either way): low over his body, above the
+//     scroll cue, kept inside the safe area
 
 import { readGrid, colX, spanW } from '../../lib/gridMetrics';
 import { inkBox, fitToWidth } from '../../lib/inkMetrics';
@@ -58,9 +60,28 @@ export function renderTypographyCanvas(width, height, grid = readGrid()) {
     return { sY, sM, fy, fm, h: fy * (Y.asc + Y.desc) + g + fm * (M.asc + M.desc) };
   };
 
+  // the same test as the compositor's layer order (isTextFront): type in front of Multi sits
+  // low over his body, type behind him stands in the middle of the frame
+  const front = isTextFront(width, height);
   let lock;
   let top;
-  if (aspect < TEXT_FRONT_MAX_ASPECT) {
+  if (front && aspect >= TEXT_FRONT_MAX_ASPECT) {
+    // a phone turned sideways: in front of Multi, so low over his body like on a phone held
+    // upright, above the scroll cue, as wide as the short frame allows (never under the header)
+    const cue = document.querySelector('.tt-hero-bar')?.getBoundingClientRect().height || 28;
+    const floor = grid.bottom - cue - g;
+    const cap = Math.min(floor - grid.top, height * 0.46);
+    for (let s = n - (n % 2); s >= 2 && !lock; s -= 2) {
+      const p = pair(s, Math.max(2, s - 2));
+      if (p.h <= cap) lock = p;
+    }
+    if (!lock) {
+      const p = pair(2, 2);
+      const k = (cap - g) / (p.h - g);
+      lock = { ...p, fy: p.fy * k, fm: p.fm * k, h: cap, k };
+    }
+    top = Math.max(floor - lock.h, grid.top);
+  } else if (front) {
     // === STACKED POSTER LOCKUP (phones, tablets in portrait): over Multi's body ===
     // (his face is in the upper third on portrait crops); never taller than ~30% of the screen
     lock = pair(n, n);
@@ -90,8 +111,10 @@ export function renderTypographyCanvas(width, height, grid = readGrid()) {
       const k = (roomH - g) / (p.h - g);
       lock = { ...p, fy: p.fy * k, fm: p.fm * k, h: roomH, k };
     }
-    // YOUNG's cap line on the header row; what is left over goes below MULTI
-    top = top0;
+    // in the middle of the room the frame leaves: on 16:9 / 16:10 the pair fills it, so YOUNG's
+    // cap line still sits on the header row; near-square screens no longer leave the bottom
+    // half empty (what is left over is split above and below)
+    top = top0 + Math.max(0, roomH - lock.h) * 0.5;
   }
 
   // screen px -> canvas px. The words are fitted again at the size they are drawn in the

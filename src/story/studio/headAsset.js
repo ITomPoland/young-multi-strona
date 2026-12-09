@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadRawTexture } from '../../lib/rawTexture';
 
 const IDENTITY = new THREE.Matrix4();
 
@@ -59,20 +60,16 @@ function parseDots(buf) {
   return g;
 }
 
+// (raw values like every other picture in the story, decoded off the main thread: the 2000 px
+// portrait was a ~100 ms+ synchronous decode in the frame that uploaded it; no photo: the head
+// keeps its plain shading)
 function loadPhoto(url) {
-  return new Promise((resolve) => {
-    new THREE.TextureLoader().load(
-      url,
-      (t) => {
-        t.colorSpace = THREE.NoColorSpace; // raw values, like every other picture in the story
-        t.minFilter = THREE.LinearMipmapLinearFilter;
-        t.magFilter = THREE.LinearFilter;
-        t.anisotropy = 8;
-        resolve(t);
-      },
-      undefined,
-      () => resolve(null) // no photo: the head keeps its plain shading
-    );
+  return loadRawTexture(url).then((t) => {
+    if (!t) return null;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.anisotropy = 8;
+    return t;
   });
 }
 

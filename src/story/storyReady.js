@@ -23,12 +23,22 @@ function deferred(name) {
 }
 
 const world = deferred('world'); // hero empty-room + release cover textures
+// the hero world's shaders compiled in the background under the boot: a click on the gate the
+// moment it shows used to land their synchronous link on the first frames after PLAY (~0.5 s)
+const worldCompiled = deferred('worldCompiled');
+// the sound gate is up: the visitor reads it (a second or more), the distant scenes start to
+// mount behind it (StoryCanvas) instead of on the hero's first seconds
+const gateOpen = deferred('gateOpen');
 const studioWarm = deferred('studioWarm'); // World + Tower + Studio + Dust shaders compiled & textures uploaded
 const tvWarm = deferred('tvWarm'); // TvRoom glTF models/textures loaded, compiled & drawn off-screen
 const heroType = deferred('heroType'); // YOUNG MULTI typography canvas drawn with loaded fonts
 const heroVideo = deferred('heroVideo'); // hero-stacked.mp4 first frame decoded (or fallback)
 
 export const markStoryReady = () => world.mark();
+export const isStoryReady = () => world.isDone();
+export const markWorldCompiled = () => worldCompiled.mark();
+export const markGateOpen = () => gateOpen.mark();
+export const whenGateOpen = () => gateOpen.promise;
 export const markStoryWarm = () => studioWarm.mark();
 export const markTvWarm = () => tvWarm.mark();
 export const markHeroTypeReady = () => heroType.mark();
@@ -60,6 +70,7 @@ export function whenAppReady(timeoutMs = 4500) {
   ]);
   const all = Promise.all([
     world.promise,
+    worldCompiled.promise,
     heroType.promise,
     videoOrTimeout
   ]);

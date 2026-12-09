@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getLoadProgress, whenAppReady, playHero } from '../../story/storyReady';
+import { getLoadProgress, whenAppReady, playHero, markGateOpen } from '../../story/storyReady';
 import { lockScroll, unlockScroll } from '../../lib/scrollLock';
 import { prefetchEngine } from '../../audio/sound';
 
@@ -70,6 +70,7 @@ function Preloader({ onComplete }) {
       };
       if (window.__boot) {
         prefetchEngine(); // (the sound engine's chunk, while the gate waits for the pick)
+        markGateOpen(); // (the distant scenes start to mount behind the gate: StoryCanvas)
         window.__boot.ready(onPlay);
       } else onPlay();
     });

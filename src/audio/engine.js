@@ -715,6 +715,9 @@ export function cue(type, d = {}) {
       setFxEvent('menu', d.open);
       break;
     case 'album':
+      // (closing is cued twice: at once by the overlay, then by the scene as it unmounts after
+      // its exit: one whoosh only)
+      if (E.albumOpen === Boolean(d.open)) break;
       E.albumOpen = Boolean(d.open);
       if (!E.albumOpen) E.selectedTrack = null;
       play('deep-whoosh', {

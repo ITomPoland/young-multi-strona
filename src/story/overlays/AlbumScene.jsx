@@ -317,7 +317,9 @@ export default function AlbumScene({ album, tint, storyState, onClose }) {
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('keydown', onKey);
-    closeRef.current?.focus({ preventScroll: true });
+    // focus the dialog itself, not CLOSE: Space (to scroll, to play) must not close it; the
+    // first Tab goes to CLOSE
+    (el || closeRef.current)?.focus({ preventScroll: true });
     return () => {
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('touchstart', onTouchStart);
@@ -334,6 +336,7 @@ export default function AlbumScene({ album, tint, storyState, onClose }) {
       className={`album-scene${album.upcoming ? ' is-upcoming' : ''}`}
       style={{ '--album-tint': tint }}
       data-lenis-prevent
+      tabIndex={-1}
       role="dialog"
       aria-modal={menuOpen ? undefined : 'true'}
       aria-hidden={menuOpen ? 'true' : undefined}

@@ -1196,6 +1196,9 @@ export default function Studio({ state }) {
       const boxWorldY = SHOWROOM_FLOOR_Y - 0.20;
       const merchVisH = finalDist * 2 * merchTan;
       s.merchBoxFrac = 7.35 / merchVisH; // the box's height as a share of the view (MerchBackdropType)
+      // the closed box on screen, for the loupe (Compositor): centre x, centre y (0 = bottom),
+      // half width, half height, in screen fractions
+      s.merchBoxRect = [0.5, 1 - merchCy, (5.6 / (merchVisH * Math.max(aspect, 0.35))) * 0.5, s.merchBoxFrac * 0.5];
       const merchNdcY = 1 - merchCy * 2;
       const dockOffset = merchNdcY * (merchVisH * 0.5);
       const orbX = (-p.sx * (1.05 * wide + 0.35 * (1 - wide)) + Math.sin(time * 0.34) * 0.08) * settleOrb;

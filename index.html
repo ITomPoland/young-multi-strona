@@ -42,7 +42,7 @@
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="profile" />
   <meta property="og:site_name" content="Young Multi" />
-  <meta property="og:url" content="https://youngmulti.itomdev.com/" />
+  <meta property="og:url" content="https://youngmulti.itomdev.com/pl" />
   <meta property="og:title" content="Young Multi – fanowski koncept strony" />
   <meta property="og:description"
     content="Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt. Interaktywna podróż przez świat Young Multi." />
@@ -292,8 +292,8 @@
     var ctx = cv.getContext('2d');
     var modeEl = root.querySelector('.boot-mode');
     var countEl = root.querySelector('.boot-counter');
-    // the tape's end = the story's length in vh (story.config STORY_SCROLL_VH): 1 vh = 1 s
-    var TAPE = 1940;
+    // the tape's end = where the live tape ends (story.config ECHO.loop, lib/tapeClock TAPE_END): 1 vh = 1 s
+    var TAPE = 1900;
     // the WebGL dither's cell: max(2.2, 2.7 * dpr) device px (heroShaders) = ~2.7 CSS px
     var dpr = window.devicePixelRatio || 1;
     var CELL = Math.max(2.2, 2.7 * dpr) / dpr;
