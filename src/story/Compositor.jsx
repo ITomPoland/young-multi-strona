@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG } from './hero/heroShaders';
+import { FULLSCREEN_VERT, TRAIL_FRAG, COMPOSITE_FRAG, DUST_VERT, DUST_FRAG, GLOWMAX_REDUCE_FRAG, GLOWMAX_DILATE_FRAG } from './hero/heroShaders';
 import { isTextFront, renderTypographyCanvas } from './hero/typography';
 import { markHeroTypeReady, markHeroVideoReady, markStoryWarm, isStoryReady, markWorldCompiled } from './storyReady';
 import { detectHdrFboType } from './fboType';
@@ -12,6 +12,7 @@ import { isMenuModalOpen } from '../lib/modalState';
 import { isReducedMotion } from '../lib/reducedMotion';
 import { loadRawTexture } from '../lib/rawTexture';
 import { DITHER_CELL } from '../lib/ditherCell';
+import { getGpuTimer } from './quality/gpuTimer';
 
 const _proj = new THREE.Matrix4();
 
@@ -58,9 +59,26 @@ async function warmUp(gl, scene, camera, studio, dustScene, fboType, lensU, fall
   } catch {
     /* compiled synchronously on the first draw below */
   }
+  // Textures first, one a frame (the big photos in strips), so the warm draws below find them
+  // all on the GPU already: drawn first, the studio uploaded ~16 MB of images in one frame
+  // (a 0.4-0.8 s freeze of the live hero).
+  await nextFrame();
+  const early = new Set();
+  collectTextures(scene, early);
+  collectTextures(studio, early);
+  for (const t of early) {
+    if (!textureReady(gl, t)) continue;
+    if (canStrip(gl, t)) {
+      const job = stripBegin(gl, t);
+      while (_stripJobs.has(job)) {
+        await nextFrame();
+        stripStep(gl, job, STRIP_ROWS);
+      }
+    } else gl.initTexture(t);
+    await nextFrame();
+  }
   // Spread the tiny 64x64 warm draws and texture uploads across frames so background warm-up
   // never causes a main-thread hitch after the Hero is already live.
-  await nextFrame();
   const draws = [
     [scene, camera, false],
     [studio, _warmCam, true],
@@ -93,6 +111,73 @@ async function warmUp(gl, scene, camera, studio, dustScene, fboType, lensU, fall
       }
     }
   }
+}
+
+// A big photo (an ImageBitmap of 1-4 Mpx) sent to the GPU whole blocks the main thread for
+// 60-100 ms on a 2-core laptop; sent as horizontal strips of the same bitmap it is a few ms a
+// strip (and less in all). The texture is allocated by three itself (same format, same
+// parameters), its level 0 filled strip by strip, then its mip chain built once, exactly as
+// three's own upload does it: the same texels, only spread over frames. Until a texture's last
+// strip is in, nothing may sample it: flushStrips() finishes them all at once before any real
+// frame of the studio (the only scene whose textures are big enough to be cut).
+const STRIP_MIN_PX = 1024 * 1024;
+const STRIP_ROWS = 256;
+const _stripJobs = new Set();
+function canStrip(gl, t) {
+  const img = t.image;
+  const max = gl.capabilities.maxTextureSize;
+  return (
+    gl.capabilities.isWebGL2 &&
+    typeof ImageBitmap !== 'undefined' &&
+    img instanceof ImageBitmap &&
+    !t.isDataTexture &&
+    !t.isCompressedTexture &&
+    !t.isVideoTexture &&
+    t.mipmaps.length === 0 &&
+    t.format === THREE.RGBAFormat &&
+    t.type === THREE.UnsignedByteType &&
+    img.width * img.height >= STRIP_MIN_PX &&
+    img.width <= max &&
+    img.height <= max
+  );
+}
+function stripBegin(gl, t) {
+  // allocation only: three skips the pixel upload of a source whose data is not ready
+  t.source.dataReady = false;
+  try {
+    gl.initTexture(t);
+  } finally {
+    t.source.dataReady = true;
+  }
+  const job = { t, y: 0, version: t.source.version };
+  _stripJobs.add(job);
+  return job;
+}
+function stripStep(gl, job, rows) {
+  const { t } = job;
+  const img = t.image;
+  const props = gl.properties.get(t);
+  // re-uploaded or freed meanwhile (needsUpdate, dispose): three owns it again
+  if (!props.__webglTexture || t.source.version !== job.version || !(img instanceof ImageBitmap)) {
+    _stripJobs.delete(job);
+    return;
+  }
+  const g = gl.getContext();
+  const st = gl.state;
+  st.bindTexture(g.TEXTURE_2D, props.__webglTexture, g.TEXTURE0);
+  st.pixelStorei(g.UNPACK_ALIGNMENT, t.unpackAlignment);
+  const h = Math.min(rows, img.height - job.y);
+  g.pixelStorei(g.UNPACK_SKIP_ROWS, job.y);
+  st.texSubImage2D(g.TEXTURE_2D, 0, 0, job.y, img.width, h, g.RGBA, g.UNSIGNED_BYTE, img);
+  g.pixelStorei(g.UNPACK_SKIP_ROWS, 0);
+  job.y += h;
+  if (job.y >= img.height) {
+    if (t.generateMipmaps && t.mipmapsAutoUpdate !== false) g.generateMipmap(g.TEXTURE_2D);
+    _stripJobs.delete(job);
+  }
+}
+function flushStrips(gl) {
+  for (const job of [..._stripJobs]) while (_stripJobs.has(job)) stripStep(gl, job, Infinity);
 }
 
 // Shaders are compiled up front (warmUp), but a texture only reaches the GPU on the first frame
@@ -215,6 +300,8 @@ export default function Compositor({ state }) {
   const { gl, scene, camera, size } = useThree();
   const supportsDust = gl.capabilities.maxVertexTextures > 0;
   const fboType = useMemo(() => detectHdrFboType(gl), [gl]);
+  // (the room's cells need a 32-bit float target to hold the palette's exact values)
+  const cellPreOn = useMemo(() => gl.capabilities.isWebGL2 && gl.extensions.has('EXT_color_buffer_float'), [gl]);
 
   // ---------- render targets ----------
   const targets = useMemo(() => {
@@ -273,7 +360,15 @@ export default function Compositor({ state }) {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter
     });
-    return { sceneRT, dustRT, trailA, trailB, trailInit, worldRT, heroRT, heroWideRT };
+    // the glow's map (heroShaders: GLOWMAX_*): 1/8 of the scene, the scene's own float format
+    const glowOpts = { type: fboType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    // the room's cells: one texel per dither cell, 32-bit float (the palette's exact values)
+    const cellRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    const glowH = new THREE.WebGLRenderTarget(1, 1, glowOpts); // 1/2 (the first step)
+    const glowQ = new THREE.WebGLRenderTarget(1, 1, glowOpts); // 1/4
+    const glowA = new THREE.WebGLRenderTarget(1, 1, glowOpts);
+    const glowB = new THREE.WebGLRenderTarget(1, 1, glowOpts);
+    return { sceneRT, dustRT, trailA, trailB, trailInit, worldRT, heroRT, heroWideRT, glowH, glowQ, glowA, glowB, cellRT };
   }, [fboType]);
 
   // the studio's lens samples this
@@ -357,9 +452,65 @@ export default function Compositor({ state }) {
         uTileHover: { value: new THREE.Vector3(0.5, 0.5, 0) },
         uCellK: { value: 1 },
         uCellCss: { value: DITHER_CELL },
-        uChargePos: { value: new THREE.Vector3(0.5, 0.5, 0) }
+        uChargePos: { value: new THREE.Vector3(0.5, 0.5, 0) },
+        tGlowMax: { value: media.fallback },
+        uGlowMaxOn: { value: 0 },
+        tCell: { value: media.fallback },
+        uCellPre: { value: 0 }
       }
     });
+    // the room's cells (heroShaders: tCell): the composite itself, one fragment per dither
+    // cell, sharing the composite's uniforms (the very same values, set once per frame)
+    const cellMat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: COMPOSITE_FRAG,
+      defines: { CELL_PREPASS: '' },
+      depthTest: false,
+      depthWrite: false,
+      uniforms: compMat.uniforms
+    });
+    const cellScene = new THREE.Scene();
+    const cellQuad = new THREE.Mesh(quadGeo, cellMat);
+    cellQuad.frustumCulled = false;
+    cellScene.add(cellQuad);
+
+    // the glow's map: reduce (2x2, three times: 8x8 blocks), then spread across and down
+    const glowReduceMat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: GLOWMAX_REDUCE_FRAG,
+      defines: { BLOCK: 2, FIRST: 'true' },
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { tSrc: { value: targets.sceneRT.texture } }
+    });
+    const glowReduce2Mat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: GLOWMAX_REDUCE_FRAG,
+      defines: { BLOCK: 2, FIRST: 'false' },
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { tSrc: { value: targets.glowQ.texture } }
+    });
+    const glowDilateMat = new THREE.ShaderMaterial({
+      vertexShader: FULLSCREEN_VERT,
+      fragmentShader: GLOWMAX_DILATE_FRAG,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { tSrc: { value: targets.glowA.texture }, uDir: { value: new THREE.Vector2(1, 0) }, uRadius: { value: 1 } }
+    });
+    const glowReduceScene = new THREE.Scene();
+    const glowReduceQuad = new THREE.Mesh(quadGeo, glowReduceMat);
+    glowReduceQuad.frustumCulled = false;
+    glowReduceScene.add(glowReduceQuad);
+    const glowReduce2Scene = new THREE.Scene();
+    const glowReduce2Quad = new THREE.Mesh(quadGeo, glowReduce2Mat);
+    glowReduce2Quad.frustumCulled = false;
+    glowReduce2Scene.add(glowReduce2Quad);
+    const glowDilateScene = new THREE.Scene();
+    const glowDilateQuad = new THREE.Mesh(quadGeo, glowDilateMat);
+    glowDilateQuad.frustumCulled = false;
+    glowDilateScene.add(glowDilateQuad);
+
     const compScene = new THREE.Scene();
     const compQuad = new THREE.Mesh(quadGeo, compMat);
     compQuad.frustumCulled = false;
@@ -393,7 +544,7 @@ export default function Compositor({ state }) {
     dustWall.renderOrder = 10; // after the wall
     dustWall.visible = false;
 
-    return { quadGeo, orthoCam, trailMat, trailScene, compMat, compScene, dustGeo, dustUniforms, dustOverlay, dustScene, dustWall };
+    return { quadGeo, orthoCam, trailMat, trailScene, compMat, compScene, dustGeo, dustUniforms, dustOverlay, dustScene, dustWall, glowReduceMat, glowReduce2Mat, glowDilateMat, glowReduceScene, glowReduce2Scene, glowDilateScene, cellMat, cellScene };
   }, [targets, media]);
 
   // the settled dust lives in the 3D world, on the wall
@@ -561,6 +712,15 @@ export default function Compositor({ state }) {
       targets.worldRT.dispose();
       targets.heroRT.dispose();
       targets.heroWideRT.dispose();
+      targets.glowH.dispose();
+      targets.cellRT.dispose();
+      passes.cellMat.dispose();
+      targets.glowQ.dispose();
+      targets.glowA.dispose();
+      passes.glowReduce2Mat.dispose();
+      targets.glowB.dispose();
+      passes.glowReduceMat.dispose();
+      passes.glowDilateMat.dispose();
       passes.trailMat.dispose();
       passes.compMat.dispose();
       passes.dustOverlay.material.dispose();
@@ -582,12 +742,16 @@ export default function Compositor({ state }) {
   // clicks in here, live, as Multi starts to move: the preloader's rhythm runs on into the hero.
   const handoff = useRef({ fromBoot: typeof window !== 'undefined' && !!window.__boot, t0: -1, frames: 0, cut: false });
   const loupeStr = useRef(0);
+  const videoWatch = useRef({ t: -1, since: 0, kicks: 0 });
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
   const bootCompile = useRef({ busy: false, clean: false, n: -1 });
+  // ?perf (dev): GPU time per pass (quality/gpuTimer.js); null otherwise
+  const gt = useMemo(() => getGpuTimer(gl), [gl]);
 
   useFrame((frame, delta) => {
     const s = state.current;
+    gt?.frameStart();
     if (!s.active) return;
 
     gl.getDrawingBufferSize(buf);
@@ -635,8 +799,31 @@ export default function Compositor({ state }) {
       } else if (video.paused && videoReady) {
         video.play().catch(() => {});
       }
+      // THE WATCHDOG. Playing, but its clock stands: Chrome lets go of a long-paused video's
+      // decoder (it sits paused from the end of the hero to the TV), and on an Intel HD 520 the
+      // resume sometimes never came: readyState stuck at 2, Multi frozen for many seconds
+      // (?perf logs: +0 s, 0 frames decoded, the whole file buffered). A seek to where it
+      // stands restarts the pipeline; it is only ever done to a video that is not moving.
+      const VW = videoWatch.current;
+      const nowMs = performance.now();
+      if (s.heroStart && !reduce && tr <= 0.48 && !video.paused && !video.seeking && !document.hidden && videoReady) {
+        if (video.currentTime !== VW.t) {
+          VW.t = video.currentTime;
+          VW.since = nowMs;
+        } else if (nowMs - VW.since > 400) {
+          video.currentTime = VW.t; // (= where it stands: the seek itself is the kick)
+          VW.since = nowMs;
+          VW.kicks++;
+          if (import.meta.env.DEV) s.videoKicks = VW.kicks;
+        }
+      } else {
+        VW.t = video.currentTime;
+        VW.since = nowMs;
+      }
     }
     const mediaTex = (videoReady && media.videoTex) || media.poster || media.fallback;
+    // (?perf: the beacon reads how often the video's texture really took a new frame)
+    if (import.meta.env.DEV) s.videoTexVer = media.videoTex?.version ?? 0;
     if (videoReady) media.res.set(video.videoWidth, video.videoHeight);
     else if (media.poster) media.res.set(media.poster.image.naturalWidth || media.poster.image.width, media.poster.image.naturalHeight || media.poster.image.height);
 
@@ -658,6 +845,11 @@ export default function Compositor({ state }) {
           const rounds = [gl.compileAsync(scene, camera), gl.compileAsync(passes.trailScene, passes.orthoCam)];
           gl.setRenderTarget(null);
           rounds.push(gl.compileAsync(passes.compScene, passes.orthoCam));
+          gl.setRenderTarget(targets.glowA);
+          rounds.push(gl.compileAsync(passes.glowReduceScene, passes.orthoCam), gl.compileAsync(passes.glowReduce2Scene, passes.orthoCam), gl.compileAsync(passes.glowDilateScene, passes.orthoCam));
+          gl.setRenderTarget(targets.cellRT);
+          rounds.push(gl.compileAsync(passes.cellScene, passes.orthoCam));
+          gl.setRenderTarget(null);
           gl.setRenderTarget(prev);
           Promise.all(rounds)
             .catch(() => {})
@@ -756,8 +948,10 @@ export default function Compositor({ state }) {
       tu.u_dt.value = dtB;
       tu.u_time.value = time;
       tu.u_charge.value = heroOn ? p.charge : 0;
+      gt?.begin('trail');
       gl.setRenderTarget(ts.write);
       gl.render(passes.trailScene, passes.orthoCam);
+      gt?.end();
       const done = ts.write;
       ts.write = done === targets.trailA ? targets.trailB : targets.trailA;
       ts.read = done;
@@ -775,6 +969,7 @@ export default function Compositor({ state }) {
     // (the settled dust is part of the world)
     passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
 
+    if (_stripJobs.size && studio) flushStrips(gl); // no real studio frame sees half a photo
     // --- the warm-up (once Tower + Studio are complete; runs asynchronously across frames) ---
     const W = warm.current;
     if (s.towerReady && s.studio && s.studioPrep && W.done !== s.studioPrep && !W.busy) {
@@ -796,7 +991,10 @@ export default function Compositor({ state }) {
     else if (studio && s.studio?.camera) updateSpatialAudio(s.studio.camera, s, 'studio');
     else updateSpatialAudio(camera, s, 'world');
 
-    if (skipDraw) return;
+    if (skipDraw) {
+      gt?.frameEnd();
+      return;
+    }
 
     // --- 2. the world (from the reveal on: into the lens, and the studio onto the screen) ---
     // the lens's target is first bound long before the seam (its framebuffer allocated then)
@@ -813,6 +1011,7 @@ export default function Compositor({ state }) {
         const lu = s.studioLensU;
         const prevWorldTex = lu?.tWorld ? lu.tWorld.value : null;
         if (lu?.tWorld) lu.tWorld.value = media.fallback;
+        gt?.begin('tv-studio');
         gl.setRenderTarget(targets.worldRT);
         gl.setClearColor(0x000000, 1);
         gl.clear(true, true, true);
@@ -843,7 +1042,9 @@ export default function Compositor({ state }) {
         hu.uLoupeVel.value.set(0, 0);
         hu.uChargePos.value.z = 0;
         hu.uNoFilm.value = 1;
+        hu.uCellPre.value = 0; // (the room's cells are cut for the main frame's grid only)
         hu.uWave2.value.x = 0; // (the TV's picture is not under the menu's wave)
+        gt?.begin('tv-hero');
         gl.setRenderTarget(targets.heroRT);
         gl.render(passes.compScene, passes.orthoCam);
         if (buf.x / Math.max(buf.y, 1) < 1.3) {
@@ -861,12 +1062,15 @@ export default function Compositor({ state }) {
         hu.uNoFilm.value = 0;
         hu.tScene.value = targets.sceneRT.texture;
       }
+      gt?.begin('tv-room');
       gl.setRenderTarget(targets.sceneRT);
       gl.setClearColor(0x000000, 1);
       gl.clear(true, true, true);
       gl.render(s.tv.scene, s.tv.camera);
+      gt?.end();
     } else if (!studio || (s.lensWorld ?? 1) > 0.001) {
       // (once the world has faded out of the glass, it is not drawn at all)
+      gt?.begin(studio ? 'lens-world' : 'world');
       gl.setRenderTarget(studio ? targets.worldRT : targets.sceneRT);
       gl.setClearColor(0x000000, 1);
       gl.clear(true, true, true);
@@ -891,20 +1095,25 @@ export default function Compositor({ state }) {
         camera.projectionMatrix.copy(_proj);
         camera.projectionMatrixInverse.copy(_proj).invert();
       }
+      gt?.end();
     }
     if (studio && !tvMode) {
+      gt?.begin('studio');
       gl.setRenderTarget(targets.sceneRT);
       gl.clear(true, true, true);
       gl.render(s.studio.scene, s.studio.camera);
+      gt?.end();
     }
 
     // --- 3. flying dust ---
     if (dustOn) {
+      gt?.begin('dust');
       gl.setRenderTarget(targets.dustRT);
       gl.setClearColor(0x000000, 0);
       gl.clear(true, false, false);
       gl.render(passes.dustScene, camera);
       gl.setClearColor(0x000000, 1);
+      gt?.end();
     }
 
     // --- 4. composite ---
@@ -984,10 +1193,74 @@ export default function Compositor({ state }) {
     u.uWave.value.set(waveState.x, waveState.y, waveState.R, waveState.amp);
     u.uWave2.value.set(waveState.on, waveState.t, waveState.band);
 
+    // the glow's map, from the scene as it now stands (heroShaders: GLOWMAX_*). The taps reach
+    // 22 * dpr px (the outer ring; narrowK only shortens it), +3 for the filtering's footprint
+    // and rounding: that, in 8 px blocks, is how far the map is spread
+    const glowReach = Math.ceil((22 * dpr + 3) / 8);
+    const glowMapOn = u.uGlowTaps.value > 0.5 && glowReach <= 8;
+    u.uGlowMaxOn.value = glowMapOn ? 1 : 0;
+    if (glowMapOn) {
+      gt?.begin('glowmap');
+      const hw = Math.ceil(buf.x / 2);
+      const hh = Math.ceil(buf.y / 2);
+      const qw = Math.ceil(hw / 2);
+      const qh = Math.ceil(hh / 2);
+      const gw = Math.ceil(qw / 2);
+      const gh = Math.ceil(qh / 2);
+      if (targets.glowH.width !== hw || targets.glowH.height !== hh) {
+        targets.glowH.setSize(hw, hh);
+        targets.glowQ.setSize(qw, qh);
+        targets.glowA.setSize(gw, gh);
+        targets.glowB.setSize(gw, gh);
+      }
+      passes.glowReduceMat.uniforms.tSrc.value = targets.sceneRT.texture;
+      gl.setRenderTarget(targets.glowH);
+      gl.render(passes.glowReduceScene, passes.orthoCam);
+      const r2 = passes.glowReduce2Mat.uniforms;
+      r2.tSrc.value = targets.glowH.texture;
+      gl.setRenderTarget(targets.glowQ);
+      gl.render(passes.glowReduce2Scene, passes.orthoCam);
+      r2.tSrc.value = targets.glowQ.texture;
+      gl.setRenderTarget(targets.glowA);
+      gl.render(passes.glowReduce2Scene, passes.orthoCam);
+      const du = passes.glowDilateMat.uniforms;
+      du.uRadius.value = glowReach;
+      du.tSrc.value = targets.glowA.texture;
+      du.uDir.value.set(1, 0);
+      gl.setRenderTarget(targets.glowB);
+      gl.render(passes.glowDilateScene, passes.orthoCam);
+      du.tSrc.value = targets.glowB.texture;
+      du.uDir.value.set(0, 1);
+      gl.setRenderTarget(targets.glowA);
+      gl.render(passes.glowDilateScene, passes.orthoCam);
+      u.tGlowMax.value = targets.glowA.texture;
+    }
+
+    // the room's cells (heroShaders: tCell), with every uniform of this frame's composite set
+    u.uCellPre.value = cellPreOn ? 1 : 0;
+    if (cellPreOn) {
+      gt?.begin('cells');
+      const cellPx = Math.max(2.2, u.uCellCss.value * dpr) * cellK;
+      const cw = Math.ceil(buf.x / cellPx) + 1;
+      const ch = Math.ceil(buf.y / cellPx) + 1;
+      if (targets.cellRT.width !== cw || targets.cellRT.height !== ch) targets.cellRT.setSize(cw, ch);
+      gl.setRenderTarget(targets.cellRT);
+      gl.render(passes.cellScene, passes.orthoCam);
+      u.tCell.value = targets.cellRT.texture;
+    }
+
     gl.setRenderTarget(null);
     gl.setScissorTest(false);
     gl.setViewport(0, 0, size.width, size.height);
+    // (?perf: the video frame's upload in its own bracket, ahead of the composite that would
+    // otherwise do it inside its draw: same texture, same frame, only measured apart)
+    if (gt && media.videoTex) {
+      gt.begin('video-up');
+      gl.initTexture(media.videoTex);
+    }
+    gt?.begin('composite');
     gl.render(passes.compScene, passes.orthoCam);
+    gt?.frameEnd();
 
     // the boot goes once this canvas has drawn the hero's first frame twice (presented)
     if (s.heroStart && H.fromBoot && !H.cut && ++H.frames >= 2) {

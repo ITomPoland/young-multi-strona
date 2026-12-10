@@ -115,7 +115,7 @@ function vinyl(count, rand) {
 }
 
 // --- 3. the YFL logo, from its picture (white on black): an extruded mark ---
-function logoMask(image) {
+export function logoMask(image) {
   const N = 256;
   const c = document.createElement('canvas');
   c.width = N;
@@ -138,7 +138,7 @@ function logoMask(image) {
 
 function logo(count, rand, image) {
   if (!image) return vinyl(count, rand); // (no picture: never empty)
-  const { N, inside, box } = logoMask(image);
+  const { N, inside, box } = image.inside ? image : logoMask(image);
   const W = 0.26; // metres across
   const sx = W / (box[1] - box[0]);
   const cx = (box[0] + box[1]) / 2;
@@ -169,6 +169,7 @@ function logo(count, rand, image) {
   return out;
 }
 
+// `logoImage`: the logo's picture, or its logoMask() (all a Worker can take: it has no canvas)
 export function makeShapes(count, logoImage, seed = 7) {
   const rand = rng(seed);
   return { pad: gamePad(count, rand), vinyl: vinyl(count, rand), logo: logo(count, rand, logoImage) };

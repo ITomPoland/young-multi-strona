@@ -9,9 +9,9 @@
 //   - the last line's caps stand on the bottom edge of the safe area
 // Every word has data-reveal: WaveMenu marks it .is-in when the wave passes it.
 import { useLayoutEffect, useRef, useState } from 'react';
-import { inkBox, fitToWidth } from '../../lib/inkMetrics';
+import { inkBox, fitToWidth, TITLE_FONT } from '../../lib/inkMetrics';
 
-const FONT = (px) => `700 ${px}px Antonio`;
+const FONT = TITLE_FONT; // (700 Antonio: the face WaveMenu's prewarm asks lib/inkMetrics' worker for)
 
 let ctx = null;
 const metrics = {};

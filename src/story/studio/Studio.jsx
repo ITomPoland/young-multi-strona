@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js';
-import { makeHeadGeometry, makeNeckGeometry, makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
+import { makeGlasses, HEAD_TOP, HEAD_BOTTOM, EYE_Y, GLSL_LENS_INSIDE, LENS_PLANE, LENS_BULGE } from './headParts';
 import { loadHeadAsset, HEAD_FIT, PHOTO_FIT } from './headAsset';
 import { gpuClass } from '../quality/gpuInfo';
+import { getGpuTimer } from '../quality/gpuTimer';
 import { ABOUT } from '../story.config';
-import { makeShapes, PAD_FEATURE_Z } from './aboutShapes';
-import { createParticleSim, packHeadParticles, packShapeTexture, SHAPE_CENTER } from './particleSim';
+import { logoMask } from './aboutShapes';
+import { buildStudioTargets } from './studioTargets';
+import { callStudioWorker } from './studioWorker';
+import { createParticleSim, SHAPE_CENTER } from './particleSim';
 import Clinic, { CAP_R, GLASS_Y0, GLASS_Y1 } from './Clinic';
 import { loadClinicAsset } from './clinicAsset';
 import InvertedShowroom from './InvertedShowroom';
@@ -37,7 +40,7 @@ import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
 //
 // The real head (scripts/prepare-head.mjs: the Meshy model + Multi's Balenciaga shield as a
 // clean glass, outline traced on the portrait) is loaded by headAsset.js, the portrait is
-// projected onto it from the front. Without those files: the placeholder head (headParts.js).
+// projected onto it from the front. There is no stand-in head: until it is in, no head is drawn.
 // See docs/storytelling/STAN-S6.md.
 // =====================================================================
 
@@ -55,7 +58,6 @@ const END_PITCH = -5 * DEG;
 const FOV0 = 54; // degrees, at the seam
 const RIM = new THREE.Color(0.55, 0.85, 0.95); // the studio's turquoise rim light
 const HY_END = 0.056; // the reflection's final scale: metres of glass per unit of the world's NDC (vertical)
-const POINTS = 90000;
 const VISOR_POINTS = 10000;
 // living GPGPU particles, by GPU (the dots file has 260k: no duplicates). The sim and the dots
 // cost per particle, every frame: a laptop's integrated chip gets fewer, a bit bigger
@@ -544,30 +546,19 @@ const BACK_FRAG = /* glsl */ `
   }
 `;
 
-// the pad's dots from the real model (clinicAsset: pad-dots.bin), spread over every particle:
-// each takes one of the model's dots (shuffled), a hair of jitter; w codes its colour for the
-// shader (grey plastic: its brightness; the red buttons: 2 + brightness)
-function padFromModel(pad, count) {
-  const pos = new Float32Array(count * 3);
-  const w = new Float32Array(count);
-  let a = 0x9e3779b9;
-  const rand = () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  for (let k = 0; k < count; k++) {
-    const i = Math.floor(rand() * pad.n);
-    for (let d = 0; d < 3; d++) pos[k * 3 + d] = pad.pos[i * 3 + d] + (rand() - 0.5) * 0.0024;
-    const r = pad.col[i * 3];
-    const g = pad.col[i * 3 + 1];
-    const b = pad.col[i * 3 + 2];
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    w[k] = r > 0.22 && r > g * 1.5 && r > b * 1.5 ? 2 + lum : lum;
-  }
-  return { pos, w };
+// the packing, in the studio's Worker (studioWorker.js); rejects where there is none
+function prepOffThread(headGeo, visorGeo, fitMat, count, mask, pad) {
+  // copies (the geometry keeps its own arrays), handed over without a second copy
+  const pack = (g) =>
+    g && {
+      pos: g.getAttribute('position').array.slice(),
+      nor: g.getAttribute('aNormal').array.slice(),
+      rnd: g.getAttribute('aRnd')?.array.slice()
+    };
+  const head = pack(headGeo);
+  const visor = pack(visorGeo);
+  const transfer = [head, visor].flatMap((x) => (x ? [x.pos.buffer, x.nor.buffer, ...(x.rnd ? [x.rnd.buffer] : [])] : []));
+  return callStudioWorker('targets', { count, head, visor, fit: fitMat.toArray(), mask, pad }, transfer);
 }
 
 // ---------------- the dots: sampled on the head's surface ----------------
@@ -678,36 +669,46 @@ export default function Studio({ state }) {
     };
   }, [state]);
 
-  // the real head (if its files are there); the placeholder until then / without them
+  // THE REAL HEAD, and only the real head: there is no stand-in. A failed download (a dropped
+  // connection: "Failed to fetch") is tried again, a little later each time, until it is in;
+  // until then the studio shows no head at all (it is long out of sight then: the head is
+  // fetched from the first seconds after PLAY, the reveal is minutes of scrolling away)
   const [asset, setAsset] = useState(null);
-  const [assetTried, setAssetTried] = useState(false); // loaded, or known to be missing
   const fitRef = useRef();
   const scanRange = useRef([HEAD_TOP + 0.01, HEAD_BOTTOM - 0.01]);
   const glassBottom = useRef(-1); // the glass's lowest point (head space): once the scan is past it, no reflection
   useEffect(() => {
     let live = true;
-    loadHeadAsset(undefined, simSize * simSize).then((a) => {
-      if (!live) {
-        a?.head?.dispose?.();
-        a?.visor?.dispose?.();
-        a?.dots?.dispose?.();
-        a?.photo?.dispose?.();
-        return;
+    let timer = 0;
+    let attempt = 0;
+    const report = (a) => {
+      // ?perf (dev): every attempt in the dev server's log
+      if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('perf')) {
+        fetch('/__perf', { method: 'POST', body: JSON.stringify({ kind: 'head', real: !!a, attempt, err: a ? undefined : window.__headErr }) }).catch(() => {});
       }
-      if (a) setAsset(a);
-      setAssetTried(true);
-    });
+    };
+    const tryLoad = () => {
+      attempt++;
+      loadHeadAsset(undefined, simSize * simSize).then((a) => {
+        if (!live) {
+          a?.head?.dispose?.();
+          a?.visor?.dispose?.();
+          a?.dots?.dispose?.();
+          a?.photo?.dispose?.();
+          return;
+        }
+        report(a);
+        if (a) setAsset(a);
+        // 1, 2, 4, 8 s, then every 8 s
+        else timer = setTimeout(tryLoad, Math.min(1000 * 2 ** (attempt - 1), 8000));
+      });
+    };
+    tryLoad();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [simSize]);
-
-  const parts = useMemo(() => {
-    const head = makeHeadGeometry();
-    const neck = makeNeckGeometry();
-    const dots = sampleDots([new THREE.Mesh(head), new THREE.Mesh(neck)], POINTS);
-    return { head, neck, dots };
-  }, []);
 
   const mats = useMemo(() => {
     const rim = { value: RIM };
@@ -806,13 +807,19 @@ export default function Studio({ state }) {
       }),
     [mats]
   );
+  // the code-built shield's lowest point (head space; the group is not mounted yet, so its
+  // world box is its box in the head group), for the scan's "past the glass" test below
+  const codeGlassBottom = useMemo(() => {
+    glasses.group.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(glasses.group);
+    return b.isEmpty() ? -1 : b.min.y;
+  }, [glasses]);
   // place it on the head (HEAD_FIT), and scan from its top to its bottom
   useEffect(() => {
     const g = fitRef.current;
-    if (!g) return undefined;
+    if (!g) return undefined; // (no head yet: nothing to fit)
     const apply = () => {
-      // the placeholder is already in place (metres); only the real model is fitted
-      const f = asset ? HEAD_FIT : { scale: 1, position: [0, 0, 0], rotation: [0, 0, 0] };
+      const f = HEAD_FIT;
       g.scale.setScalar(f.scale);
       g.position.fromArray(f.position);
       g.rotation.set(f.rotation[0], f.rotation[1], f.rotation[2]);
@@ -831,6 +838,8 @@ export default function Studio({ state }) {
       } else {
         scanRange.current = [HEAD_TOP + 0.01, HEAD_BOTTOM - 0.01];
       }
+      // (the visor is the lens only with its anchor info; otherwise the code shield is)
+      if (!asset?.visor) glassBottom.current = codeGlassBottom;
     };
     apply();
     if (import.meta.env.DEV) {
@@ -839,7 +848,7 @@ export default function Studio({ state }) {
       window.__applyHeadFit = apply;
     }
     return undefined;
-  }, [asset, mats]);
+  }, [asset, mats, codeGlassBottom]);
 
   // the glass as dots too (the scan takes it like the rest of the head): sampled on the visor
   const visorDots = useMemo(() => (asset?.visor ? sampleDots([new THREE.Mesh(asset.visor)], VISOR_POINTS) : null), [asset]);
@@ -878,7 +887,7 @@ export default function Studio({ state }) {
   }, [asset, mats]);
 
   // "O MNIE": every dot's place in each chapter's shape, as attributes of the dot clouds (the
-  // head's, the glass's, the placeholder's). The shapes are built in metres round the middle of
+  // head's and the glass's). The shapes are built in metres round the middle of
   // the face, then brought into the fit group's units. Rebuilt once the logo picture is in.
   const [logoImg, setLogoImg] = useState(null);
   const [logoTried, setLogoTried] = useState(false);
@@ -908,43 +917,43 @@ export default function Studio({ state }) {
   useEffect(() => {
     // Wait until both the head asset and YFL logo have settled so the 65k-particle
     // packing + shape sampling + GPGPU warmup only runs ONCE (during the preloader).
-    if (!assetTried || !logoTried || !clinicTried) return;
+    if (!asset || !logoTried || !clinicTried) return;
     if (!sim) {
       state.current.studioPrep = (state.current.studioPrep ?? 0) + 1;
       return;
     }
-    const f = asset ? HEAD_FIT : { scale: 1, position: [0, 0, 0], rotation: [0, 0, 0] };
+    const f = HEAD_FIT;
     _fitPos.fromArray(f.position);
     _fitEuler.set(f.rotation[0], f.rotation[1], f.rotation[2]);
     _fitQuat.setFromEuler(_fitEuler);
     _fitScale.setScalar(f.scale);
     _fitMat.compose(_fitPos, _fitQuat, _fitScale);
 
-    const srcHead = asset ? asset.dots : parts.dots;
-    const srcVisor = asset ? visorDots : null;
-    const { target0, meta } = packHeadParticles(srcHead, srcVisor, _fitMat, sim.count);
-
-    const sh = makeShapes(sim.count, logoImg, 11);
-    const padFeatZ = PAD_FEATURE_Z * 0.86;
-    const realPad = clinic?.pad ? padFromModel(clinic.pad, sim.count) : null;
-    const target1 = realPad
-      ? packShapeTexture(realPad.pos, sim.count, 0.86, (_x, _y, _z, k) => realPad.w[k])
-      : packShapeTexture(sh.pad, sim.count, 0.86, (_x, _y, z) => (z > padFeatZ ? 1.0 : z > padFeatZ * 0.7 ? 0.5 : 0.0));
-    mats.dots.uniforms.tLabel.value = clinic?.label ?? null;
-    mats.dots.uniforms.uHasLabel.value = clinic?.label ? 1 : 0;
-    const target2 = packShapeTexture(sh.vinyl, sim.count, 0.86, (x, y) => Math.hypot(x, y));
-    const target3 = packShapeTexture(sh.logo, sim.count, 0.86);
-
-    sim.setTargetData(0, target0);
-    sim.setTargetData(1, target1);
-    sim.setTargetData(2, target2);
-    sim.setTargetData(3, target3);
-    sim.setTargetData(4, meta);
-
-    // Warm up the GPGPU simulation (0 hitches mid-scroll) once its shaders, compiled in the
-    // background since the sim was made, are ready: the first step no longer compiles them here
+    const srcHead = asset.dots;
+    const srcVisor = visorDots;
+    const count = sim.count;
     let live = true;
-    sim.ready.then(() => {
+    // the head's packing and the shapes (~0.5 s of maths) are worked out in a Worker, the hero
+    // keeps playing; without one, right here as before. The same code (studioTargets.js) on the
+    // same inputs: the same dots either way
+    const pad = clinic?.pad ?? null;
+    const ready = prepOffThread(srcHead, srcVisor, _fitMat, count, logoImg ? logoMask(logoImg) : null, pad).catch(() =>
+      buildStudioTargets(srcHead, srcVisor, _fitMat, count, logoImg, pad)
+    );
+    ready.then(async ({ target0, target1, target2, target3, meta }) => {
+      if (!live) return;
+      mats.dots.uniforms.tLabel.value = clinic?.label ?? null;
+      mats.dots.uniforms.uHasLabel.value = clinic?.label ? 1 : 0;
+
+      sim.setTargetData(0, target0);
+      sim.setTargetData(1, target1);
+      sim.setTargetData(2, target2);
+      sim.setTargetData(3, target3);
+      sim.setTargetData(4, meta);
+
+      // Warm up the GPGPU simulation (0 hitches mid-scroll) once its shaders, compiled in the
+      // background since the sim was made, are ready: the first step no longer compiles them here
+      await sim.ready;
       if (!live) return;
       sim.shared.uScanY.value = scanRange.current[0];
       sim.shared.uScanOn.value = 0;
@@ -961,7 +970,7 @@ export default function Studio({ state }) {
     return () => {
       live = false;
     };
-  }, [sim, gl, asset, assetTried, visorDots, parts, logoImg, logoTried, clinic, clinicTried, mats, state]);
+  }, [sim, gl, asset, visorDots, logoImg, logoTried, clinic, clinicTried, mats, state]);
 
   // hand the scene + camera + lens uniforms to the Compositor
   useEffect(() => {
@@ -987,13 +996,10 @@ export default function Studio({ state }) {
     () => () => {
       Object.values(mats).forEach((m) => m.dispose?.());
       mats.photo.tPhoto.value?.dispose();
-      parts.head.dispose();
-      parts.neck.dispose();
-      parts.dots.dispose();
       glasses.group.traverse((o) => o.material?.uniforms?.uSide && o.material.dispose());
       glasses.dispose();
     },
-    [mats, parts, glasses]
+    [mats, glasses]
   );
 
   const buf = useMemo(() => new THREE.Vector2(), []);
@@ -1276,7 +1282,10 @@ export default function Studio({ state }) {
     lu.uWorldK.value = worldK;
     // ...until the scan has taken the glass: then the world is not drawn at all
     const scanYNow = THREE.MathUtils.lerp(scanRange.current[0], scanRange.current[1], s.revScan);
-    s.lensWorld = s.revScan > 0 && scanYNow < glassBottom.current - 0.01 ? 0 : worldK;
+    // (and not while the head, with its glass, is hidden: the flight over the box and the merch.
+    // Coming back, this runs before the Compositor in the same frame, so the first frame the
+    // glass shows again already has the world in it)
+    s.lensWorld = !hg.visible || (s.revScan > 0 && scanYNow < glassBottom.current - 0.01) ? 0 : worldK;
 
     // the reflection swims a little with the viewing angle (lens space)
     _toCam.copy(cam.position).sub(_lens).normalize();
@@ -1382,7 +1391,10 @@ export default function Studio({ state }) {
       const needReset = simNeedsReset.current || jumped;
       // Pause GPGPU stepping once the camera has swept over the DVD cover and hidden the clinic
       if (j < 0.48 || needReset) {
+        const gt = getGpuTimer(gl);
+        gt?.begin('sim');
         sim.step(gl, d, needReset);
+        gt?.end();
         simNeedsReset.current = false;
       }
       du.tSimPos.value = sim.posTex;
@@ -1407,7 +1419,8 @@ export default function Studio({ state }) {
       <MerchBackdropType state={state} />
 
       <group ref={headGroup}>
-        {asset ? (
+        {/* (no head at all until the real one is in: there is no stand-in) */}
+        {asset && (
           <group ref={fitRef}>
             <mesh geometry={asset.head} material={mats.head} />
             {asset.visor && (
@@ -1420,14 +1433,10 @@ export default function Studio({ state }) {
               </>
             )}
           </group>
-        ) : (
-          <group ref={fitRef}>
-            <mesh geometry={parts.head} material={mats.head} />
-            <mesh geometry={parts.neck} material={mats.head} />
-          </group>
         )}
-        {sim && <points geometry={sim.pointsGeo} material={mats.dots} frustumCulled={false} renderOrder={2} />}
-        <primitive object={glasses.group} visible={!asset?.visor} />
+        {sim && asset && <points geometry={sim.pointsGeo} material={mats.dots} frustumCulled={false} renderOrder={2} />}
+        {/* (the code-built shield only stands in for a model without its own visor) */}
+        <primitive object={glasses.group} visible={!!asset && !asset.visor} />
       </group>
     </>,
     studio.scene

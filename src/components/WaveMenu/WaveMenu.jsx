@@ -12,6 +12,7 @@ import { storyVhToScroll, scrollToStoryVh } from '../../story/useStoryScroll';
 import { blobPath, drawDither, farthestCorner } from './waveShapes';
 import MenuPoster from './MenuPoster';
 import { waveState } from '../../lib/waveState';
+import { preloadInk, TITLE_FONT } from '../../lib/inkMetrics';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './WaveMenu.css';
 
@@ -53,17 +54,21 @@ function getOrigin() {
 }
 
 // Fills inkMetrics' caches (the poster's pixel-scanned type) once, off screen, while the
-// preloader is still up (right after fonts load) so it never stutters the hero or first open
-function usePrewarm(setPrewarm) {
+// preloader is still up (right after fonts load) so it never stutters the hero or first open.
+// The labels' big scans (at 1000px) are made in inkMetrics' worker first, so the off-screen
+// poster then only fits the sizes (once: the first language; a switch measures live, as before)
+function usePrewarm(setPrewarm, items) {
   useEffect(() => {
     let live = true;
     const ready = document.fonts?.ready ?? Promise.resolve();
-    ready.then(() => {
+    const scans = preloadInk([['H', TITLE_FONT], ...items.map((i) => [i.label.toUpperCase(), TITLE_FONT])]);
+    Promise.all([ready, scans]).then(() => {
       if (live) setPrewarm(true);
     });
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setPrewarm]);
 }
 
@@ -93,7 +98,7 @@ export default function WaveMenu({ isOpen, onClose }) {
   const [view, setView] = useState(() => ({ vw: window.innerWidth, vh: window.innerHeight }));
   const [currentId, setCurrentId] = useState(null);
   const [prewarm, setPrewarm] = useState(false);
-  usePrewarm(setPrewarm);
+  usePrewarm(setPrewarm, menuItems);
 
   const rootRef = useRef(null);
   const panelRef = useRef(null);

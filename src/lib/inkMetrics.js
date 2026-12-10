@@ -8,62 +8,16 @@
 //   left  ink starts this far LEFT of the pen (negative: to the right), like actualBoundingBoxLeft
 //   width ink width;  asc / desc: ink above / below the baseline
 // `font` builds a CSS font string for a size: (px) => `700 ${px}px Antonio`.
+import { measureInk, primaryFontLoaded, absoluteSrc } from './inkScan';
+
 const cache = new Map();
 let canvas = null;
 
-// Verify the PRIMARY family in `decl` (ignoring comma fallbacks like `, sans-serif`) is
-// actually loaded in `document.fonts`; otherwise `document.fonts.check()` returns true for
-// the fallback and would permanently poison the cache with Arial metrics.
-function isPrimaryFontLoaded(decl) {
-  if (!document.fonts) return false;
-  const afterSize = decl.replace(/^.*?\b\d+(?:\.\d+)?(?:px|rem|em|pt|%)(?:\/[^\s]+)?\s+/i, '');
-  const primary = afterSize.split(',')[0].trim();
-  const family = primary.replace(/^["']|["']$/g, '').trim().toLowerCase();
-  if (!family) return document.fonts.check(decl);
-  for (const face of document.fonts) {
-    if (face.status === 'loaded' && face.family.replace(/^["']|["']$/g, '').trim().toLowerCase() === family) {
-      return true;
-    }
-  }
-  return false;
-}
+const isPrimaryFontLoaded = (decl) => !!document.fonts && primaryFontLoaded(document.fonts, decl);
 
-// draws `text` with its pen at (penX, base) on a w x h canvas and finds its ink (alpha >= half)
-function scanInk(ctx, decl, text, penX, base, w, h) {
-  if (!(w > 0 && h > 0)) return null;
-  canvas.width = w;
-  canvas.height = h;
-  ctx.font = decl; // (resizing resets the context)
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#000';
-  ctx.fillText(text, penX, base);
-
-  const px = new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer);
-  let minX = w;
-  let maxX = -1;
-  let minY = h;
-  let maxY = -1;
-  for (let y = 0; y < h; y++) {
-    const row = y * w;
-    // alpha is the top byte (little-endian RGBA); half coverage = the glyph's edge.
-    // A row's first ink from the left, then its last from the right (the same box as testing
-    // every pixel, without walking through the middle of each letter)
-    let x = 0;
-    while (x < w && px[row + x] >>> 24 < 128) x++;
-    if (x === w) continue;
-    if (x < minX) minX = x;
-    let r = w - 1;
-    while (px[row + r] >>> 24 < 128) r--;
-    if (r > maxX) maxX = r;
-    if (y < minY) minY = y;
-    maxY = y;
-  }
-  // any coverage at all on the border: the ink may run past it
-  let clipped = false;
-  for (let x = 0; x < w && !clipped; x++) clipped = px[x] >>> 24 > 0 || px[(h - 1) * w + x] >>> 24 > 0;
-  for (let y = 0; y < h && !clipped; y++) clipped = px[y * w] >>> 24 > 0 || px[y * w + w - 1] >>> 24 > 0;
-  return { minX, maxX, minY, maxY, penX, base, clipped };
+function context() {
+  if (!canvas) canvas = document.createElement('canvas');
+  return canvas.getContext('2d', { willReadFrequently: true });
 }
 
 export function inkBox(text, font, size = 1000) {
@@ -71,44 +25,141 @@ export function inkBox(text, font, size = 1000) {
   const decl = font(SIZE);
   const key = `${decl}|${text}`;
   if (cache.has(key)) return cache.get(key);
+  const ahead = fromWorker(key, decl);
+  if (ahead) return ahead;
 
-  if (!canvas) canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.font = decl;
-  // The canvas is cut to measureText's own (padded, ~0.6% loose) box plus a margin, not to
-  // generous fixed proportions: the scan reads ~3x fewer pixels (it was ~1.5 s of the boot on
-  // a 2-core laptop). The pen stays on whole pixels, so the glyphs rasterise exactly as before;
-  // if any ink touches the edge the old full-size canvas measures it instead.
-  const tm = ctx.measureText(text);
-  const m = Math.ceil(SIZE * 0.03) + 4;
-  const tight = scanInk(
-    ctx,
-    decl,
-    text,
-    Math.ceil(Math.max(tm.actualBoundingBoxLeft, 0)) + m,
-    Math.ceil(Math.max(tm.actualBoundingBoxAscent, 0)) + m,
-    Math.ceil(Math.max(tm.actualBoundingBoxLeft, 0) + Math.max(tm.actualBoundingBoxRight, tm.width)) + m * 2,
-    Math.ceil(Math.max(tm.actualBoundingBoxAscent, 0) + Math.max(tm.actualBoundingBoxDescent, 0)) + m * 2
-  );
-  let s = tight;
-  if (!s || s.clipped) {
-    const pad = Math.ceil(SIZE * 0.3) + 4;
-    s = scanInk(ctx, decl, text, pad, Math.round(SIZE * 1.25), Math.ceil(tm.width + pad * 2), Math.ceil(SIZE * 1.7) + 4);
-  }
+  const ctx = context();
+  const out = measureInk(canvas, ctx, decl, text, SIZE);
   canvas.width = canvas.height = 1; // free the bitmap
-  const { minX, maxX, minY, maxY, penX, base } = s;
-
-  const out =
-    maxX < 0
-      ? { left: 0, width: 0, asc: 0, desc: 0 }
-      : {
-          left: (penX - minX) / SIZE,
-          width: (maxX + 1 - minX) / SIZE,
-          asc: (base - minY) / SIZE,
-          desc: (maxY + 1 - base) / SIZE
-        };
   // only trust it once the real primary font is loaded (otherwise it measured the fallback)
   if (isPrimaryFontLoaded(decl)) cache.set(key, out);
+  return out;
+}
+
+// ---------- the big scans, ahead of time in a worker ----------
+// A word measured at 1000px is a few Mpx of canvas: ~0.1 s apiece on a 2-core laptop (the
+// menu's off-screen prewarm alone froze the boot for ~0.7 s). A user that can wait for them asks
+// with preloadInk(); a worker draws and scans them with the very same code (lib/inkScan) on an
+// OffscreenCanvas, with the page's own font files, and the page only looks them up. (The worker
+// is slower than the page: ~0.15-0.5 s a word, so it only pays where the answer can wait.) A worker result is used once the page has that font loaded too (as for its own
+// scans), and only after the worker's 'H' matched the page's own pixel for pixel: if its raster
+// is not the page's (another engine, another rasteriser), the page measures everything itself,
+// as before.
+const CALIBRATE = 'H';
+const ahead = new Map(); // key -> the worker's box
+const asked = new Map(); // key -> settles when the worker has answered
+let worker = null;
+let off = typeof document === 'undefined';
+let calib = null; // the worker's 'H' at 1000px: { key, out, sum }
+let trusted; // undefined until checked against the page's own 'H'
+let nextId = 0;
+const waiting = new Map(); // request id -> resolve
+
+// the page's web fonts for the worker: same-origin @font-face rules as they are, cross-origin
+// sheets (Google Fonts: their rules are not readable here) by URL, which the worker fetches
+function fontSources() {
+  const faces = [];
+  const css = [];
+  const walk = (rules, base) => {
+    for (const r of rules) {
+      if (r instanceof CSSFontFaceRule) {
+        const st = r.style;
+        faces.push({
+          family: st.getPropertyValue('font-family').trim().replace(/^["']|["']$/g, ''),
+          src: absoluteSrc(st.getPropertyValue('src'), base),
+          weight: st.getPropertyValue('font-weight'),
+          style: st.getPropertyValue('font-style'),
+          unicodeRange: st.getPropertyValue('unicode-range')
+        });
+      } else if (r.cssRules) walk(r.cssRules, base);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    let rules = null;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      /* cross-origin */
+    }
+    if (rules) walk(rules, sheet.href || document.baseURI);
+    else if (sheet.href) css.push(sheet.href);
+  }
+  return { faces, css };
+}
+
+function stopWorker() {
+  off = true;
+  worker?.terminate();
+  worker = null;
+  ahead.clear();
+  for (const done of waiting.values()) done();
+  waiting.clear();
+}
+
+function ask(text, font, hash = false) {
+  const decl = font(1000);
+  const key = `${decl}|${text}`;
+  if (!asked.has(key)) {
+    const id = nextId++;
+    asked.set(key, new Promise((done) => waiting.set(id, done)));
+    worker.postMessage({ id, key, text, decl, size: 1000, hash });
+  }
+  return asked.get(key);
+}
+
+function startWorker() {
+  if (worker || off) return !off;
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || !document.fonts) {
+    off = true;
+    return false;
+  }
+  try {
+    worker = new Worker(new URL('./ink.worker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      if (data.out) {
+        if (data.sum !== undefined) calib = data;
+        else ahead.set(data.key, data.out);
+      }
+      waiting.get(data.id)?.();
+      waiting.delete(data.id);
+    };
+    worker.onerror = stopWorker;
+    worker.postMessage({ fonts: fontSources() });
+    ask(CALIBRATE, TITLE_FONT, true);
+    return true;
+  } catch {
+    stopWorker();
+    return false;
+  }
+}
+
+// Scan these [text, font] pairs (at 1000px, inkBox's default size) in the worker, ahead of the
+// inkBox calls that will want them. Settles when the worker has answered them all (or is off);
+// never rejects. The page's inkBox works as before either way.
+export function preloadInk(list) {
+  if (!startWorker()) return Promise.resolve();
+  return Promise.all(list.filter(([text, font]) => !cache.has(`${font(1000)}|${text}`)).map(([text, font]) => ask(text, font))).then(
+    () => {}
+  );
+}
+
+function fromWorker(key, decl) {
+  const out = ahead.get(key);
+  if (!out || !isPrimaryFontLoaded(decl)) return null;
+  if (trusted === undefined) {
+    const cDecl = TITLE_FONT(1000);
+    if (!calib || !isPrimaryFontLoaded(cDecl)) return null;
+    // the page's own 'H' (which it needs anyway): the same pixels, or no worker at all
+    const ctx = context();
+    const mine = measureInk(canvas, ctx, cDecl, CALIBRATE, 1000, true);
+    canvas.width = canvas.height = 1;
+    cache.set(calib.key, mine.out);
+    trusted = mine.sum === calib.sum && JSON.stringify(mine.out) === JSON.stringify(calib.out);
+    if (!trusted) stopWorker();
+  }
+  if (!trusted) return null;
+  ahead.delete(key);
+  cache.set(key, out);
   return out;
 }
 

@@ -79,6 +79,30 @@ function usePerfBeacon(state) {
     let over50 = 0;
     let over100 = 0;
     let gpuSent = false;
+    // the hero video: does its clock run, does the decoder keep up, does the texture follow
+    // (a frozen Multi: the media pipeline stalled, or the WebGL upload stopped taking frames)
+    const vid = { el: null, t: 0, dec: 0, drop: 0, tex: 0, waiting: 0, stalled: 0, seeked: 0 };
+    const onWaiting = () => vid.waiting++;
+    const onStalled = () => vid.stalled++;
+    const onSeeked = () => vid.seeked++;
+    const watchVideo = (el) => {
+      if (vid.el === el) return;
+      if (vid.el) {
+        vid.el.removeEventListener('waiting', onWaiting);
+        vid.el.removeEventListener('stalled', onStalled);
+        vid.el.removeEventListener('seeked', onSeeked);
+      }
+      vid.el = el;
+      if (!el) return;
+      el.addEventListener('waiting', onWaiting);
+      el.addEventListener('stalled', onStalled);
+      el.addEventListener('seeked', onSeeked);
+      const q = el.getVideoPlaybackQuality?.();
+      vid.t = el.currentTime;
+      vid.dec = q?.totalVideoFrames ?? 0;
+      vid.drop = q?.droppedVideoFrames ?? 0;
+      vid.tex = state.current.videoTexVer ?? 0;
+    };
     const tick = (t) => {
       raf = requestAnimationFrame(tick);
       const ms = t - prev;
@@ -106,6 +130,43 @@ function usePerfBeacon(state) {
         ch: chapterAt(s.vh ?? 0),
         vh: Math.round(s.vh ?? 0)
       });
+      // GPU ms per pass (quality/gpuTimer.js): what the frame rate alone cannot show on a fast machine
+      const g = window.__ymGpu?.take?.();
+      if (g) send({ kind: 'gpuf', ...g, ch: chapterAt(s.vh ?? 0), vh: Math.round(s.vh ?? 0) });
+      watchVideo(s.video ?? null);
+      if (vid.el) {
+        const el = vid.el;
+        const q = el.getVideoPlaybackQuality?.();
+        const dec = q?.totalVideoFrames ?? 0;
+        const drop = q?.droppedVideoFrames ?? 0;
+        const tex = s.videoTexVer ?? 0;
+        // only while Multi is on screen (the video is paused past the hero on purpose)
+        if (s.heroStart && (s.tr ?? 1) < 0.48 && !s.tvOn) {
+          send({
+            kind: 'video',
+            dt: +(el.currentTime - vid.t).toFixed(2),
+            at: +el.currentTime.toFixed(2),
+            dec: dec - vid.dec,
+            drop: drop - vid.drop,
+            tex: tex - vid.tex,
+            rs: el.readyState,
+            ns: el.networkState,
+            paused: el.paused,
+            seeking: el.seeking,
+            waiting: vid.waiting,
+            stalled: vid.stalled,
+            seeked: vid.seeked,
+            kicks: s.videoKicks ?? 0,
+            buf: el.buffered.length ? +el.buffered.end(el.buffered.length - 1).toFixed(1) : 0,
+            vh: Math.round(s.vh ?? 0)
+          });
+        }
+        vid.t = el.currentTime;
+        vid.dec = dec;
+        vid.drop = drop;
+        vid.tex = tex;
+        vid.waiting = vid.stalled = vid.seeked = 0;
+      }
       if (loaf.n) {
         const top = [...loaf.by.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${Math.round(v)}ms ${k}`);
         send({ kind: 'loaf', n: loaf.n, script: Math.round(loaf.script), layout: Math.round(loaf.layout), render: Math.round(loaf.render), touch: touching, top });
@@ -119,6 +180,7 @@ function usePerfBeacon(state) {
     return () => {
       cancelAnimationFrame(raf);
       po?.disconnect();
+      watchVideo(null);
       window.removeEventListener('touchstart', onTs);
       window.removeEventListener('touchend', onTe);
       window.removeEventListener('error', onError);

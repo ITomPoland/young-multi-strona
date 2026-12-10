@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { loadRawTexture } from '../../lib/rawTexture';
+import { parseDotsArrays, dotsGeometry, describeBake, applyBake } from './headBake';
+import { callStudioWorker } from './studioWorker';
 
 const IDENTITY = new THREE.Matrix4();
 
@@ -34,45 +36,6 @@ export const HEAD_FIT = {
 // HEAD_FIT (scale 0.25, y offset -0.0445): k = 1580 / 0.25, cy = 1107 - (0.0445 + EYE_Y) k.
 export const PHOTO_FIT = { cx: 914, cy: 775, k: 6320, size: 2000 };
 
-// MHD2: "MHD2" | u32 count | f32 min[3] | f32 max[3] | count x (i16 pos[3], i8 oct[2]), 8 B a
-// dot (scripts/prepare-head.mjs). The file may be cut short (a Range request for the GPU tier's
-// share): every whole record that arrived is used, in file order (the dots are stored shuffled,
-// so a prefix is an even sample of the head)
-function parseDots(buf) {
-  const view = new DataView(buf);
-  const tag = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-  if (tag !== 'MHD2') throw new Error('not a head dots file');
-  const count = Math.min(view.getUint32(4, true), Math.floor((buf.byteLength - 32) / 8));
-  const min = [0, 1, 2].map((i) => view.getFloat32(8 + i * 4, true));
-  const max = [0, 1, 2].map((i) => view.getFloat32(20 + i * 4, true));
-  const q = new Int16Array(buf, 32, count * 4);
-  const o = new Int8Array(buf, 32, count * 8);
-  const pos = new Float32Array(count * 3);
-  const nrm = new Float32Array(count * 3);
-  const rnd = new Float32Array(count);
-  for (let k = 0; k < count; k++) {
-    for (let d = 0; d < 3; d++) pos[k * 3 + d] = min[d] + ((q[k * 4 + d] + 32768) / 65535) * (max[d] - min[d]);
-    // the normal: octahedron-decoded
-    let x = o[k * 8 + 6] / 127;
-    let y = o[k * 8 + 7] / 127;
-    const z = 1 - Math.abs(x) - Math.abs(y);
-    const t = Math.max(-z, 0);
-    x += x >= 0 ? -t : t;
-    y += y >= 0 ? -t : t;
-    const l = Math.hypot(x, y, z) || 1;
-    nrm[k * 3] = x / l;
-    nrm[k * 3 + 1] = y / l;
-    nrm[k * 3 + 2] = z / l;
-    // a fixed per-dot random (golden-ratio sequence: even, and the same every load)
-    rnd[k] = (k * 0.6180339887) % 1;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('aNormal', new THREE.BufferAttribute(nrm, 3));
-  g.setAttribute('aRnd', new THREE.BufferAttribute(rnd, 1));
-  return g;
-}
-
 // (raw values like every other picture in the story, decoded off the main thread: the 2000 px
 // portrait was a ~100 ms+ synchronous decode in the frame that uploaded it; no photo: the head
 // keeps its plain shading)
@@ -84,6 +47,16 @@ function loadPhoto(url) {
     t.anisotropy = 8;
     return t;
   });
+}
+
+// The meshes' transforms baked and the dots unpacked in the studio's Worker (~0.2 s that froze
+// the live hero); null where there is no Worker: the caller then does it here, the same way
+function bakeOffThread(meshes, dotsBuf) {
+  const transfer = [];
+  const geos = meshes.map((o) => (o.matrixWorld.equals(IDENTITY) ? null : describeBake(o.geometry, o.matrixWorld, transfer)));
+  const dots = dotsBuf.slice(0);
+  transfer.push(dots);
+  return callStudioWorker('head', { geos, dots }, transfer).catch(() => null);
 }
 
 // maxDots: how many dots the studio's particle sim can use (its GPU tier): only that share of
@@ -105,13 +78,21 @@ export async function loadHeadAsset(base = '/studio', maxDots = Infinity) {
     ]);
     // Bake node quantization transform (KHR_mesh_quantization) back into model-space geometry
     gltf.scene.updateMatrixWorld(true);
+    const meshes = [];
+    gltf.scene.traverse((o) => {
+      if (o.isMesh) meshes.push(o);
+    });
+    const baked = await bakeOffThread(meshes, dotsBuf);
     // MultiHead: the head; MultiVisor: Multi's own visor, cut out by the script (the lens)
     let head = null;
     let visor = null;
     let visorInfo = null;
-    gltf.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      const geo = o.matrixWorld.equals(IDENTITY) ? o.geometry : o.geometry.clone().applyMatrix4(o.matrixWorld);
+    meshes.forEach((o, i) => {
+      const geo = o.matrixWorld.equals(IDENTITY)
+        ? o.geometry
+        : baked
+          ? applyBake(o.geometry, baked.geos[i])
+          : o.geometry.clone().applyMatrix4(o.matrixWorld);
       if (geo !== o.geometry) o.geometry.dispose();
       if (o.name === 'MultiVisor') {
         visor = geo;
@@ -119,9 +100,12 @@ export async function loadHeadAsset(base = '/studio', maxDots = Infinity) {
       } else if (!head) head = geo;
     });
     if (!head) throw new Error('no mesh in multi-head.glb');
-    return { head, visor: visorInfo ? visor : null, visorInfo, dots: parseDots(dotsBuf), photo };
+    return { head, visor: visorInfo ? visor : null, visorInfo, dots: dotsGeometry(baked ? baked.dots : parseDotsArrays(dotsBuf)), photo };
   } catch (e) {
-    if (import.meta.env.DEV) console.info('[studio] real head not available, using the placeholder:', e.message);
+    if (import.meta.env.DEV) {
+      console.info('[studio] head download failed, trying again:', e.message);
+      window.__headErr = e.message; // (?perf: the beacon reports it)
+    }
     return null;
   }
 }

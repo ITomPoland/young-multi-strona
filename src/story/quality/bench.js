@@ -74,23 +74,51 @@ export async function runBench(state) {
   const list = document.querySelector('.story-albums');
   const saved = [];
 
+  const gt = window.__ymGpu;
+  // ?bench=ab: the tower A/B of the phone work (speed effects, the list, two resolutions).
+  // ?bench (default): the WHOLE story, chapter by chapter, at two pinned resolutions (an
+  // integrated GPU's start and the screen's own, capped), with the GPU's ms per frame and its
+  // heaviest passes (quality/gpuTimer.js): the same path every time, for before / after.
+  // ?bench=hero-idle,tv: only the chapters named (for a quick before / after of one change)
+  const benchArg = new URLSearchParams(window.location.search).get('bench') || '';
+  const ab = benchArg === 'ab';
+  const only = !ab && benchArg ? benchArg.split(',') : null;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const dprs = [...new Set([0.9, r2(c.top)])];
   // (a finger flicks much faster than the first bench's 53 vh/s glide: the speed effects
   // (the wider lens, the glitch) and the scroll speed itself are what this one compares)
-  const runs = [
-    { name: 'base', dpr: 1 },
-    { name: 'no-speedfx', dpr: 1, speedFx: false },
-    { name: 'no-list', dpr: 1, list: false },
-    { name: 'base', dpr: 1.35 },
-    { name: 'no-speedfx', dpr: 1.35, speedFx: false }
-  ];
-  const ranges = [
-    { label: 'tower-slow', from: 470, to: 790, s: 6 },
-    { label: 'tower-fast', from: 470, to: 790, s: 2 },
-    { label: 'glasses-fast', from: 770, to: 900, s: 1.2 },
-    { label: 'about-fast', from: 880, to: 1200, s: 2 },
-    { label: 'about-back', from: 1200, to: 880, s: 2 }
-  ];
-  post({ kind: 'bench', msg: 'start' });
+  const runs = ab
+    ? [
+        { name: 'base', dpr: 1 },
+        { name: 'no-speedfx', dpr: 1, speedFx: false },
+        { name: 'no-list', dpr: 1, list: false },
+        { name: 'base', dpr: 1.35 },
+        { name: 'no-speedfx', dpr: 1.35, speedFx: false }
+      ]
+    : dprs.map((dpr) => ({ name: 'base', dpr }));
+  const ranges = ab
+    ? [
+        { label: 'tower-slow', from: 470, to: 790, s: 6 },
+        { label: 'tower-fast', from: 470, to: 790, s: 2 },
+        { label: 'glasses-fast', from: 770, to: 900, s: 1.2 },
+        { label: 'about-fast', from: 880, to: 1200, s: 2 },
+        { label: 'about-back', from: 1200, to: 880, s: 2 }
+      ]
+    : [
+        // Multi standing, nothing scrolled (the page as it opens, and as the story loops back)
+        { label: 'hero-idle', from: 0, to: 0, s: 4 },
+        { label: 'hero', from: 2, to: 170, s: 4 },
+        { label: 'single', from: 175, to: 320, s: 3 },
+        { label: 'turn', from: 320, to: 465, s: 3 },
+        { label: 'tower', from: 470, to: 790, s: 6 },
+        { label: 'tower-fast', from: 470, to: 790, s: 2 },
+        { label: 'glasses', from: 770, to: 900, s: 2 },
+        { label: 'about', from: 900, to: 1230, s: 6 },
+        { label: 'merch-in', from: 1230, to: 1450, s: 4 },
+        { label: 'merch', from: 1450, to: 1530, s: 2.5 },
+        { label: 'tv', from: 1555, to: 1890, s: 5 }
+      ].filter((r) => !only || only.includes(r.label));
+  post({ kind: 'bench', msg: `start (${ab ? 'tower A/B' : 'whole story'}, res ${runs.map((r) => r.dpr).join(' / ')}, ${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio})` });
   for (const range of ranges) {
     for (const r of runs) {
       Q.setDpr(r.dpr);
@@ -101,8 +129,11 @@ export async function runBench(state) {
       jumpTo(storyVhToScroll(range.from));
       await sleep(1500);
       glideTo(storyVhToScroll(range.to), { duration: range.s });
+      gt?.mark?.();
       const m = await measure(range.s * 1000);
-      post({ kind: 'bench', msg: `${range.label.padEnd(13)} ${r.name.padEnd(11)} res ${r.dpr}  ${m.fps} fps  worst ${m.worst} ms  >25ms ${m.o25}  >50ms ${m.o50}` });
+      const g = gt?.collect?.();
+      const gpu = g ? `  gpu ${g.gpuMs.toFixed(1)} ms  calls ${g.calls}  | ${g.top}` : '';
+      post({ kind: 'bench', msg: `${range.label.padEnd(13)} ${r.name.padEnd(11)} res ${r.dpr}  ${String(m.fps).padStart(3)} fps  worst ${String(m.worst).padStart(4)} ms  >25ms ${m.o25}  >50ms ${m.o50}${gpu}` });
       setWorldHidden(story.scene, false, saved);
     }
   }

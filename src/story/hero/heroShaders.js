@@ -197,6 +197,53 @@ export const TRAIL_FRAG = /* glsl */ `
 // PASS 4 (final): the whole frame. Room (3D render) -> Bayer dither, then the hero
 // layers on top while they exist, then glow / scanlines / grain / vignette for all.
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// THE GLOW'S MAP: where the composite's glow can add anything at all.
+// The glow adds max(scene - 1, 0) from 16 taps round each pixel: wherever no texel within the
+// taps' reach is above 1, it adds exactly 0 (the whole hero before the first scroll, most of
+// the tower). These two passes write, per 8x8 block of the scene, the brightest channel of any
+// texel within reach (a max, stored in the scene's own float format: exact values, no
+// filtering); the composite skips the taps where that is below 1. The picture is the same to
+// the bit: only taps that would each have added 0 are not fetched.
+// ---------------------------------------------------------------------
+// (in three steps of 2x2: many short threads keep an integrated GPU busier than few long ones
+// (one 8x8 step measured 1.2 ms on an HD 520, three of 2x2 0.8). BLOCK and FIRST are the
+// material's defines; the later steps read the earlier max in .r)
+export const GLOWMAX_REDUCE_FRAG = /* glsl */ `
+  uniform sampler2D tSrc;
+  void main() {
+    ivec2 size = textureSize(tSrc, 0);
+    ivec2 base = ivec2(gl_FragCoord.xy) * BLOCK;
+    float m = 0.0;
+    for (int y = 0; y < BLOCK; y++) {
+      for (int x = 0; x < BLOCK; x++) {
+        vec3 v = texelFetch(tSrc, min(base + ivec2(x, y), size - 1), 0).rgb;
+        m = max(m, FIRST ? max(v.r, max(v.g, v.b)) : v.r);
+      }
+    }
+    gl_FragColor = vec4(m, 0.0, 0.0, 1.0);
+  }
+`;
+
+// ...spread by the taps' reach, in blocks (a separable max: across, then down)
+export const GLOWMAX_DILATE_FRAG = /* glsl */ `
+  uniform sampler2D tSrc;
+  uniform vec2 uDir;
+  uniform float uRadius;
+  void main() {
+    ivec2 size = textureSize(tSrc, 0);
+    ivec2 c = ivec2(gl_FragCoord.xy);
+    ivec2 d = ivec2(uDir);
+    int r = int(uRadius);
+    float m = 0.0;
+    for (int i = -8; i <= 8; i++) {
+      if (i < -r || i > r) continue;
+      m = max(m, texelFetch(tSrc, clamp(c + d * i, ivec2(0), size - 1), 0).r);
+    }
+    gl_FragColor = vec4(m, 0.0, 0.0, 1.0);
+  }
+`;
+
 export const COMPOSITE_FRAG = /* glsl */ `
   uniform sampler2D tScene;
   uniform sampler2D tDust;
@@ -226,6 +273,15 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform vec3 uTileHover;  // S3 hover: xy = where it develops from (UV), z = 0..1 how far
   uniform float uCellK;     // dither cell scale: 2 for the first beat after the preloader (its last level), then 1
   uniform vec3 uChargePos;  // Hero Hold-to-Charge: xy = pointer UV, z = charge strength (0..1)
+  uniform sampler2D tGlowMax; // the glow's map (GLOWMAX_*): the brightest texel within the taps' reach, per 8x8 block
+  uniform float uGlowMaxOn;
+  // THE ROOM'S CELLS: the room layer (5 soft taps + the dither) depends only on the dither
+  // cell, never on the pixel within it, except where the brush smears it. The same shader,
+  // compiled with CELL_PREPASS, writes it once per cell into tCell (one texel per cell); the
+  // composite reads that wherever the brush's offset is exactly 0, and works it out itself
+  // where it is not
+  uniform sampler2D tCell;
+  uniform float uCellPre;
   varying vec2 vUv;
 
   // Every texture this pass reads has no mip chain (render targets, the video, the type canvas),
@@ -258,6 +314,9 @@ export const COMPOSITE_FRAG = /* glsl */ `
   // The room at a screen position: the live video plate while Multi is still standing
   // (the very first scroll), the 3D room from then on. Same camera, same frame.
   vec3 room(vec2 uv, float emptyMix, vec2 halfRes) {
+    // (Multi still standing, tr <= 0.005: emptyMix is exactly 0, the mix below gives the video
+    // alone: the 3D room's samples (5 per pixel, HDR) are not fetched for nothing)
+    if (emptyMix <= 0.0) return texture2D(tVideo, toRgbUv(coverUv(uv, uRes, halfRes))).rgb;
     vec3 scene = ldr(uv);
     if (emptyMix > 0.999) return scene;
     vec3 live = texture2D(tVideo, toRgbUv(coverUv(uv, uRes, halfRes))).rgb;
@@ -285,6 +344,15 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec2 off = -dir * (crest * 0.022 + ripple * 0.0035);
     return uv + vec2(off.x / aspect, -off.y);
   }
+  // can any of the glow's taps round this sample be above 1? (no: they would all add exactly 0;
+  // a texel of exactly 1 counts as yes, so the filtering's rounding cannot slip past)
+  bool glowCanAdd(vec2 uv) {
+    if (uGlowMaxOn < 0.5) return true;
+    ivec2 size = textureSize(tGlowMax, 0);
+    ivec2 b = clamp(ivec2(floor(uv * uRes / 8.0)), ivec2(0), size - 1);
+    return texelFetch(tGlowMax, b, 0).r >= 1.0;
+  }
+
   vec2 gWaveUv;
   #define vUv gWaveUv
   void main() {
@@ -292,7 +360,11 @@ export const COMPOSITE_FRAG = /* glsl */ `
     gWaveUv = menuWaveWarp(vUv, uRes.x / max(uRes.y, 1.0));
     #define vUv gWaveUv
     float cellPx = max(2.2, uCellCss * uDpr) * uCellK;
+    #ifdef CELL_PREPASS
+    vec2 cellCoord = floor(gl_FragCoord.xy); // (one fragment per cell)
+    #else
     vec2 cellCoord = floor(gl_FragCoord.xy / cellPx);
+    #endif
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
     float aspect = uRes.x / max(uRes.y, 1.0);
 
@@ -319,11 +391,13 @@ export const COMPOSITE_FRAG = /* glsl */ `
     // --- mouse trail ---
     vec2 vel = vec2(0.0);
     float energy = 0.0;
+    #ifndef CELL_PREPASS
     if (uHero > 0.001) {
       vec4 trail = texture2D(tTrail, vUv);
       vel = (trail.rg - ZERO) * 2.0 * uTrailAmt * uHero;
       energy = clamp(trail.b, 0.0, 1.0) * uTrailAmt * uHero;
     }
+    #endif
     vec2 smudgeOffset = -vel * (0.11 * energy + 0.04 * energy * energy);
     float revealMask = smoothstep(0.06, 0.58, energy);
 
@@ -334,15 +408,27 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec2 fgParallax   = -uParallax * 0.012 * parallaxDamp;
 
     // === LAYER 1: THE ROOM (always the same pipeline, start to end) ===
-    vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
-    vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
-    vec3 soft =
-      room(bgUv, emptyMix, halfRes) * 0.36 +
-      room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
-      room(bgUv + vec2(-dof.x, dof.y), emptyMix, halfRes) * 0.16 +
-      room(bgUv + vec2(dof.x, -dof.y), emptyMix, halfRes) * 0.16 +
-      room(bgUv + vec2(-dof.x, -dof.y), emptyMix, halfRes) * 0.16;
-    vec3 dithered = applyDigitalDither(soft, cellCoord, 0.0);
+    vec3 dithered;
+    #ifndef CELL_PREPASS
+    if (uCellPre > 0.5 && smudgeOffset.x == 0.0 && smudgeOffset.y == 0.0) {
+      dithered = texelFetch(tCell, ivec2(cellCoord), 0).rgb;
+    } else
+    #endif
+    {
+      vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
+      vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
+      vec3 soft =
+        room(bgUv, emptyMix, halfRes) * 0.36 +
+        room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+        room(bgUv + vec2(-dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+        room(bgUv + vec2(dof.x, -dof.y), emptyMix, halfRes) * 0.16 +
+        room(bgUv + vec2(-dof.x, -dof.y), emptyMix, halfRes) * 0.16;
+      dithered = applyDigitalDither(soft, cellCoord, 0.0);
+    }
+    #ifdef CELL_PREPASS
+    gl_FragColor = vec4(dithered, 1.0);
+    return;
+    #endif
     // alpha < 1 marks pixels that must show raw colour (the hovered cover)
     vec3 raw = min(centerTex.rgb, vec3(1.0));
     vec3 col = mix(raw, dithered, max(step(0.5, centerTex.a), uRawDither) * (1.0 - uClean));
@@ -522,7 +608,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec3 over = max(centerTex.rgb - 1.0, 0.0);
     // (uGlowTaps: 2 = both rings, 1 = the inner ring only, a little stronger: the adaptive
     // quality's last step on a slow GPU; 0 = none)
-    if (uGlowTaps > 0.5) {
+    if (uGlowTaps > 0.5 && glowCanAdd(sampleUv)) {
       vec2 px = 1.0 / uRes;
       bool outer = uGlowTaps > 1.5;
       float wIn = outer ? 0.32 : 0.44;
