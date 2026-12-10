@@ -7,7 +7,7 @@ import {
   markHeroTypeReady,
   markHeroVideoReady,
   markStoryReady,
-  markWorldCompiled,
+  markTowerReady,
   markStoryWarm,
   markTvWarm,
   onHeroPlay
@@ -50,7 +50,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
   useEffect(() => {
     if (webgl) return;
     markStoryReady();
-    markWorldCompiled();
+    markTowerReady();
     markStoryWarm();
     markTvWarm();
     markHeroTypeReady();
@@ -115,7 +115,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(grid);
-    document.fonts?.ready.then(measure).catch(() => {});
+    document.fonts?.ready.then(measure).catch(() => { });
     return () => ro.disconnect();
   }, []);
 

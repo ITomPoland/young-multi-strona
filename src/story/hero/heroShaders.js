@@ -408,30 +408,39 @@ export const COMPOSITE_FRAG = /* glsl */ `
     vec2 fgParallax   = -uParallax * 0.012 * parallaxDamp;
 
     // === LAYER 1: THE ROOM (always the same pipeline, start to end) ===
-    vec3 dithered;
-    #ifndef CELL_PREPASS
-    if (uCellPre > 0.5 && smudgeOffset.x == 0.0 && smudgeOffset.y == 0.0) {
-      dithered = texelFetch(tCell, ivec2(cellCoord), 0).rgb;
-    } else
-    #endif
-    {
-      vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
-      vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
-      vec3 soft =
-        room(bgUv, emptyMix, halfRes) * 0.36 +
-        room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
-        room(bgUv + vec2(-dof.x, dof.y), emptyMix, halfRes) * 0.16 +
-        room(bgUv + vec2(dof.x, -dof.y), emptyMix, halfRes) * 0.16 +
-        room(bgUv + vec2(-dof.x, -dof.y), emptyMix, halfRes) * 0.16;
-      dithered = applyDigitalDither(soft, cellCoord, 0.0);
-    }
     #ifdef CELL_PREPASS
-    gl_FragColor = vec4(dithered, 1.0);
+    vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
+    vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
+    vec3 soft =
+      room(bgUv, emptyMix, halfRes) * 0.36 +
+      room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+      room(bgUv + vec2(-dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+      room(bgUv + vec2(dof.x, -dof.y), emptyMix, halfRes) * 0.16 +
+      room(bgUv + vec2(-dof.x, -dof.y), emptyMix, halfRes) * 0.16;
+    gl_FragColor = vec4(applyDigitalDither(soft, cellCoord, 0.0), 1.0);
     return;
     #endif
-    // alpha < 1 marks pixels that must show raw colour (the hovered cover)
+    // alpha < 1 marks pixels that must show raw colour (the hovered cover, head, dots, CRT glass)
     vec3 raw = min(centerTex.rgb, vec3(1.0));
-    vec3 col = mix(raw, dithered, max(step(0.5, centerTex.a), uRawDither) * (1.0 - uClean));
+    vec3 col = raw;
+    float ditherAmt = max(step(0.5, centerTex.a), uRawDither) * (1.0 - uClean);
+    if (ditherAmt > 0.001) {
+      vec3 dithered;
+      if (uCellPre > 0.5 && smudgeOffset.x == 0.0 && smudgeOffset.y == 0.0) {
+        dithered = texelFetch(tCell, ivec2(cellCoord), 0).rgb;
+      } else {
+        vec2 dof = vec2(0.0026, 0.0026 * aspect) * toScreen;
+        vec2 bgUv = snappedUv + roomParallax + smudgeOffset * 0.45;
+        vec3 soft =
+          room(bgUv, emptyMix, halfRes) * 0.36 +
+          room(bgUv + vec2(dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+          room(bgUv + vec2(-dof.x, dof.y), emptyMix, halfRes) * 0.16 +
+          room(bgUv + vec2(dof.x, -dof.y), emptyMix, halfRes) * 0.16 +
+          room(bgUv + vec2(-dof.x, -dof.y), emptyMix, halfRes) * 0.16;
+        dithered = applyDigitalDither(soft, cellCoord, 0.0);
+      }
+      col = mix(raw, dithered, ditherAmt);
+    }
 
     // S3: the single's cover. The same brush as on the hero: where it passes, the dither gives
     // way to the clean, smeared, chromatic cover (a stain that follows the hand and fades)

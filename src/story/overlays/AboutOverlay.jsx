@@ -19,8 +19,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 
 // one word that lights up between a and b (story-vh)
 function Word({ storyVh, a, b, hl, children }) {
-  // 0.62 base keeps upcoming words clearly readable over the bright clinic floor before lighting up to 1
-  const opacity = useTransform(storyVh, [a, b], [0.62, 1]);
+  const opacity = useTransform(storyVh, [a, b], [0.13, 1]);
   return (
     <motion.span className={`about-word${hl ? ' is-key' : ''}`} style={{ opacity }}>
       {children}
@@ -43,11 +42,11 @@ function Chapter({ storyVh, chapter, range }) {
     const key = Array.isArray(part);
     (key ? part[0] : part).split(' ').forEach((w) => w && tokens.push({ w, key }));
   });
-  const LIGHT = 3; // a word lights over this many word-steps
-  const sweep0 = a + 2;
-  // Finish lighting right as the camera lands on the chapter's rest-zone snap (a + 14)
-  const litBy = a + 15;
-  const step = Math.max((litBy - sweep0) / (tokens.length - 1 + LIGHT), 0.15);
+  const READ = 18;
+  const LIGHT = 4; // a word lights over this many word-steps
+  const sweep0 = a + 8;
+  const litBy = b - 13 - READ;
+  const step = (litBy - sweep0) / (tokens.length - 1 + LIGHT);
   return (
     <motion.article ref={ref} className="about-chapter" style={{ opacity }}>
       <ScanLine />

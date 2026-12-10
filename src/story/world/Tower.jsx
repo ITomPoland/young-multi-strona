@@ -10,7 +10,7 @@ import { ensureScene, stepScene } from '../sceneState';
 import { albumColor, ROOM_LIGHT } from './albumColor';
 import { isReducedMotion } from '../../lib/reducedMotion';
 import { RawTextureLoader } from '../../lib/rawTexture';
-import { detectHdrFboType } from '../fboType';
+import { markTowerReady } from '../storyReady';
 
 // =====================================================================
 // S5: THE TOWER. The room is inside it; we flew out through the wound in its skin.
@@ -660,7 +660,7 @@ function panelCenter(i, out) {
 export default function Tower({ state }) {
   const groupRef = useRef();
   const panelRefs = useRef([]);
-  const { camera, gl, size, scene } = useThree();
+  const { camera, gl, size } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const fallbackTrail = useMemo(() => {
     const t = new THREE.DataTexture(new Uint8Array([128, 128, 0, 255]), 1, 1);
@@ -697,54 +697,11 @@ export default function Tower({ state }) {
   useEffect(() => {
     const s = state.current;
     s.towerReady = true;
+    markTowerReady();
     return () => {
       s.towerReady = false;
     };
   }, [state]);
-  // the tower stays hidden until the camera comes round (s.ring): compile its shaders in the
-  // background now (KHR_parallel_shader_compile) and feed its covers to the GPU one per frame,
-  // like the TV room does, so its first frame on screen is not a 100 ms+ stall
-  useEffect(() => {
-    const g = groupRef.current;
-    if (!g || !gl.compileAsync) return undefined;
-    let live = true;
-    const idle = window.requestIdleCallback ?? ((f) => setTimeout(f, 120));
-    const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
-    const id = idle(
-      () => {
-        if (!live) return;
-        const shown = [];
-        g.traverse((o) => {
-          if (!o.visible) {
-            o.visible = true;
-            shown.push(o);
-          }
-        });
-        const rt = new THREE.WebGLRenderTarget(1, 1, { type: detectHdrFboType(gl) });
-        const prev = gl.getRenderTarget();
-        gl.setRenderTarget(rt);
-        const compiling = gl.compileAsync(g, camera, scene);
-        gl.setRenderTarget(prev);
-        rt.dispose();
-        shown.forEach((o) => (o.visible = false));
-        compiling
-          .catch(() => {})
-          .then(async () => {
-            for (const t of textures) {
-              if (!live) return;
-              gl.initTexture(t);
-              await new Promise((r) => requestAnimationFrame(r));
-            }
-            if (live) gl.initTexture(ticker);
-          });
-      },
-      { timeout: 1500 }
-    );
-    return () => {
-      live = false;
-      cancelIdle(id);
-    };
-  }, [gl, camera, scene, textures, ticker]);
   useEffect(
     () => () => {
       ticker.dispose();

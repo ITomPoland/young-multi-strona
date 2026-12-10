@@ -50,15 +50,43 @@ function useScramble(text, delay = 0, live = false) {
   return out;
 }
 
-// The final text holds the space (invisible), the scramble runs on top of it: the line's
-// size never changes while it resolves (the barrel spaces and centres the tracks by their
-// height: an empty, then glyph-wrapped line made them jump as each one came in)
+// Every character is locked to its own final glyph width inside non-breaking word spans:
+// wide fallback scramble glyphs never overflow a word or wrap multi-word titles ("LOST MEDIA",
+// "TRAP AFTER DEATH") onto a second line mid-animation.
 function Scramble({ text, delay, live, className, style }) {
   const s = useScramble(text, delay, live);
+  const parts = [];
+  let cursor = 0;
+  for (const seg of text.split(/( )/)) {
+    if (seg === ' ') {
+      parts.push({ space: true, start: cursor });
+      cursor += 1;
+    } else if (seg.length) {
+      parts.push({ space: false, word: seg, start: cursor });
+      cursor += seg.length;
+    }
+  }
   return (
-    <span className={className} aria-hidden="true" style={{ ...style, position: 'relative' }}>
-      <span style={{ visibility: 'hidden' }}>{text}</span>
-      <span style={{ position: 'absolute', inset: 0 }}>{s}</span>
+    <span className={className} aria-hidden="true" style={style}>
+      {parts.map((part, pi) =>
+        part.space ? (
+          ' '
+        ) : (
+          <span key={pi} style={{ display: 'inline-block', whiteSpace: 'nowrap' }}>
+            {[...part.word].map((ch, ci) => {
+              const idx = part.start + ci;
+              return (
+                <span key={ci} style={{ position: 'relative', display: 'inline-block' }}>
+                  <span style={{ visibility: 'hidden' }}>{ch}</span>
+                  <span style={{ position: 'absolute', inset: 0, textAlign: 'center', overflow: 'hidden' }}>
+                    {s[idx] ?? ''}
+                  </span>
+                </span>
+              );
+            })}
+          </span>
+        )
+      )}
     </span>
   );
 }

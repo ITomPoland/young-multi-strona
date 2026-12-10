@@ -58,12 +58,13 @@ const SoundToggle = forwardRef(function SoundToggle({ label }, ref) {
       type="button"
       // (a constant className: ditherReveal removes dither-pre, a re-render must not bring it back)
       className="sound-toggle dither-pre"
+      aria-label={label}
+      title={label}
       aria-pressed={on}
       aria-keyshortcuts="M"
       data-sfx="off"
       onClick={toggleSound}
     >
-      <span className="sound-toggle__label">{label}</span>
       <span ref={barsRef} className="sound-toggle__meter" aria-hidden="true">
         {Array.from({ length: BARS }, (_, i) => (
           <i key={i} style={{ '--h': `${0.35 + (i / (BARS - 1)) * 0.65}` }} />

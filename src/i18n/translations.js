@@ -89,8 +89,8 @@ export const TRANSLATIONS = {
         'trap-after-death': 'Całość: Fast Life Sharky. Ciemno i ciężko.',
         toxic: 'Powrót w stylu rage. Platyna.',
         'lost-media': lm(
-          'Zapowiedź. Single „Red Alabaster (Intro)”, „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „AK47” i „Gdzie mój dom?” już są.',
-          'Nowy album, premiera 11.12.2026. 20 utworów, Young Family Label.'
+          'Premiera 11.12.2026. 20 utworów, Young Family Label.',
+          'Nowy album. 20 utworów, Young Family Label.'
         )
       }
     },
@@ -265,8 +265,8 @@ export const TRANSLATIONS = {
         'trap-after-death': 'Entirely produced by Fast Life Sharky. Dark and heavy.',
         toxic: 'Rage-era return. Platinum.',
         'lost-media': lm(
-          'Upcoming album. Singles "Red Alabaster (Intro)", "Power Up", "CHROME BABY", "Za każdym ra2em", "AK47" & "Gdzie mój dom?" out now.',
-          'New album, released 11.12.2026. 20 tracks, Young Family Label.'
+          'Out 11.12.2026. 20 tracks, Young Family Label.',
+          'New album. 20 tracks, Young Family Label.'
         )
       }
     },

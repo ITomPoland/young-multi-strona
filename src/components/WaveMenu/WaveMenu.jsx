@@ -13,6 +13,7 @@ import { blobPath, drawDither, farthestCorner } from './waveShapes';
 import MenuPoster from './MenuPoster';
 import { waveState } from '../../lib/waveState';
 import { preloadInk, TITLE_FONT } from '../../lib/inkMetrics';
+import { markMenuWarm } from '../../story/storyReady';
 import { useLanguage } from '../../i18n/LanguageContext';
 import './WaveMenu.css';
 
@@ -351,7 +352,12 @@ export default function WaveMenu({ isOpen, onClose }) {
     // up now, under the preloader, not on the first open)
     const endPrewarm = () => {
       warmDither();
-      requestAnimationFrame(() => requestAnimationFrame(() => setPrewarm(false)));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          setPrewarm(false);
+          markMenuWarm();
+        })
+      );
     };
     return (
       <div className="wm wm--prewarm" aria-hidden="true">

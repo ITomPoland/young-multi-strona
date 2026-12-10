@@ -48,11 +48,11 @@
   translate: 0 calc(var(--logo-h) * 0.025);
 }
 
-/* --- RIGHT ACTIONS (SHOP + HAMBURGER) --- */
+/* --- RIGHT ACTIONS (SHOP + SOUND + HAMBURGER): one tight, evenly spaced cluster on the right margin --- */
 .header-actions {
   display: flex;
   align-items: center;
-  gap: clamp(0.5rem, 1vw, 0.9rem);
+  gap: clamp(1rem, 2.2vw, 2.25rem);
 }
 
 .header-shop-link {
@@ -97,13 +97,11 @@
   transform: translate(3px, -3px);
 }
 
-/* SHOP ends on the right line of the second-to-last column; the menu button owns the last
-   column (its bars sit on the grid's right edge) */
+/* menu icon sits flush on the right grid margin as part of the balanced right action cluster */
 .header-menu-icon-wrapper {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  width: var(--col);
-  margin-left: var(--grid-gutter);
 }
 
 /* short landscape screens (phones sideways): keep the header slim */

@@ -1,46 +1,30 @@
-/* The sound switch: one grid column between SHOP and the menu (its label's ink on the column's
-   left line), in the VCR display's type (Antonio, the boot screen's OSD). The header blends
-   with `exclusion`, so it is plain white like the rest of it. */
+/* The sound switch: minimal 5-bar / 5-dot level meter between SHOP and the menu (no text label).
+   The header blends with `exclusion`, so it is plain white like the rest of it. */
 .sound-toggle {
   appearance: none;
   background: none;
   border: 0;
-  margin: 0 0 0 var(--grid-gutter);
-  padding: 0;
-  width: var(--col);
+  margin: 0;
+  padding: 0 0.25rem;
+  min-width: 44px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.42em;
+  justify-content: center;
   color: #ffffff;
-  font-family: var(--font-heading), 'Arial Narrow', sans-serif;
-  font-weight: 700;
-  font-size: clamp(0.72rem, 0.56rem + 0.36vw, 1.25rem);
-  letter-spacing: 0.08em;
+  font-size: clamp(0.88rem, 0.72rem + 0.38vw, 1.45rem);
   line-height: 1;
-  text-transform: uppercase;
-  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
-.sound-toggle__label {
-  transition: opacity 0.2s steps(3);
-}
-
-.sound-toggle[aria-pressed="false"] .sound-toggle__label {
-  opacity: 0.78;
-}
-
 /* the meter: five blocks rising left to right, lit by the level (like the VCR's audio meter);
-   off = five flat dashes */
+   off = five flat pixel dots */
 .sound-toggle__meter {
   display: inline-flex;
   align-items: flex-end;
-  gap: 0.14em;
-  height: 0.78em;
-  translate: 0 -0.02em;
+  gap: 0.16em;
+  height: 0.85em;
 }
 
 .sound-toggle__meter i {
@@ -49,6 +33,7 @@
   height: calc(var(--h) * 100%);
   background: currentColor;
   opacity: 0.45;
+  transition: height 0.18s ease, opacity 0.18s ease;
 }
 
 .sound-toggle__meter i.is-lit {
@@ -56,8 +41,12 @@
 }
 
 .sound-toggle[aria-pressed="false"] .sound-toggle__meter i {
-  height: 0.14em;
-  opacity: 0.75;
+  height: 0.2em;
+  opacity: 0.72;
+}
+
+.sound-toggle:hover .sound-toggle__meter i {
+  opacity: 1;
 }
 
 .sound-toggle:focus-visible {

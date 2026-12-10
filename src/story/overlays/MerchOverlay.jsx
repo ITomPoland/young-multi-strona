@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { MERCH, ECHO } from '../story.config';
 import { LOST_MEDIA_PRODUCT } from '../../data/merch';
-import { LOST_MEDIA_OUT } from '../../data/lostMedia';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -15,25 +14,26 @@ import { soundCue } from '../../audio/sound';
 // controls for the box (middle), the price and the order link (right).
 // =====================================================================
 
+const TAPE_IN = [MERCH.uiIn[0] + 6, MERCH.uiIn[1]];
+
 export default function MerchOverlay({ storyVh, state }) {
   const { t, lang } = useLanguage();
-  // Delay HUD entry until the camera finishes leaving the Clinic so Merch never flashes over S6
+  // Keep the bar fully opaque for the entire tape-head entry & exit sweep (never a plain fade-in)
   const rootOpacity = useTransform(
     storyVh,
-    [MERCH.uiIn[0] + 22, MERCH.uiIn[0] + 32, MERCH.uiOut[1] - 4, MERCH.uiOut[1]],
+    [TAPE_IN[0] - 2, TAPE_IN[0], MERCH.uiOut[1], MERCH.uiOut[1] + 2],
     [0, 1, 1, 0]
   );
   const visibility = useTransform(rootOpacity, (o) => (o < 0.02 ? 'hidden' : 'visible'));
   const interactive = useTransform(storyVh, (v) =>
-    v > MERCH.uiIn[0] + 24 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
+    v > TAPE_IN[0] + 4 && v < MERCH.uiOut[1] - 2 ? 'auto' : 'none'
   );
   // a tape head runs across each line of the bar and records it in; on the way out it wipes
   // them, leaving an echo for a moment (LOST MEDIA: a tape)
   const barRef = useRef(null);
   const ctrlRef = useRef(null);
-  useTapeReveal(barRef, storyVh, { inRange: MERCH.uiIn, outRange: MERCH.uiOut, stagger: 0.3 });
+  useTapeReveal(barRef, storyVh, { inRange: TAPE_IN, outRange: MERCH.uiOut, stagger: 0.3 });
   const [flipped, setFlipped] = useState(false);
-  const [opened, setOpened] = useState(false);
 
   // Measure the real free vertical zone above the merch UI so Studio centers the 3D DVD box
   // cleanly without overlapping the description on small phones or short landscape screens.
@@ -66,22 +66,20 @@ export default function MerchOverlay({ storyVh, state }) {
     const headerEl = document.querySelector('.header-container');
     if (headerEl) ro.observe(headerEl);
     window.addEventListener('resize', measure);
-    document.fonts?.ready.then(measure).catch(() => {});
+    document.fonts?.ready.then(measure).catch(() => { });
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [state]);
 
-  // leaving S7 (either way, or round the loop): the box goes back to its front, closed
+  // leaving S7 (either way, or round the loop): the box goes back to its front
   useMotionValueEvent(storyVh, 'change', (v) => {
     const away = v < MERCH.uiIn[0] - 20 || v > ECHO.chan1[1]; // (after the TV has switched away from it)
-    if (!away || (!flipped && !opened)) return;
+    if (!away || !flipped) return;
     setFlipped(false);
-    setOpened(false);
     if (state?.current) {
       state.current.dvdFlip = 0;
-      state.current.dvdOpen = 0;
     }
   });
 
@@ -91,25 +89,6 @@ export default function MerchOverlay({ storyVh, state }) {
       soundCue('dvd-action', { action: 'flip', on: next });
       if (state?.current) {
         state.current.dvdFlip = next ? 1 : 0;
-        if (next) {
-          state.current.dvdOpen = 0;
-          setOpened(false);
-        }
-      }
-      return next;
-    });
-  };
-
-  const toggleOpen = () => {
-    setOpened((prev) => {
-      const next = !prev;
-      soundCue('dvd-action', { action: 'open', on: next });
-      if (state?.current) {
-        state.current.dvdOpen = next ? 1 : 0;
-        if (next) {
-          state.current.dvdFlip = 0;
-          setFlipped(false);
-        }
       }
       return next;
     });
@@ -153,17 +132,12 @@ export default function MerchOverlay({ storyVh, state }) {
               {flipped ? t.merch.flipFront : t.merch.flipBack}
             </button>
           </Tape>
-          <Tape>
-            <button type="button" data-sfx="off" aria-pressed={opened} className={`merch-btn${opened ? ' is-on' : ''}`} onClick={toggleOpen}>
-              {opened ? t.merch.openClose : t.merch.openBox}
-            </button>
-          </Tape>
         </motion.div>
 
         <div className="story-sr-only">
           {lang === 'eng'
-            ? `LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Singles include Red Alabaster (Intro), Power Up, CHROME BABY, Za każdym ra2em (feat. Jula), Młody Manson, AK47 and Gdzie mój dom?. ${LOST_MEDIA_OUT ? 'Out now, released' : 'Release date'} 11.12.2026.`
-            : `Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Single: Red Alabaster (Intro), Power Up, CHROME BABY, Za każdym ra2em (feat. Jula), Młody Manson, AK47 i Gdzie mój dom?. ${LOST_MEDIA_OUT ? 'Już jest, premiera' : 'Premiera'} 11.12.2026.`}
+            ? 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Revealed singles include Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 and Power Up. Release date 11.12.2026.'
+            : 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Ujawnione single: Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 i Power Up. Premiera 11.12.2026.'}
         </div>
 
         <div className="merch-buy">

@@ -1,4 +1,4 @@
-/* THE STORY TIMELINE (TapeTimeline.jsx): monochrome editorial scrollbar + Hero bottom bar.
+/* THE STORY TIMELINE (TapeTimeline.jsx): monochrome editorial scrollbar.
    Shares the header's exact visual language (pure #ffffff with mix-blend-mode: exclusion)
    so it stays razor-sharp across dark rooms, bright white studio scenes, and CRT frames. */
 
@@ -27,120 +27,6 @@
 
 .tt-noise.is-on {
   opacity: 1;
-}
-
-/* =====================================================================
-   HERO SCROLL CUE (desktop + touch)
-   Anchored in the open bottom-left negative space on --grid-margin
-   (aligned with the YFL logo above, clear of Multi in the center and
-   clear of the narrower MULTI lockup).
-   ===================================================================== */
-.tt-hero-bar {
-  position: fixed;
-  left: var(--grid-margin);
-  bottom: var(--safe-bottom);
-  z-index: 9992;
-  display: inline-flex;
-  align-items: center;
-  color: #ffffff;
-  mix-blend-mode: exclusion;
-  pointer-events: none;
-  will-change: opacity, transform;
-}
-
-.tt-hero-bar.is-hidden .tt-hero-btn {
-  pointer-events: none;
-}
-
-.tt-hero-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0.4rem 0.6rem 0.4rem 0;
-  border: 0;
-  background: none;
-  color: #ffffff;
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.tt-hero-cue-label {
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: max(var(--fs-label), 0.75rem);
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  line-height: 1.1;
-  white-space: nowrap;
-  opacity: 0.92;
-  transition: opacity 0.25s ease, transform 0.35s var(--ease-smooth);
-}
-
-.tt-hero-btn:hover .tt-hero-cue-label,
-.tt-hero-btn:focus-visible .tt-hero-cue-label {
-  opacity: 1;
-  transform: translateX(3px);
-}
-
-.tt-hero-line {
-  position: relative;
-  display: block;
-  width: 1px;
-  height: clamp(22px, 3vh, 32px);
-  background: rgba(255, 255, 255, 0.24);
-  overflow: hidden;
-  flex-shrink: 0;
-  transition: background-color 0.25s ease;
-}
-
-.tt-hero-btn:hover .tt-hero-line {
-  background: rgba(255, 255, 255, 0.42);
-}
-
-.tt-hero-drop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 45%;
-  background: #ffffff;
-  animation: tt-drop 2.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-
-@keyframes tt-drop {
-  0% {
-    transform: translate3d(0, -110%, 0);
-    opacity: 0;
-  }
-  20% {
-    opacity: 1;
-  }
-  75% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate3d(0, 230%, 0);
-    opacity: 0;
-  }
-}
-
-.tt-hero-btn:focus-visible {
-  outline: none;
-}
-
-.tt-hero-btn:focus-visible .tt-hero-cue-label {
-  outline: 1.5px solid #ffffff;
-  outline-offset: 6px;
-}
-
-/* On touch / narrow viewports: sit cleanly above the bottom .tt-mob-bar */
-@media not all and (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .tt-hero-bar {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tape-zone) + 0.5rem);
-  }
 }
 
 /* =====================================================================
@@ -740,13 +626,5 @@ body.is-album-open .tt-mob {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 2em;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tt-hero-drop {
-    animation: none;
-    height: 100%;
-    opacity: 0.7;
   }
 }

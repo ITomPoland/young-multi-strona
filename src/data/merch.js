@@ -9,7 +9,7 @@ export const LOST_MEDIA_PRODUCT = {
   edition: 'DVD BOX EDITION',
   price: '59,00 ZŁ',
   taxNote: 'Z WLICZONYMI PODATKAMI · WYSYŁKA: DRUGI TYDZIEŃ GRUDNIA 2026',
-  note: 'Fizyczne wydanie albumu Young Multiego w kolekcjonerskim pudełku DVD z książeczką kliniczną. Obróć pudełko 360°, aby zobaczyć tył z tracklistą lub otwórz je, aby zajrzeć do środka.',
+  note: 'Fizyczne wydanie albumu Young Multiego w kolekcjonerskim pudełku DVD z książeczką kliniczną. Obróć pudełko 360°, aby zobaczyć tył z tracklistą.',
   specs: [
     'DVD BOX · FIZYCZNE WYDANIE CD',
     'KSIĄŻECZKA (BOOKLET) W ŚRODKU',

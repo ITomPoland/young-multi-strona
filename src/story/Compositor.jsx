@@ -970,9 +970,9 @@ export default function Compositor({ state }) {
     passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
 
     if (_stripJobs.size && studio) flushStrips(gl); // no real studio frame sees half a photo
-    // --- the warm-up (once Tower + Studio are complete; runs asynchronously across frames) ---
+    // --- the warm-up (once Tower + Studio + DVD Box textures are complete; runs asynchronously behind the preloader) ---
     const W = warm.current;
-    if (s.towerReady && s.studio && s.studioPrep && W.done !== s.studioPrep && !W.busy) {
+    if (s.towerReady && s.studio && s.studioPrep && s.dvdReady && W.done !== s.studioPrep && !W.busy) {
       W.busy = true;
       const ver = s.studioPrep;
       warmUp(gl, scene, camera, s.studio.scene, passes.dustScene, fboType, s.studioLensU, media.fallback).finally(() => {
@@ -1141,13 +1141,11 @@ export default function Compositor({ state }) {
     // 3D Crystal Magnifying Loupe: active on desktop over the centered LOST MEDIA DVD Box stage
     // Automatically retracts near side HUD flanks, top header, bottom floating dock, or while dragging
     const wide = size.width / Math.max(size.height, 1) > 1.05;
-    // ...and only over the box itself (Studio: merchBoxRect), never over the empty stage beside
-    // it; opened, the booklet half swings out to the left
+    // ...and only over the box itself (Studio: merchBoxRect), never over the empty stage beside it
     const box = s.merchBoxRect;
-    const boxOpen = s.dvdOpen ?? 0;
     const overBox =
       !box ||
-      (p.x > box[0] - box[2] * (1 + 2.1 * boxOpen) - 0.015 &&
+      (p.x > box[0] - box[2] - 0.015 &&
         p.x < box[0] + box[2] + 0.015 &&
         Math.abs(p.y - box[1]) < box[3] + 0.015);
     const inStage =
@@ -1237,8 +1235,10 @@ export default function Compositor({ state }) {
     }
 
     // the room's cells (heroShaders: tCell), with every uniform of this frame's composite set
-    u.uCellPre.value = cellPreOn ? 1 : 0;
-    if (cellPreOn) {
+    // (skip the Float32 cell prepass on fully clean chapters: S5 Albums, S6 close-up, S7 Merch)
+    const needCellPre = cellPreOn && s.clean < 0.999;
+    u.uCellPre.value = needCellPre ? 1 : 0;
+    if (needCellPre) {
       gt?.begin('cells');
       const cellPx = Math.max(2.2, u.uCellCss.value * dpr) * cellK;
       const cw = Math.ceil(buf.x / cellPx) + 1;

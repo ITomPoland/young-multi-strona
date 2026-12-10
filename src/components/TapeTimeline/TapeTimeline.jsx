@@ -1,5 +1,5 @@
 // THE STORY TIMELINE: a quiet, editorial scrollbar and chapter navigation in the site's
-// monochrome exclusion language (matching Header.css), plus the hero's bottom scroll cue.
+// monochrome exclusion language (matching Header.css).
 //  - Desktop (fine pointer, >= 1024 px): a hairline segmented track in the right grid margin
 //    from --safe-top to --safe-bottom, cut into the six chapters at their real lengths.
 //    At rest: completely quiet (no floating text, no glowing HUD).
@@ -7,14 +7,11 @@
 //    grid line; click jumps via seekToVh.
 //    Drag / rewind: a minimal chapter readout follows the playhead while scrubbing, then fades
 //    away on release.
-//  - Hero scroll cue: quiet monochrome cue anchored in the bottom-left grid margin (clear of
-//    Multi's silhouette in the center and the giant YOUNG / MULTI lockup) that fades out smoothly
-//    on the first scroll. Clicking glides cinematically through the hero dissolve into Chapter 02.
 //  - Touch / narrow: monochrome bottom progress bar; tap opens the full-screen TapeIndex.
 // Everything per frame writes straight to the DOM via refs (zero React re-renders on scroll).
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { seekToVh } from '../../lib/tapeSeek';
-import { glideTo, jumpTo, requestStorySnap } from '../../lib/scrollLock';
+import { jumpTo, requestStorySnap } from '../../lib/scrollLock';
 import { scrollToStoryVh, storyVhToScroll } from '../../story/useStoryScroll';
 import { onHeroPlay } from '../../story/storyReady';
 import { ditherIn } from '../../lib/ditherReveal';
@@ -25,7 +22,6 @@ import TapeIndex from './TapeIndex';
 import './TapeTimeline.css';
 
 const DESK_MQ = '(min-width: 1024px) and (hover: hover) and (pointer: fine)';
-const CUE_VH = 10; // over the first 10 vh of scroll, the hero bottom bar fades cleanly away
 const WIND_MIN_VH = 60; // a jump of the tape this long (in one update) winds smoothly
 const SNAP_PX = 8; // released this close to a chapter tick: settle on that chapter
 const KEY_STEP = 10; // arrow keys: ±10 vh
@@ -33,7 +29,6 @@ const NEAR_PX = 28; // chapter labels within this distance of the drag readout y
 const TOTAL_STR = String(TAPE_CHAPTERS.length).padStart(2, '0');
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
-const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -74,7 +69,6 @@ function TapeTimeline() {
     readoutNum: useRef(null),
     readoutName: useRef(null),
     nav: useRef(null),
-    heroBar: useRef(null),
     mob: useRef(null),
     mobBar: useRef(null),
     mobPlayed: useRef(null),
@@ -90,7 +84,6 @@ function TapeTimeline() {
     () =>
       onHeroPlay(() => {
         ditherIn(r.track.current, { delay: 0.95, duration: 0.45 });
-        ditherIn(r.heroBar.current, { delay: 1.05, duration: 0.5 });
         ditherIn(r.mobBar.current, { delay: 0.95, duration: 0.45 });
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -114,7 +107,6 @@ function TapeTimeline() {
       wind: null,
       drag: null,
       chapter: -1,
-      cueVal: -1,
       announced: -1,
       announceTimer: 0,
       ariaTimer: 0,
@@ -155,7 +147,6 @@ function TapeTimeline() {
         s.mobW = Math.max(lr.width, 1);
       }
       s.chapter = -1;
-      s.cueVal = -1;
       render();
     };
 
@@ -187,7 +178,6 @@ function TapeTimeline() {
       const f = clamp01(shown / TAPE_END);
       const ch = chapterIndexAt(shown);
       const chapters = tRef.current.rail.chapters;
-      const cueP = clamp01(shown / CUE_VH);
 
       if (ch !== s.chapter) {
         const first = s.chapter < 0;
@@ -205,16 +195,6 @@ function TapeTimeline() {
         if (first) s.announced = ch;
         else scheduleAnnounce();
         s.ariaTs = 0;
-      }
-
-      // Hero editorial bottom bar: silky GPU fade + gentle downward drift on first scroll
-      const cueRounded = Math.round(cueP * 100) / 100;
-      if (cueRounded !== s.cueVal) {
-        s.cueVal = cueRounded;
-        const vis = 1 - easeOut(cueRounded);
-        el.heroBar.style.opacity = String(vis);
-        el.heroBar.style.transform = `translate3d(0, ${cueRounded * 10}px, 0)`;
-        el.heroBar.classList.toggle('is-hidden', cueRounded > 0.25);
       }
 
       if (s.desk) {
@@ -434,11 +414,6 @@ function TapeTimeline() {
     api.current = {
       measure,
       seekChapter: (i, opts) => seekToVh(TAPE_CHAPTERS[i].seek, { label: seekLabel(i), ...opts }),
-      enterStory: () => {
-        const target = storyVhToScroll(TAPE_CHAPTERS[1].seek);
-        if (reducedMotion()) jumpTo(target);
-        else glideTo(target, { duration: 2.6 });
-      },
       shown: () => s.shown
     };
 
@@ -479,21 +454,6 @@ function TapeTimeline() {
   return (
     <>
       <canvas ref={r.noise} className="tt-noise" aria-hidden="true" />
-
-      {/* ---------------- hero scroll cue (bottom-left grid margin, clear of Multi) ---------------- */}
-      <div ref={r.heroBar} className="tt-hero-bar dither-pre">
-        <button
-          type="button"
-          className="tt-hero-btn"
-          onClick={() => api.current?.enterStory()}
-          aria-label={t.hero.scrollCue}
-        >
-          <span className="tt-hero-line" aria-hidden="true">
-            <span className="tt-hero-drop" />
-          </span>
-          <span className="tt-hero-cue-label">{t.hero.scrollCue}</span>
-        </button>
-      </div>
 
       {/* ---------------- desktop scrollbar rail ---------------- */}
       <div ref={r.desk} className="tt-desk">

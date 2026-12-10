@@ -31,13 +31,16 @@ function Preloader({ onComplete }) {
       unlockScroll();
     };
 
+    // start fetching the small sound engine module early under the preloader (no audio files or AudioContext yet)
+    prefetchEngine();
+
     // real progress, never ahead of the work (the boot eases its own counter towards it)
     timer = setInterval(() => boot?.progress(getLoadProgress()), 60);
 
     Promise.all([
       document.fonts.ready,
       new Promise((resolve) => setTimeout(resolve, 900)), // (the rewind is seen, even when cached)
-      whenAppReady(4500)
+      whenAppReady(18000)
     ]).then(async () => {
       if (cancelled) return;
       clearInterval(timer);

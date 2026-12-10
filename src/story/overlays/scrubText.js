@@ -200,6 +200,7 @@ export function useTapeReveal(ref, storyVh, opts) {
       let clip = 'none';
       let at = -1;
       let echo = 0;
+      let echoDir = 1;
       if (still) {
         clip = a > 0 && b < 1 ? 'none' : 'inset(0 100% 0 0)';
       } else if (b > 0) {
@@ -207,13 +208,17 @@ export function useTapeReveal(ref, storyVh, opts) {
         clip = b >= 1 ? 'inset(0 100% 0 0)' : `inset(-0.4em -6em -0.4em ${(b * 100).toFixed(2)}%)`;
         at = b < 1 ? b : -1;
         echo = Math.sin(Math.PI * b);
+        echoDir = 1;
       } else if (a < 1) {
-        clip = `inset(-0.4em ${((1 - a) * 100).toFixed(2)}% -0.4em -0.4em)`;
+        // in: the head records it from the left, with the same cyan tape echo trailing into place
+        clip = a <= 0 ? 'inset(0 100% 0 0)' : `inset(-0.4em ${((1 - a) * 100).toFixed(2)}% -0.4em -6em)`;
         at = a > 0 ? a : -1;
+        echo = a > 0 ? Math.sin(Math.PI * a) : 0;
+        echoDir = -1;
       }
       el.style.clipPath = clip;
       el.style.textShadow = echo > 0.01
-        ? [1, 2, 3].map((k) => `${(k * 0.45 * echo).toFixed(3)}em 0 0 rgba(140, 217, 242, ${((0.42 - k * 0.12) * echo).toFixed(3)})`).join(', ')
+        ? [1, 2, 3].map((k) => `${(echoDir * k * 0.45 * echo).toFixed(3)}em 0 0 rgba(140, 217, 242, ${((0.42 - k * 0.12) * echo).toFixed(3)})`).join(', ')
         : '';
       if (head) {
         head.style.opacity = at < 0 ? '0' : '1';

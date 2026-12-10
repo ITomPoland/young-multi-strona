@@ -194,7 +194,7 @@ export const ALBUMS = [
     listenUrl: LOST_MEDIA_OUT ? LOST_MEDIA_SPOTIFY : 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
     note: LOST_MEDIA_OUT
       ? 'Nowy album. 20 utworów, Young Family Label.'
-      : 'Zapowiedź. Single „Red Alabaster (Intro)”, „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „AK47” i „Gdzie mój dom?” już są.',
+      : 'Premiera 11.12.2026. 20 utworów, Young Family Label.',
     tracklist: [
       'Red Alabaster (Intro)',
       null,

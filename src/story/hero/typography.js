@@ -67,9 +67,8 @@ export function renderTypographyCanvas(width, height, grid = readGrid()) {
   let top;
   if (front && aspect >= TEXT_FRONT_MAX_ASPECT) {
     // a phone turned sideways: in front of Multi, so low over his body like on a phone held
-    // upright, above the scroll cue, as wide as the short frame allows (never under the header)
-    const cue = document.querySelector('.tt-hero-bar')?.getBoundingClientRect().height || 28;
-    const floor = grid.bottom - cue - g;
+    // upright, kept inside the safe area (never under the header)
+    const floor = grid.bottom;
     const cap = Math.min(floor - grid.top, height * 0.46);
     for (let s = n - (n % 2); s >= 2 && !lock; s -= 2) {
       const p = pair(s, Math.max(2, s - 2));
