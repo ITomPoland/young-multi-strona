@@ -295,8 +295,11 @@
     // the tape's end = where the live tape ends (story.config ECHO.loop, lib/tapeClock TAPE_END): 1 vh = 1 s
     var TAPE = 1900;
     // the WebGL dither's cell: max(2.2, 2.7 * dpr) device px (heroShaders) = ~2.7 CSS px
+    // (a touch screen gets a finer grid: src/lib/ditherCell.js)
+    var CELL_CSS = window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 1.8 : 2.7;
+    window.__ditherCell = CELL_CSS;
     var dpr = window.devicePixelRatio || 1;
-    var CELL = Math.max(2.2, 2.7 * dpr) / dpr;
+    var CELL = Math.max(2.2, CELL_CSS * dpr) / dpr;
     var STEPS = 6; // 2.7 * 2^6 = ~173 px pixels at the start
     // heroShaders applyDigitalDither: 3 levels over 4 tones, bayer 4x4, contrast smoothstep
     var D = [8, 10, 12], M = [40, 70, 80], H = [194, 214, 224];
@@ -354,7 +357,7 @@
     })();
     window.__ditherFrames = FRAMES;
     function dither(el, out, dur, delay, done) {
-      var tile = 2.7 * 4;
+      var tile = CELL_CSS * 4;
       var r = el.getBoundingClientRect();
       var st = el.style;
       st.webkitMaskSize = st.maskSize = tile + 'px ' + tile + 'px';

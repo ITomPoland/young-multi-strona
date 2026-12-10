@@ -44,7 +44,16 @@ export function unlockScroll() {
 }
 
 // Instant jump (no smooth glide): Lenis is told too, or it would ease back to its old target.
+// Every jump (no glide: the tape seek, the menu, reduced motion) bumps this. The 3D scenes
+// read it to drop their springs' momentum and start from where the page now is, instead of
+// flying in from where it was (story/StoryDirector, studio/Studio).
+let jumpEpoch = 0;
+export function getJumpEpoch() {
+  return jumpEpoch;
+}
+
 export function jumpTo(y) {
+  jumpEpoch++;
   if (lenis) lenis.scrollTo(y, { immediate: true, force: true });
   else window.scrollTo({ top: y, behavior: 'auto' });
 }

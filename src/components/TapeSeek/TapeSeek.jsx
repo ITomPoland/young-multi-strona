@@ -15,9 +15,12 @@ import './TapeSeek.css';
 const IN_S = 0.24;
 const OUT_S = 0.34;
 const HOLD_MIN_S = 0.3; // under cover at least this long (the counter's run, the springs settle)
-const HOLD_MAX_S = 0.85;
-const STEADY_FRAMES = 3; // ...and until this many frames in a row came in under STEADY_MS
-const STEADY_MS = 30;
+// (a phone gets longer: its first frames at a new place (a scene mounting, textures going up)
+// are slower, and lifting the cover early showed the springs still flying in)
+const TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+const HOLD_MAX_S = TOUCH ? 1.6 : 0.85;
+const STEADY_FRAMES = TOUCH ? 5 : 3; // ...and until this many frames in a row came in under STEADY_MS
+const STEADY_MS = TOUCH ? 40 : 30;
 
 const easeIn = (t) => t * t * t;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);

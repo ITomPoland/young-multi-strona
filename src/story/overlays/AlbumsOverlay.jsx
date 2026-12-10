@@ -36,6 +36,8 @@ const growOf = (v, i) => {
 // letter's flap ticks through a few others and lands on its own (one after another, scrubbed
 // by the scroll); as the row closes they tick back to blank. The quiet title slides up out of
 // the way. Nothing is ever half-transparent or scaled, so it stays sharp all the way.
+const IS_TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
 const FLAP_STEPS = 5; // flaps per letter: 4 others, then its own
 const FLAP_STAGGER = 0.06;
 const FLAP_GLYPHS = 'ABCDEFGHIJKLMNOPRSTUWYZ0123456789';
@@ -281,7 +283,9 @@ export default function AlbumsOverlay({ storyVh, state }) {
 
     // Kinetic Type Slant: subtle italic lean on the album list proportional to scroll speed,
     // elastically relaxing back to 0 when scrolling stops (no idle rAF when at rest).
-    if (!isReducedMotion() && listRef.current && v > FIRST_ALBUM_VH - 30 && v < REVEAL.pull[0] + 10) {
+    // (not on a touch screen: the slant re-rasterised the whole list, shadows and all, every
+    // frame of the scroll, right where the tower is the heaviest scene)
+    if (!isReducedMotion() && !IS_TOUCH && listRef.current && v > FIRST_ALBUM_VH - 30 && v < REVEAL.pull[0] + 10) {
       const K = kineticRef.current;
       const now = performance.now();
       const dt = Math.max((now - K.lastT) / 1000, 0.008);

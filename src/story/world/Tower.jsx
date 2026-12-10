@@ -933,7 +933,7 @@ export default function Tower({ state }) {
   });
 
   return (
-    <group ref={groupRef} visible={false}>
+    <group ref={groupRef} name="tower" visible={false}>
       {/* the void, round the camera, drawn first */}
       <mesh ref={skyRef} renderOrder={-10} frustumCulled={false}>
         <sphereGeometry args={[40, 32, 16]} />

@@ -3,8 +3,10 @@
 // screen's display uses the same frames: index.html). A CSS mask steps through 17 frames: frame
 // k shows the cells whose Bayer threshold is under k/16. The tile is 4 dither cells (~2.7 CSS px
 // each, the hero's cell), anchored to the page so neighbouring elements share one grid.
+import { DITHER_CELL } from './ditherCell';
+
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const CELL = 2.7;
+const CELL = DITHER_CELL;
 const TILE = CELL * 4;
 let frames = null;
 

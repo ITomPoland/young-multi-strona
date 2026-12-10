@@ -20,8 +20,121 @@ function chapterAt(vh) {
   return '-';
 }
 
+// dev server only (?perf on a phone in the same Wi-Fi): once a second the read-out also goes to
+// the dev server (vite.config.js: /__perf), which prints it in its log, so a phone's numbers can
+// be read on the computer. Every frame is counted here (the stalls too: the adaptive quality's
+// own numbers skip frames over 250 ms).
+function usePerfBeacon(state) {
+  useEffect(() => {
+    if (!import.meta.env.DEV) return undefined;
+    const send = (data) => {
+      try {
+        fetch('/__perf', { method: 'POST', body: JSON.stringify(data), keepalive: true }).catch(() => {});
+      } catch {
+        /* nothing to do */
+      }
+    };
+    send({
+      kind: 'hello',
+      ua: navigator.userAgent,
+      screen: `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}`,
+      cell: window.__ditherCell
+    });
+    // long frames (Chrome's Long Animation Frames): what blocked the main thread, per second:
+    // scripts (by function / file), style + layout, and the rendering update
+    const loaf = { n: 0, script: 0, layout: 0, render: 0, by: new Map() };
+    let po = null;
+    try {
+      po = new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          loaf.n++;
+          const end = e.startTime + e.duration;
+          if (e.styleAndLayoutStart) loaf.layout += end - e.styleAndLayoutStart;
+          if (e.renderStart) loaf.render += (e.styleAndLayoutStart || end) - e.renderStart;
+          for (const sc of e.scripts || []) {
+            loaf.script += sc.duration;
+            const file = (sc.sourceURL || '').split('/').pop().split('?')[0];
+            const key = `${sc.invokerType || ''}:${sc.invoker || ''} ${sc.sourceFunctionName || '?'}@${file}`.slice(0, 90);
+            loaf.by.set(key, (loaf.by.get(key) || 0) + sc.duration);
+          }
+        }
+      });
+      po.observe({ type: 'long-animation-frame', buffered: false });
+    } catch {
+      po = null;
+    }
+    const onError = (e) => send({ kind: 'error', msg: String(e.message || e.reason || e) });
+    let touching = false;
+    const onTs = () => (touching = true);
+    const onTe = (e) => (touching = (e.touches?.length ?? 0) > 0);
+    window.addEventListener('touchstart', onTs, { passive: true });
+    window.addEventListener('touchend', onTe, { passive: true });
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onError);
+    let raf;
+    let prev = performance.now();
+    let t0 = prev;
+    let n = 0;
+    let worst = 0;
+    let over50 = 0;
+    let over100 = 0;
+    let gpuSent = false;
+    const tick = (t) => {
+      raf = requestAnimationFrame(tick);
+      const ms = t - prev;
+      prev = t;
+      if (document.hidden) return;
+      n++;
+      worst = Math.max(worst, ms);
+      if (ms > 50) over50++;
+      if (ms > 100) over100++;
+      if (t - t0 < 1000) return;
+      const s = state.current;
+      const p = s.perf;
+      if (p && !gpuSent) {
+        gpuSent = true;
+        send({ kind: 'gpu', gpu: p.gpu });
+      }
+      send({
+        kind: 'tick',
+        fps: Math.round((n * 1000) / (t - t0)),
+        worst: Math.round(worst),
+        over50,
+        over100,
+        dpr: p ? +p.dpr.toFixed(2) : null,
+        glow: p?.glow,
+        ch: chapterAt(s.vh ?? 0),
+        vh: Math.round(s.vh ?? 0)
+      });
+      if (loaf.n) {
+        const top = [...loaf.by.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k, v]) => `${Math.round(v)}ms ${k}`);
+        send({ kind: 'loaf', n: loaf.n, script: Math.round(loaf.script), layout: Math.round(loaf.layout), render: Math.round(loaf.render), touch: touching, top });
+        loaf.n = loaf.script = loaf.layout = loaf.render = 0;
+        loaf.by.clear();
+      }
+      t0 = t;
+      n = worst = over50 = over100 = 0;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      po?.disconnect();
+      window.removeEventListener('touchstart', onTs);
+      window.removeEventListener('touchend', onTe);
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onError);
+    };
+  }, [state]);
+}
+
 export default function PerfHud({ state }) {
   const ref = useRef(null);
+  usePerfBeacon(state);
+  // ?perf&bench: the automatic A/B of the tower (bench.js)
+  useEffect(() => {
+    if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has('bench')) return;
+    import('./bench').then((m) => m.runBench(state));
+  }, [state]);
   useEffect(() => {
     let raf;
     let last = 0;

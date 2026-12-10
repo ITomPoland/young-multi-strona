@@ -148,7 +148,10 @@ function StoryCanvas({ storyVh, state, slotRef }) {
   }, [bumpStage]);
 
   const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-  const maxDpr = isTouch ? 1.5 : 1.75;
+  // phones: the dither's cell is 1.8 CSS px there (lib/ditherCell), drawn from >= 2.2 render px,
+  // so the resolution starts at 1.35 (a 2.43 px cell) and never drops under 1.0
+  const maxDpr = 1.75;
+  const touchStartDpr = 1.35;
 
   const cleanupRef = useRef(null);
   const handleCreated = useCallback(({ gl }) => {
@@ -208,7 +211,12 @@ function StoryCanvas({ storyVh, state, slotRef }) {
               </Suspense>
             )}
             <Compositor state={state} />
-            <AdaptiveQuality state={state} maxDpr={maxDpr} minDpr={isTouch ? 0.75 : DITHER_MIN_DPR} />
+            <AdaptiveQuality
+              state={state}
+              maxDpr={maxDpr}
+              minDpr={isTouch ? 1 : DITHER_MIN_DPR}
+              startDpr={isTouch ? touchStartDpr : undefined}
+            />
           </Canvas>
         </div>
       </div>

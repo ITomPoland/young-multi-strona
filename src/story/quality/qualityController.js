@@ -19,6 +19,7 @@ const DOWN = 0.85; // resolution factor per step
 const UP = 1.1;
 const RELAX = 30; // s until a failed level may be tried again (doubling with each failure, to 4 min)
 const SETTLE = 2.5; // s after start (compiles, uploads) before anything is measured
+const HITCH_MS = 100; // a frame this long is a stall, not a slow GPU (see stepQuality)
 
 export function createQuality({ start, top, min }) {
   return { dpr: start, top, ceil: top, min, glow: 2, fails: 0, t: 0, n: 0, sum: 0, worst: 0, slow: 0, fast: 0, age: 0, relax: 0, fps: 0, ms: 0, worstMs: 0 };
@@ -29,7 +30,10 @@ export function createQuality({ start, top, min }) {
 export function stepQuality(c, delta, skip = false) {
   const ms = delta * 1000;
   c.age += delta;
-  if (skip || ms > 250 || c.age < SETTLE) {
+  // (a single frame over HITCH_MS is the main thread stalling, a scene mounting or a texture
+  // going up, not the GPU being too slow for the resolution: a phone lost its sharpness to the
+  // loading stalls of its first seconds. It is left out, and so is the window it fell in)
+  if (skip || ms > HITCH_MS || c.age < SETTLE) {
     c.t = c.n = c.sum = c.worst = 0;
     return false;
   }

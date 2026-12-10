@@ -20,7 +20,7 @@ import { createQuality, stepQuality, DITHER_MIN_DPR } from './qualityController'
 // at 0.9 it holds 60 from the first frame (a faster iGPU climbs from here within seconds).
 const INTEGRATED_START_DPR = 0.9;
 
-export default function AdaptiveQuality({ state, maxDpr, minDpr = DITHER_MIN_DPR }) {
+export default function AdaptiveQuality({ state, maxDpr, minDpr = DITHER_MIN_DPR, startDpr }) {
   const gl = useThree((t) => t.gl);
   const setDpr = useThree((t) => t.setDpr);
   const q = useMemo(() => ({ c: null, settleAt: 0, t: 0, n: 0, sum: 0, worst: 0 }), []);
@@ -28,13 +28,14 @@ export default function AdaptiveQuality({ state, maxDpr, minDpr = DITHER_MIN_DPR
   useEffect(() => {
     const { integrated, name } = gpuClass(gl);
     const top = Math.max(1, Math.min(window.devicePixelRatio || 1, maxDpr));
-    const start = integrated ? Math.min(top, INTEGRATED_START_DPR) : top;
+    // (a phone passes its own start: its dither cell is finer, lib/ditherCell)
+    const start = startDpr ? Math.min(top, Math.max(startDpr, minDpr)) : integrated ? Math.min(top, INTEGRATED_START_DPR) : top;
     q.c = createQuality({ start, top, min: minDpr });
     setDpr(start);
     state.current.perf = { fps: 0, ms: 0, worst: 0, dpr: start, glow: 2, gpu: name, integrated };
     // ?perf: a handle for measuring scripts (pin the resolution / glow, read the controller)
     if (PERF_ON) window.__ymQuality = { q, setDpr, gl, state };
-  }, [gl, setDpr, maxDpr, minDpr, state, q]);
+  }, [gl, setDpr, maxDpr, minDpr, startDpr, state, q]);
 
   useFrame((_, delta) => {
     const c = q.c;

@@ -11,6 +11,7 @@ import { getSoundLevel } from '../audio/sound';
 import { isMenuModalOpen } from '../lib/modalState';
 import { isReducedMotion } from '../lib/reducedMotion';
 import { loadRawTexture } from '../lib/rawTexture';
+import { DITHER_CELL } from '../lib/ditherCell';
 
 const _proj = new THREE.Matrix4();
 
@@ -355,6 +356,7 @@ export default function Compositor({ state }) {
         uTileFx: { value: 0 },
         uTileHover: { value: new THREE.Vector3(0.5, 0.5, 0) },
         uCellK: { value: 1 },
+        uCellCss: { value: DITHER_CELL },
         uChargePos: { value: new THREE.Vector3(0.5, 0.5, 0) }
       }
     });
@@ -482,6 +484,17 @@ export default function Compositor({ state }) {
   });
   useEffect(() => {
     const p = pointer.current;
+    // Touch screens: a finger on the glass is always a scroll, never a hover. No brush, no
+    // trail, no parallax, no hold-to-charge there (they only fought the scroll and cost a pass
+    // per frame); the first touch still unlocks a video the browser kept from autoplaying.
+    if (state.current.touch) {
+      const unlock = () => {
+        const v = state.current.video;
+        if (v?.paused && !v.error && state.current.heroStart && state.current.tr <= 0.48) v.play().catch(() => {});
+      };
+      window.addEventListener('touchstart', unlock, { passive: true });
+      return () => window.removeEventListener('touchstart', unlock);
+    }
     const update = (clientX, clientY) => {
       // Ignore pointer events while the preloader covers the screen or before the canvas has
       // its real layout size (an unmeasured rect caused huge unclamped parallax offsets on load).
@@ -731,7 +744,7 @@ export default function Compositor({ state }) {
     // Also run while S3 single is up (paints cover clean) OR while an AlbumScene is open (fluid backdrop warp)
     const tileFx = !studio && !tvMode && (s.single ?? 0) > 0.05 && (s.turn ?? 0) < 0.05 ? 1 : 0;
     const albumOpenFx = !studio && !tvMode && (s.scene?.open ?? 0) > 0.05;
-    if (!skipDraw && (heroOn || (tvMode && chan > 1) || tileFx || albumOpenFx)) {
+    if (!skipDraw && !s.touch && (heroOn || (tvMode && chan > 1) || tileFx || albumOpenFx)) {
       if (!ts.write) ts.write = targets.trailA;
       const tu = passes.trailMat.uniforms;
       tu.u_prevTrail.value = ts.read ? ts.read.texture : targets.trailInit;
@@ -760,7 +773,8 @@ export default function Compositor({ state }) {
     du.uTime.value = time;
     du.uDpr.value = dpr;
     // (the settled dust is part of the world)
-    passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
+    // (no longer drawn: the dust does not settle into a lit grout any more; heroShaders DUST_VERT)
+    passes.dustWall.visible = false;
 
     // --- the warm-up (once Tower + Studio are complete; runs asynchronously across frames) ---
     const W = warm.current;

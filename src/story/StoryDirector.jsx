@@ -5,6 +5,7 @@ import { CHAPTER_RANGES, BEATS, chapterProgress, heroTr, crackFront, burstClock,
 import { PHOTO, TOWER } from './world/calibration';
 import { REST_SIZE, heroTileAt } from './storyThree';
 import { isReducedMotion } from '../lib/reducedMotion';
+import { getJumpEpoch } from '../lib/scrollLock';
 
 // =====================================================================
 // The director turns ONE number (scroll position in story-vh) into everything:
@@ -69,6 +70,8 @@ export default function StoryDirector({ storyVh, state }) {
     camera.far = 60;
     if (import.meta.env.DEV) window.__story = { state: state.current, camera, scene, gl };
     const onMove = (e) => {
+      // (touch screens: the compatibility mousemove after a tap is not a cursor)
+      if (state.current.touch) return;
       state.current.pointer.x = THREE.MathUtils.clamp((e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1, -1, 1);
       state.current.pointer.y = THREE.MathUtils.clamp(-((e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1), -1, 1);
       state.current.pointerActive = true;
@@ -95,6 +98,15 @@ export default function StoryDirector({ storyVh, state }) {
     // for the TV's last channel and plays S1 again after ECHO.loop (story.config: echoWorldVh).
     const vhReal = storyVh.get();
     const vh = echoWorldVh(vhReal);
+    // a jump (tape seek, the menu, the chapter rail): for a few frames every spring snaps to
+    // where the page now is (the scroll lands a frame or two after jumpTo). Without it the
+    // scenes flew in from where the page was: the head rushing at the camera after a seek.
+    const ep = getJumpEpoch();
+    if (ep !== s.jumpEpoch) {
+      s.jumpEpoch = ep;
+      s.jumpSnap = 4;
+    } else if (s.jumpSnap > 0) s.jumpSnap--;
+    const snapping = s.jumpSnap > 0;
     // scroll velocity (vh / s), smoothed: drives the secondary motion out at the tower
     const dts = Math.min(Math.max(dt, 1 / 240), 0.1);
     // a stalled frame (a hitch: the scroll ran on meanwhile) is not a burst of speed: it would
@@ -102,7 +114,9 @@ export default function StoryDirector({ storyVh, state }) {
     // clock jumping back to the first room at the TV seam.
     const stalled = dt > 0.1 || (s.wvh !== undefined && Math.abs(vh - s.wvh) > 40);
     const rawVel = s.wvh === undefined || stalled ? s.vel ?? 0 : THREE.MathUtils.clamp((vh - s.wvh) / dts, -600, 600);
-    s.vel = (s.vel ?? 0) + (rawVel - (s.vel ?? 0)) * (1 - Math.exp(-dts * 7));
+    s.vel = snapping ? 0 : (s.vel ?? 0) + (rawVel - (s.vel ?? 0)) * (1 - Math.exp(-dts * 7));
+    // (dev: the tower bench switches the speed effects off, quality/bench.js)
+    if (import.meta.env.DEV && window.__noSpeedFx) s.vel = 0;
     s.wvh = vh;
     s.vh = vhReal;
     const time = frame.clock.elapsedTime;
@@ -244,7 +258,7 @@ export default function StoryDirector({ storyVh, state }) {
     if (s.albumsBox) {
       const raw = s.albumsBox;
       const sb = s.albumsBoxSmooth ?? (s.albumsBoxSmooth = { ...raw });
-      const k = 1 - Math.exp(-dt * 3.5);
+      const k = snapping ? 1 : 1 - Math.exp(-dt * 3.5);
       sb.x0 += (raw.x0 - sb.x0) * k;
       sb.x1 += (raw.x1 - sb.x1) * k;
       sb.y0 += (raw.y0 - sb.y0) * k;
@@ -330,7 +344,8 @@ export default function StoryDirector({ storyVh, state }) {
     // back to going in without a dead stop in between)
     s.tvRead = smooth(ECHO.hold[0] - 16, ECHO.hold[0] + 24, vhReal);
     const offStudio = vhReal >= ECHO.seam && s.tvChan >= 0.999;
-    s.studioOn = !offStudio && (vhReal >= REVEAL.switch || (s.studioOn && (s.studioU ?? 0) > 0.0015));
+    // (after a jump the studio's spring is not waited for: it would show the head, then cut)
+    s.studioOn = !offStudio && (vhReal >= REVEAL.switch || (!snapping && s.studioOn && (s.studioU ?? 0) > 0.0015));
     s.revBulge = smooth(REVEAL.switch, REVEAL.pull[0] + 16, vhReal); // the picture turns into glass
     const pullT = clamp01((vhReal - REVEAL.pull[0]) / (REVEAL.pull[1] - REVEAL.pull[0]));
     // from rest (no kick), fastest a third of the way, then a long brake: 1 - (1-t)^3 (1+3t)

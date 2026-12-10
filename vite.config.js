@@ -3,10 +3,54 @@ import react from '@vitejs/plugin-react'
 import viteCompression from 'vite-plugin-compression'
 import { imagetools } from 'vite-imagetools'
 
+// dev only: ?perf on a phone posts its frame-rate read-out here once a second (PerfHud.jsx);
+// it is printed in the dev server's log, to read a phone's numbers on the computer
+function perfBeacon() {
+  return {
+    name: 'perf-beacon',
+    configureServer(server) {
+      server.middlewares.use('/__perf', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end()
+          return
+        }
+        let body = ''
+        req.on('data', (c) => {
+          body += c
+          if (body.length > 8192) req.destroy()
+        })
+        req.on('end', () => {
+          try {
+            const d = JSON.parse(body)
+            const who = (req.socket.remoteAddress || '').replace(/^::ffff:/, '')
+            if (d.kind === 'tick') {
+              console.log(`[perf ${who}] ${String(d.fps).padStart(3)} fps  worst ${String(d.worst).padStart(4)} ms  >50ms ${d.over50}  >100ms ${d.over100}  res ${d.dpr}x  glow ${d.glow}  ${d.ch} vh ${d.vh}`)
+            } else if (d.kind === 'loaf') {
+              console.log(`[loaf ${who}] ${d.n} long frames${d.touch ? ' (finger down)' : ''}: script ${d.script} ms, layout ${d.layout} ms, render ${d.render} ms`)
+              for (const line of d.top || []) console.log(`[loaf ${who}]    ${line}`)
+            } else if (d.kind === 'bench') {
+              console.log(`[bench ${who}] ${d.msg}`)
+            } else {
+              const { kind, ...rest } = d
+              console.log(`[perf ${who}] ${kind}: ${JSON.stringify(rest)}`)
+            }
+          } catch {
+            /* not ours */
+          }
+          res.statusCode = 204
+          res.end()
+        })
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    perfBeacon(),
     imagetools(), // Responsive image generation
     // Gzip compression
     viteCompression({

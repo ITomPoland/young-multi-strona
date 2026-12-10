@@ -658,32 +658,23 @@ export default function Studio({ state }) {
   const simNeedsReset = useRef(true);
   useEffect(() => () => sim?.dispose(), [sim]);
 
-  // Also allow touch-dragging on mobile to stir the particle cloud, and release repulsion on leave
+  // the cursor stirs the particle cloud (a mouse only: on a touch screen a finger is a scroll,
+  // so the head is left alone there)
   useEffect(() => {
+    if (state.current.touch) return undefined;
     const onMove = () => {
       follow.current.pointerSeen = true;
     };
     const onLeave = () => {
       follow.current.pointerSeen = false;
     };
-    const onTouch = (e) => {
-      const t = e.touches?.[0];
-      if (!t) return;
-      state.current.pointer.x = (t.clientX / window.innerWidth) * 2 - 1;
-      state.current.pointer.y = -((t.clientY / window.innerHeight) * 2 - 1);
-      follow.current.pointerSeen = true;
-    };
     window.addEventListener('mousemove', onMove, { passive: true });
     document.documentElement.addEventListener('mouseleave', onLeave, { passive: true });
     window.addEventListener('blur', onLeave, { passive: true });
-    window.addEventListener('touchmove', onTouch, { passive: true });
-    window.addEventListener('touchend', onLeave, { passive: true });
     return () => {
       window.removeEventListener('mousemove', onMove);
       document.documentElement.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('blur', onLeave);
-      window.removeEventListener('touchmove', onTouch);
-      window.removeEventListener('touchend', onLeave);
     };
   }, [state]);
 
@@ -1024,8 +1015,9 @@ export default function Studio({ state }) {
     const time = frame.clock.elapsedTime;
     const d = Math.min(dt, 0.1);
     const F = follow.current;
-    // entering the studio (again): start from where the scroll is, not from where we left it
-    if (!wasOn.current) {
+    // entering the studio (again), or right after a jump: start from where the scroll is, not
+    // from where we left it (StoryDirector: jumpSnap)
+    if (!wasOn.current || s.jumpSnap > 0) {
       wasOn.current = true;
       F.u = s.revPull;
       F.v = 0;
@@ -1052,7 +1044,12 @@ export default function Studio({ state }) {
     const n = 4;
     const targetJourney = s.dvdJourney ?? 0;
     for (let k = 0; k < n; k++) {
-      const acc = (s.revPull - F.u) * W * W - 2 * 0.9 * W * F.v;
+      // (a fast scroll, up from the head to the tower especially, left the camera far behind
+      // the page: the glasses came in long after the tower had gone. The further behind, the
+      // stiffer it pulls: an ordinary scroll keeps the soft glide)
+      const lag = Math.abs(s.revPull - F.u);
+      const Wk = W + 16 * Math.min(Math.max(lag - 0.12, 0) / 0.25, 1);
+      const acc = (s.revPull - F.u) * Wk * Wk - 2 * 0.9 * Wk * F.v;
       F.v += acc * (d / n);
       F.u += F.v * (d / n);
       // the hold's framing (the camera eases back so the head and the text fit): critically
@@ -1064,6 +1061,12 @@ export default function Studio({ state }) {
       const jAcc = (targetJourney - F.journey) * WJ * WJ - 2 * 0.96 * WJ * F.journeyV;
       F.journeyV += jAcc * (d / n);
       F.journey += F.journeyV * (d / n);
+    }
+    // never more than this far behind the page, however fast it went
+    const MAX_LAG = 0.3;
+    if (F.u < s.revPull - MAX_LAG || F.u > s.revPull + MAX_LAG) {
+      F.u = Math.min(Math.max(F.u, s.revPull - MAX_LAG), s.revPull + MAX_LAG);
+      F.v *= 0.5;
     }
     const u = Math.min(Math.max(F.u, 0), 1.03);
     const j = clamp01(F.journey);

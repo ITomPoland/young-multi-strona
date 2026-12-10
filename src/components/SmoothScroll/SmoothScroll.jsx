@@ -13,6 +13,7 @@ gsap.registerPlugin(ScrollTrigger);
 // the page finishes the move by itself: on if you were scrolling down, back if up. It waits
 // until the glide has died out and no finger is on the screen; any new input takes over.
 const IDLE_MS = 260;
+const COARSE = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const SmoothScroll = () => {
@@ -27,8 +28,17 @@ const SmoothScroll = () => {
             gestureDirection: 'vertical',
             smooth: true,
             mouseMultiplier: 1,
-            smoothTouch: false,
-            touchMultiplier: 2,
+            // Touch: Lenis drives the finger scroll too (syncTouch), so the page moves in step
+            // with the WebGL frame, as it does for the wheel and the jumps. Native touch scrolling
+            // ran on the compositor and the canvas trailed it: uneven steps per frame, the URL bar
+            // sliding in and out mid-scroll, the tower dropping to ~45 fps on a phone that holds 60
+            // with the same scroll driven by Lenis. 1:1 under the finger, Lenis's own fling after.
+            syncTouch: COARSE,
+            syncTouchLerp: 0.09,
+            touchInertiaExponent: 1.6,
+            touchMultiplier: 1,
+            // the tape rails scrub on their own (touch-action: none): no scroll under them
+            prevent: (node) => node.classList?.contains('tt-track') || node.classList?.contains('tt-mob-bar'),
         });
 
         registerLenis(lenis);

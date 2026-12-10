@@ -207,6 +207,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform vec2 uMediaRes;   // stacked video size (w, 2h)
   uniform vec2 uParallax;
   uniform float uDpr;
+  uniform float uCellCss;   // one dither cell in CSS px (lib/ditherCell: 2.7, 1.8 on touch)
   uniform float uTime;
   uniform float uGlowTaps;
   uniform float uTr;        // hero timeline, 0 -> 0.5 (S1)
@@ -290,7 +291,7 @@ export const COMPOSITE_FRAG = /* glsl */ `
     #undef vUv
     gWaveUv = menuWaveWarp(vUv, uRes.x / max(uRes.y, 1.0));
     #define vUv gWaveUv
-    float cellPx = max(2.2, 2.7 * uDpr) * uCellK;
+    float cellPx = max(2.2, uCellCss * uDpr) * uCellK;
     vec2 cellCoord = floor(gl_FragCoord.xy / cellPx);
     vec2 snappedUv = (cellCoord + 0.5) * cellPx / uRes;
     float aspect = uRes.x / max(uRes.y, 1.0);
@@ -740,9 +741,11 @@ export const DUST_VERT = /* glsl */ `
       float birthFlash = exp(-age * 6.5);
       vec3 multiDotCol = multiRgb * 1.15 + vec3(0.10, 0.22, 0.26);
       vec3 groutGlow = vec3(0.86, 0.98, 1.0);
-      vColor = mix(multiDotCol, groutGlow, converge);
+      // (the grout no longer lights up to take the dust: the dots cool and fade out as they
+      // reach the wall, nothing lands in it)
+      vColor = mix(multiDotCol, groutGlow * 0.75, converge * 0.6);
       vColor = mix(vColor, vec3(0.82, 0.92, 0.95), birthFlash * 0.45);
-      vAlpha = alpha * (1.0 - settle);
+      vAlpha = alpha * (1.0 - smoothstep(0.3, 0.85, converge));
     } else {
       // == the wall's grout light: photo grout + GROUT_LIGHT (Room.jsx / TileWall.jsx)
       vColor = vec3(0.12, 0.15, 0.17) + ${GROUT_LIGHT};
