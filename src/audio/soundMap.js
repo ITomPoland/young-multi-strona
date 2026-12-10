@@ -180,7 +180,7 @@ export const FX_EVENTS = { menu: 850, album: 1600, seek: 520 };
 // - Discography covers have wide ±24 vh zones and trigger almost immediately in flight so you
 //   feel like you're gliding past live playing 3D albums!
 export const SNIPPETS = [
-  { id: 'za-kazdym-razem', zone: [BEATS.burst + 24, turn0 - 8], rate: 0.88, dwell: 0, anchor: 'heroTile', refDist: 3.0, reverb: 0.32 },
+  { id: 'chrome-baby', zone: [BEATS.burst + 24, turn0 - 8], rate: 0.88, dwell: 0, anchor: 'heroTile', refDist: 3.0, reverb: 0.32 },
   { id: 'nowa-fala', zone: [album(0) - 22, album(0) + 22], dwell: 0.12, anchor: 'album', albumIdx: 0, refDist: 6.5, reverb: 0.36 },
   { id: 'trapstar', zone: [album(1) - 22, album(1) + 22], dwell: 0.12, anchor: 'album', albumIdx: 1, refDist: 6.5, reverb: 0.36 },
   { id: 'trap-after-death', zone: [album(2) - 22, album(2) + 22], dwell: 0.12, anchor: 'album', albumIdx: 2, refDist: 6.5, reverb: 0.36 },

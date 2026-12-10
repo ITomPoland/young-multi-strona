@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-06T21:20:36.685Z",
+ "generated": "2026-12-10T21:25:25.879Z",
  "formats": [
   "webm",
   "m4a"
@@ -313,7 +313,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592034503.8923,
+     "mtime": 1796937923641.1736,
      "dur": 26.3377,
      "bytes": {
       "webm": 300318,
@@ -335,7 +335,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592032258.6382,
+     "mtime": 1796937921309.5735,
      "dur": 26.3377,
      "bytes": {
       "webm": 307632,
@@ -357,7 +357,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592036608.9167,
+     "mtime": 1796937925814.4082,
      "dur": 24,
      "bytes": {
       "webm": 302220,
@@ -365,6 +365,28 @@
      },
      "lufsIn": -6,
      "gain": -16
+    }
+   }
+  },
+  "chrome-baby": {
+   "variants": [
+    "a"
+   ],
+   "dur": 18,
+   "loop": null,
+   "mono": false,
+   "stream": true,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1796937916879.5786,
+     "dur": 18,
+     "bytes": {
+      "webm": 225624,
+      "m4a": 376307
+     },
+     "lufsIn": -6.2,
+     "gain": -9.8
     }
    }
   },
@@ -379,7 +401,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592029986.8467,
+     "mtime": 1796937919065.506,
      "dur": 18,
      "bytes": {
       "webm": 245628,
@@ -401,7 +423,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592049759.0527,
+     "mtime": 1796937908247.3025,
      "dur": 18,
      "bytes": {
       "webm": 223476,
@@ -423,7 +445,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592050478.7607,
+     "mtime": 1796937914701.5005,
      "dur": 18,
      "bytes": {
       "webm": 250200,
@@ -445,7 +467,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592050258.3987,
+     "mtime": 1796937912455.7383,
      "dur": 18,
      "bytes": {
       "webm": 251523,
@@ -467,7 +489,7 @@
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796592050036.4924,
+     "mtime": 1796937910375.7007,
      "dur": 18,
      "bytes": {
       "webm": 250785,
@@ -475,28 +497,6 @@
      },
      "lufsIn": -10.6,
      "gain": -5.4
-    }
-   }
-  },
-  "za-kazdym-razem": {
-   "variants": [
-    "a"
-   ],
-   "dur": 18,
-   "loop": null,
-   "mono": false,
-   "stream": true,
-   "placeholder": false,
-   "files": {
-    "a": {
-     "mtime": 1796592050682.0178,
-     "dur": 18,
-     "bytes": {
-      "webm": 231273,
-      "m4a": 367751
-     },
-     "lufsIn": -5.7,
-     "gain": -10.3
     }
    }
   }

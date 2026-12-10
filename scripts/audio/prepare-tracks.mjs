@@ -38,7 +38,15 @@ const COLLECTIONS = {
   trapstar: [1441642897],
   'trap-after-death': [1611461234],
   toxic: [1596310022],
-  'lost-media': [6831251837, 6836876495, 1845163826, 1769355593, 1756480303] // Red Alabaster, Za każdym ra2em, Gdzie mój dom?, AK47, Power Up
+  'lost-media': [
+    6831251837, // Red Alabaster (Intro)
+    1756480303, // Power Up
+    6844637311, // CHROME BABY
+    6836876495, // Za każdym ra2em (feat. Jula)
+    1724756553, // Młody Manson (feat. Szpaku, Lucassi)
+    1769355593, // AK47
+    1845163826  // Gdzie mój dom?
+  ]
 };
 
 // Tracklists mirroring src/data/albums.js (order = 0-based index used by AlbumScene)
@@ -67,7 +75,26 @@ const ALBUM_TRACKS = {
     'Wolność', 'Blik', 'Trill', 'Toast'
   ],
   'lost-media': [
-    'Red Alabaster (Intro)', 'Za każdym ra2em (feat. Jula)', 'Gdzie mój dom?', 'AK47', 'Power Up', null, null
+    'Red Alabaster (Intro)',
+    null,
+    null,
+    null,
+    null,
+    'Power Up',
+    'CHROME BABY',
+    null,
+    null,
+    null,
+    'Za każdym ra2em (feat. Jula)',
+    'Młody Manson (feat. Szpaku, Lucassi)',
+    null,
+    'AK47',
+    null,
+    null,
+    null,
+    null,
+    'Gdzie mój dom?',
+    null
   ]
 };
 
@@ -77,11 +104,11 @@ const FLAGSHIPS = [
   { id: 'trapstar', album: 'trapstar', trackIdx: 5, len: 18, style: 'clean' },            // Plan
   { id: 'trap-after-death', album: 'trap-after-death', trackIdx: 0, len: 18, style: 'clean' }, // 9 żyć
   { id: 'toxic', album: 'toxic', trackIdx: 2, len: 18, style: 'clean' },                  // Toxic Luv
-  { id: 'za-kazdym-razem', album: 'lost-media', trackIdx: 1, len: 18, style: 'clean' },   // Za każdym ra2em
-  { id: 'lost-media-teaser', album: 'lost-media', trackIdx: 4, len: 18, style: 'clean' }, // Power Up (3D tower cover!)
+  { id: 'chrome-baby', album: 'lost-media', trackIdx: 6, len: 18, style: 'clean' },       // CHROME BABY (S3 single)
+  { id: 'lost-media-teaser', album: 'lost-media', trackIdx: 5, len: 18, style: 'clean' }, // Power Up (3D tower cover!)
   { id: 'bed-hero', album: 'lost-media', trackIdx: 0, len: 24, style: 'bed' },            // Red Alabaster (Intro) -> Hero 3D wall
-  { id: 'bed-clinic', album: 'lost-media', trackIdx: 2, len: 24, style: 'bed' },          // Gdzie mój dom? -> Clinic 3D capsule
-  { id: 'bed-merch', album: 'lost-media', trackIdx: 3, len: 24, style: 'clean' }          // AK47 full-range -> muffled live in Merch (520 Hz), opens crystal-clear (16 kHz) in CRT room!
+  { id: 'bed-clinic', album: 'lost-media', trackIdx: 18, len: 24, style: 'bed' },         // Gdzie mój dom? -> Clinic 3D capsule
+  { id: 'bed-merch', album: 'lost-media', trackIdx: 13, len: 24, style: 'clean' }         // AK47 full-range -> muffled live in Merch (520 Hz), opens crystal-clear (16 kHz) in CRT room!
 ];
 
 // --------------------------------------------------------------------- helpers
