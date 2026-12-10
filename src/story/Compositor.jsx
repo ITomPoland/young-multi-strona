@@ -773,8 +773,7 @@ export default function Compositor({ state }) {
     du.uTime.value = time;
     du.uDpr.value = dpr;
     // (the settled dust is part of the world)
-    // (no longer drawn: the dust does not settle into a lit grout any more; heroShaders DUST_VERT)
-    passes.dustWall.visible = false;
+    passes.dustWall.visible = supportsDust && tr > 0.01 && tr < 0.5;
 
     // --- the warm-up (once Tower + Studio are complete; runs asynchronously across frames) ---
     const W = warm.current;

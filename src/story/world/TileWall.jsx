@@ -212,8 +212,9 @@ const FRAG = /* glsl */ `
       // hairline cracks across the glaze appear AFTER the grout lights up (dust first)
       float lines = max(crackLine(vUv, vRand.x), crackLine(vUv, vRand.w) * step(0.5, vRand.y));
       float lineAmt = vCrack * smoothstep(0.26, 0.5, uCrack);
-      // (dark hairlines only: no light leaks through them)
+      float glow = lines * lineAmt * (1.0 - smoothstep(0.05, 0.4, uBurst));
       col = mix(col, col * 0.35, lines * lineAmt);
+      col += vec3(0.85, 1.05, 1.15) * glow * (1.4 + uAudio * 0.55 + uCharge * 0.65);
     } else if (vFace < 1.5) {
       col = vec3(0.70, 0.80, 0.84); // glazed ceramic edge
     } else {

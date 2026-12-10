@@ -102,9 +102,18 @@ const WALL_FRONT_FRAG = /* glsl */ `
     plaster = mix(plaster, vec3(0.42, 0.41, 0.39) * (0.8 + plasterN * 0.4), rim * step(0.001, open));
     vec3 col = mix(photo, plaster, tileGone);
 
-    // (the grout no longer lights up tile by tile ahead of the burst: the hero's wall stays the
-    // untouched photo until the burst pulse below)
+    // "prześwietlenie": the grout lights up tile by tile as Multi's dust settles into it,
+    // and keeps spreading with the crack front (one curve, story.config crackFront).
+    // A tile lights only once its dust has landed (the dust arrives at front = cd - 0.2,
+    // heroShaders DUST_VERT), never ahead of it: the light used to start 1.3 earlier, and the
+    // hold-to-charge lit the grout round the hole while Multi was still whole on the hero.
     float grout = 1.0 - smoothstep(0.03, 0.085, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+    float cd = crackDist(cell);
+    float lit = smoothstep(cd - 0.2, cd + 0.7, uCrack * 12.0);
+    float flicker = 0.88 + 0.12 * sin(uTime * 13.0 + cell.x * 3.1 + cell.y * 1.7);
+    float audioPulse = 1.0 + uAudio * 0.36;
+    float leak = grout * lit * (1.0 - tileGone) * (1.0 - smoothstep(0.04, 0.35, uBurst)) * flicker * audioPulse;
+    col += ${GROUT_LIGHT} * leak;
     // the burst pulse lights all the grout as it passes
     col += ${GROUT_LIGHT} * pulseRing(vWorld) * grout * (1.0 - tileGone) * 0.28;
 
