@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ALBUMS } from '../../data/albums';
+import { LATEST_RELEASE } from '../../data/release';
 import { ALBUM_SPACING, ALBUM_RISE, TOWER_PANELS } from '../story.config';
 import { TOWER, TOWER_HOLE_SCALE, PITCH_X, HOLE_CENTER, GLSL_HOLE } from './calibration';
 import { getHoleTexture } from './hole';
@@ -613,7 +614,7 @@ function tickerCanvas() {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
   const font = '700 84px "Antonio", sans-serif';
-  const items = ['YOUNG MULTI', ...ALBUMS.map((a) => `${a.title} ${a.year}`), 'ZA KAŻDYM RA2EM'];
+  const items = ['YOUNG MULTI', ...ALBUMS.map((a) => `${a.title} ${a.year}`), LATEST_RELEASE.fullTitle];
   const text = `${items.join('   ✦   ')}   ✦   `;
   ctx.font = font;
   const w = Math.min(Math.ceil(ctx.measureText(text).width), 8192);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { MERCH, ECHO } from '../story.config';
 import { LOST_MEDIA_PRODUCT } from '../../data/merch';
+import { LOST_MEDIA_OUT } from '../../data/lostMedia';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -161,8 +162,8 @@ export default function MerchOverlay({ storyVh, state }) {
 
         <div className="story-sr-only">
           {lang === 'eng'
-            ? 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Revealed singles include Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 and Power Up. Release date 11.12.2026.'
-            : 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Ujawnione single: Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 i Power Up. Premiera 11.12.2026.'}
+            ? `LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Singles include Red Alabaster (Intro), Power Up, CHROME BABY, Za każdym ra2em (feat. Jula), Młody Manson, AK47 and Gdzie mój dom?. ${LOST_MEDIA_OUT ? 'Out now, released' : 'Release date'} 11.12.2026.`
+            : `Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Single: Red Alabaster (Intro), Power Up, CHROME BABY, Za każdym ra2em (feat. Jula), Młody Manson, AK47 i Gdzie mój dom?. ${LOST_MEDIA_OUT ? 'Już jest, premiera' : 'Premiera'} 11.12.2026.`}
         </div>
 
         <div className="merch-buy">

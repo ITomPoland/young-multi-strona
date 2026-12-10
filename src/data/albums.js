@@ -4,6 +4,8 @@ import nowaFala from '../assets/NowafalaCover.avif?w=1024&format=webp';
 import trapstar from '../assets/trapstarCover.avif?w=1024&format=webp';
 import tad from '../assets/tadCover.avif?w=1024&format=webp';
 import toxic from '../assets/toxicCover.avif?w=1024&format=webp';
+import lostMedia from '../assets/lostMediaCover.webp?w=1024&format=webp';
+import { LOST_MEDIA_DATE, LOST_MEDIA_OUT, LOST_MEDIA_SPOTIFY } from './lostMedia';
 
 export const ALBUMS = [
   {
@@ -181,22 +183,60 @@ export const ALBUMS = [
     ]
   },
   {
-    // announced, not out yet: shown as a damaged tape. null = a track not revealed yet
+    // Out at midnight 11.12.2026 (LOST_MEDIA_OUT flips on its own). Until then it is shown as a
+    // damaged tape. Positions follow Spotify's 20-track listing; null = a track not revealed yet
     id: 'lost-media',
     title: 'LOST MEDIA',
-    year: '11.12.2026',
-    cover: '/release-cover.webp',
-    upcoming: true,
-    listenUrl: 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
-    note: 'Zapowiedź. Single „Red Alabaster (Intro)”, „Za każdym ra2em”, „Gdzie mój dom?”, „AK47” i „Power Up” już są.',
-    tracklist: ['Red Alabaster (Intro)', 'Za każdym ra2em (feat. Jula)', 'Gdzie mój dom?', 'AK47', 'Power Up', null, null],
+    year: LOST_MEDIA_OUT ? '2026' : LOST_MEDIA_DATE,
+    releaseDate: LOST_MEDIA_DATE,
+    cover: lostMedia,
+    upcoming: !LOST_MEDIA_OUT,
+    listenUrl: LOST_MEDIA_OUT ? LOST_MEDIA_SPOTIFY : 'https://sklep.yfl.pl/products/lost-media-cd-przedsprzedaz',
+    note: LOST_MEDIA_OUT
+      ? 'Nowy album. 20 utworów, Young Family Label.'
+      : 'Zapowiedź. Single „Red Alabaster (Intro)”, „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „AK47” i „Gdzie mój dom?” już są.',
+    tracklist: [
+      'Red Alabaster (Intro)',
+      null,
+      null,
+      null,
+      null,
+      'Power Up',
+      'CHROME BABY',
+      null,
+      null,
+      null,
+      'Za każdym ra2em (feat. Jula)',
+      'Młody Manson (feat. Szpaku, Lucassi)',
+      null,
+      'AK47',
+      null,
+      null,
+      null,
+      null,
+      'Gdzie mój dom?',
+      null
+    ],
     trackUrls: [
       'https://open.spotify.com/track/7Fc2RgdJThDPlp3z0XHmkt',
-      'https://open.spotify.com/track/4ZK57Y0nD0NFj2P8n7g2oQ',
-      'https://open.spotify.com/track/27b2Zk06wjXGyn3vGsmeJQ',
-      'https://open.spotify.com/track/3PyuAlvHJbv1qFl9LzStFl',
-      'https://open.spotify.com/track/0UUfAzaqo4pO0ikM7llaRJ',
       null,
+      null,
+      null,
+      null,
+      'https://open.spotify.com/track/0UUfAzaqo4pO0ikM7llaRJ',
+      'https://open.spotify.com/track/57DiThydimPuN4x7oNRS3B',
+      null,
+      null,
+      null,
+      'https://open.spotify.com/track/4ZK57Y0nD0NFj2P8n7g2oQ',
+      'https://open.spotify.com/track/2khnj1kS7t2uNoMGB44c3X',
+      null,
+      'https://open.spotify.com/track/3PyuAlvHJbv1qFl9LzStFl',
+      null,
+      null,
+      null,
+      null,
+      'https://open.spotify.com/track/27b2Zk06wjXGyn3vGsmeJQ',
       null
     ]
   }

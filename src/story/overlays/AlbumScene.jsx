@@ -413,7 +413,9 @@ export default function AlbumScene({ album, tint, storyState, onClose }) {
                   <span className="album-track-name">
                     <span className="story-sr-only">{t.albums.hiddenTrackSr}</span>
                     <Scramble text={HIDDEN} live style={inkAlign(HIDDEN)} />
-                    <span className="album-track-feat" aria-hidden="true">11.12.2026</span>
+                    {album.upcoming && album.releaseDate && (
+                      <span className="album-track-feat" aria-hidden="true">{album.releaseDate}</span>
+                    )}
                   </span>
                 )}
               </Tag>

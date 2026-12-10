@@ -1,12 +1,17 @@
 // Bilingual copy dictionary (Polish / English) for /pl and /eng routes.
 
+import { LOST_MEDIA_OUT } from '../data/lostMedia';
+
+// LOST MEDIA copy before / after the premiere (midnight 11.12.2026, see data/lostMedia.js)
+const lm = (soon, out) => (LOST_MEDIA_OUT ? out : soon);
+
 export const TRANSLATIONS = {
   pl: {
     htmlLang: 'pl',
     meta: {
       title: 'Young Multi – fanowski koncept strony | Lost Media, muzyka, merch',
       description:
-        'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA 11.12.2026, singiel „Za każdym ra2em”, dyskografia, merch YFL i kontakt do bookingu.',
+        `Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. ${lm('Nowy album LOST MEDIA 11.12.2026', 'Nowy album LOST MEDIA już jest')}, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu.`,
       notFoundTitle: '404 – nie ma takiej strony | Young Multi'
     },
     header: {
@@ -83,7 +88,10 @@ export const TRANSLATIONS = {
         trapstar: 'Znowu 1. miejsce OLiS, Platyna. Peja, Bedoes, Żabson.',
         'trap-after-death': 'Całość: Fast Life Sharky. Ciemno i ciężko.',
         toxic: 'Powrót w stylu rage. Platyna.',
-        'lost-media': 'Zapowiedź. Single „Red Alabaster (Intro)”, „Za każdym ra2em”, „Gdzie mój dom?”, „AK47” i „Power Up” już są.'
+        'lost-media': lm(
+          'Zapowiedź. Single „Red Alabaster (Intro)”, „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „AK47” i „Gdzie mój dom?” już są.',
+          'Nowy album, premiera 11.12.2026. 20 utworów, Young Family Label.'
+        )
       }
     },
     about: {
@@ -122,14 +130,14 @@ export const TRANSLATIONS = {
         }
       ],
       stats: [
-        ['4', 'albumy'],
+        [lm('4', '5'), lm('albumy', 'albumów')],
         ['2×', 'pierwsze miejsce OLiS'],
         ['3×', 'platyna'],
         ['2017', 'debiut']
       ]
     },
     merch: {
-      presale: 'Przedsprzedaż, premiera 11.12.2026',
+      presale: lm('Przedsprzedaż, premiera 11.12.2026', 'Już jest, premiera 11.12.2026'),
       desc: 'Album na CD w pudełku DVD, z książeczką. Wysyłka w grudniu.',
       limited: 'Limitowany box, 499 zł',
       priceShort: '59 zł',
@@ -179,7 +187,7 @@ export const TRANSLATIONS = {
     meta: {
       title: 'Young Multi – Fan-made Concept Site | Lost Media, Music, Merch',
       description:
-        'Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. New album LOST MEDIA out 11.12.2026, single "Za każdym ra2em", discography, YFL merch & booking.',
+        `Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. ${lm('New album LOST MEDIA out 11.12.2026', 'New album LOST MEDIA out now')}, single "CHROME BABY", discography, YFL merch & booking.`,
       notFoundTitle: '404 – Page Not Found | Young Multi'
     },
     header: {
@@ -256,7 +264,10 @@ export const TRANSLATIONS = {
         trapstar: 'Back to #1 on OLiS, Platinum. Feat. Peja, Bedoes, Żabson.',
         'trap-after-death': 'Entirely produced by Fast Life Sharky. Dark and heavy.',
         toxic: 'Rage-era return. Platinum.',
-        'lost-media': 'Upcoming album. Singles "Red Alabaster (Intro)", "Za każdym ra2em", "Gdzie mój dom?", "AK47" & "Power Up" out now.'
+        'lost-media': lm(
+          'Upcoming album. Singles "Red Alabaster (Intro)", "Power Up", "CHROME BABY", "Za każdym ra2em", "AK47" & "Gdzie mój dom?" out now.',
+          'New album, released 11.12.2026. 20 tracks, Young Family Label.'
+        )
       }
     },
     about: {
@@ -295,14 +306,14 @@ export const TRANSLATIONS = {
         }
       ],
       stats: [
-        ['4', 'albums'],
+        [lm('4', '5'), 'albums'],
         ['2×', '#1 OLiS chart'],
         ['3×', 'platinum'],
         ['2017', 'debut']
       ]
     },
     merch: {
-      presale: 'Pre-order, release 11.12.2026',
+      presale: lm('Pre-order, release 11.12.2026', 'Out now, released 11.12.2026'),
       desc: 'Physical CD edition in a collector DVD case with booklet. Ships December.',
       limited: 'Limited box, 499 PLN',
       priceShort: '59 PLN',

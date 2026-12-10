@@ -11,6 +11,7 @@ import Motes from './world/Motes';
 import { ensureThreeState } from './storyThree';
 import { markStoryReady, onHeroPlay, whenGateOpen } from './storyReady';
 import { subscribeSeekTarget } from '../lib/tapeSeek';
+import { LATEST_RELEASE } from '../data/release';
 import AdaptiveQuality from './quality/AdaptiveQuality';
 import { DITHER_MIN_DPR } from './quality/qualityController';
 import PerfHud from './quality/PerfHud';
@@ -38,7 +39,7 @@ function useRawTexture(src) {
 
 function World({ state }) {
   const photo = useRawTexture('/hero-empty-room.webp');
-  const cover = useRawTexture('/release-cover.webp');
+  const cover = useRawTexture(LATEST_RELEASE.coverSrc);
   // textures are in (Suspense resolved): the hero frame can be shown
   useEffect(() => {
     const id = requestAnimationFrame(() => requestAnimationFrame(markStoryReady));

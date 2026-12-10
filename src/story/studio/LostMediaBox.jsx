@@ -5,6 +5,7 @@ import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomC
 import { isReducedMotion } from '../../lib/reducedMotion';
 import { loadRawTexture } from '../../lib/rawTexture';
 import logoUrl from '../../assets/logoyflbiale.avif?format=webp';
+import { LOST_MEDIA_OUT } from '../../data/lostMedia';
 
 // =====================================================================
 // S7 FLAGSHIP REVEAL: THE ATRIUM FLOOR *IS* THE 3D LOST MEDIA DVD BOX!
@@ -60,7 +61,7 @@ const BOOKLET_COPY = {
   pl: {
     header: 'OŚRODEK TERAPII WSPOMNIEŃ // BOOKLET',
     subtitle: 'WSPOMNIENIA I EMOCJE  ·  YOUNG MULTI  ·  2026',
-    more: '—   + POZOSTAŁE NAGRANIA (11.12.2026)',
+    more: LOST_MEDIA_OUT ? '—   + 13 POZOSTAŁYCH NAGRAŃ' : '—   + POZOSTAŁE NAGRANIA (11.12.2026)',
     warnLabel: '! UWAGA',
     warnBody: 'SKONSULTUJ SIĘ Z LEKARZEM, [UTAJNIONO]',
     origin: 'YOUNG FAMILY LABEL · POLSKA'
@@ -68,7 +69,7 @@ const BOOKLET_COPY = {
   eng: {
     header: 'MEMORY THERAPY CENTRE // BOOKLET',
     subtitle: 'MEMORIES AND EMOTIONS  ·  YOUNG MULTI  ·  2026',
-    more: '—   + MORE TRACKS (11.12.2026)',
+    more: LOST_MEDIA_OUT ? '—   + 13 MORE TRACKS' : '—   + MORE TRACKS (11.12.2026)',
     warnLabel: '! WARNING',
     warnBody: 'CONSULT A DOCTOR, MR. [REDACTED]',
     origin: 'YOUNG FAMILY LABEL · POLAND'
@@ -140,19 +141,21 @@ function buildCaseDetails(logoImg, lang) {
   bctx.fillStyle = 'rgba(140, 217, 242, 0.35)';
   bctx.fillRect(64, 248, 640, 2);
 
-  // Matches the official physical back cover tracklist (incl. 14 AK47) + released singles
+  // The released singles at their album positions (Spotify's 20-track listing) + the rest
   const tracks = [
     '01  RED ALABASTER (INTRO)',
-    '02  ZA KAŻDYM RA2EM (FEAT. JULA)',
     '06  POWER UP',
+    '07  CHROME BABY',
+    '11  ZA KAŻDYM RA2EM (FEAT. JULA)',
     '12  MŁODY MANSON',
     '14  AK47',
     '19  GDZIE MÓJ DOM?',
     copy.more
   ];
+  const named = tracks.length - 1;
   tracks.forEach((t, i) => {
-    bctx.fillStyle = i < 6 ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
-    bctx.font = i < 6 ? '700 30px "Antonio", sans-serif' : `600 19px ${UI_FONT}`;
+    bctx.fillStyle = i < named ? '#eaf4f8' : 'rgba(140, 217, 242, 0.85)';
+    bctx.font = i < named ? '700 30px "Antonio", sans-serif' : `600 19px ${UI_FONT}`;
     bctx.fillText(t, 64, 318 + i * 62);
     bctx.fillStyle = 'rgba(220, 236, 242, 0.10)';
     bctx.fillRect(64, 336 + i * 62, 640, 1);

@@ -7,6 +7,8 @@
 // Every clickable thing is a rectangle in grid cells (hitTest), shared with the DOM overlay.
 // =====================================================================
 
+import { LOST_MEDIA_OUT } from '../../data/lostMedia';
+
 export const TTX_W = 1536;
 export const TTX_H = 1152;
 
@@ -65,7 +67,7 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl', pageId = 10
       L.push({ r: 14, h: 1, cells: [{ c: 2, text: dots('2021 TOXIC', '17 TRK', 36), fg: C.white }] });
       L.push({ r: 15, h: 1, cells: [{ c: 4, text: isEng ? 'RAGE ERA · PLATINUM' : 'ERA RAGE · PLATYNA', fg: C.cyan }] });
       L.push({ r: 17, h: 1, cells: [{ c: 2, text: dots('2026 LOST MEDIA', '20 TRK', 36), fg: C.yellow }] });
-      L.push({ r: 18, h: 1, cells: [{ c: 4, text: isEng ? 'OUT 11.12.2026 · CD/DVD · YFL' : 'PREMIERA 11.12.2026 · CD/DVD · YFL', fg: C.magenta }] });
+      L.push({ r: 18, h: 1, cells: [{ c: 4, text: LOST_MEDIA_OUT ? (isEng ? 'OUT NOW · 11.12.2026 · CD/DVD' : 'JUŻ JEST · 11.12.2026 · CD/DVD') : isEng ? 'OUT 11.12.2026 · CD/DVD · YFL' : 'PREMIERA 11.12.2026 · CD/DVD · YFL', fg: C.magenta }] });
       L.push({ r: 20, h: 1, fastext: true, cells: [
         { c: 0, w: 10, text: '100', bg: C.red, fg: C.black, action: 'p100' },
         { c: 10, w: 10, text: '200', bg: C.green, fg: C.black, action: 'p200' },
