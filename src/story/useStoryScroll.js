@@ -1,19 +1,59 @@
 import { useEffect } from 'react';
-import { useScroll, useTransform } from 'framer-motion';
+import { useMotionValue, useMotionValueEvent, useScroll } from 'framer-motion';
+import { jumpTo } from '../lib/scrollLock';
 
 // ---------------------------------------------------------------------
 // Stable "1vh in px". CSS `vh` == large viewport on mobile, so it does NOT jump when the
 // mobile URL bar shows/hides (window.innerHeight does). We measure a real 100vh element
-// so JS and CSS scroll lengths always agree.
+// so JS and CSS scroll lengths always agree — and when viewport height genuinely changes
+// (e.g. rotating a phone portrait <-> landscape), we preserve the current story-vh chapter
+// position instead of letting pixel clamping or loop-wrap throw the visitor elsewhere.
 // ---------------------------------------------------------------------
 const viewportMetrics = { vhPx: typeof window !== 'undefined' ? window.innerHeight / 100 : 9 };
 
 let probe = null;
+let lastVh = 0;
+let resizingUntil = 0;
+let restoreRaf = 0;
+const listeners = new Set();
+
+export function isViewportResizing() {
+  return performance.now() < resizingUntil;
+}
+
+function notifyListeners(vh) {
+  listeners.forEach((fn) => fn(vh));
+}
+
+function trackScroll() {
+  if (isViewportResizing()) return;
+  lastVh = window.scrollY / Math.max(viewportMetrics.vhPx, 1);
+}
 
 function measure() {
   if (!probe) return;
   const h = probe.getBoundingClientRect().height;
-  if (h > 0) viewportMetrics.vhPx = h / 100;
+  if (!(h > 0)) return;
+  const oldVhPx = viewportMetrics.vhPx;
+  const newVhPx = h / 100;
+  if (Math.abs(newVhPx - oldVhPx) > 0.25 && lastVh > 0.5) {
+    const savedVh = lastVh;
+    resizingUntil = performance.now() + 240;
+    viewportMetrics.vhPx = newVhPx;
+    const targetY = savedVh * newVhPx;
+    jumpTo(targetY);
+    notifyListeners(savedVh);
+    cancelAnimationFrame(restoreRaf);
+    restoreRaf = requestAnimationFrame(() => {
+      const y2 = savedVh * viewportMetrics.vhPx;
+      if (Math.abs(window.scrollY - y2) > 2) jumpTo(y2);
+      notifyListeners(savedVh);
+    });
+  } else {
+    viewportMetrics.vhPx = newVhPx;
+    trackScroll();
+    notifyListeners(lastVh);
+  }
 }
 
 function ensureProbe() {
@@ -23,7 +63,10 @@ function ensureProbe() {
   probe.style.cssText =
     'position:fixed;top:0;left:0;width:1px;height:100vh;visibility:hidden;pointer-events:none;z-index:-1;';
   document.body.appendChild(probe);
-  measure();
+  const h = probe.getBoundingClientRect().height;
+  if (h > 0) viewportMetrics.vhPx = h / 100;
+  lastVh = window.scrollY / Math.max(viewportMetrics.vhPx, 1);
+  window.addEventListener('scroll', trackScroll, { passive: true });
   window.addEventListener('resize', measure);
   window.addEventListener('orientationchange', measure);
 }
@@ -47,5 +90,19 @@ export function storyVhToScroll(vh) {
 export function useStoryVh() {
   useViewportProbe();
   const { scrollY } = useScroll();
-  return useTransform(scrollY, (v) => scrollToStoryVh(v));
+  const storyVh = useMotionValue(typeof window !== 'undefined' ? scrollToStoryVh(window.scrollY) : 0);
+
+  useMotionValueEvent(scrollY, 'change', (v) => {
+    const vh = isViewportResizing() ? lastVh : scrollToStoryVh(v);
+    if (!isViewportResizing()) lastVh = vh;
+    storyVh.set(vh);
+  });
+
+  useEffect(() => {
+    const onResizeVh = (vh) => storyVh.set(vh);
+    listeners.add(onResizeVh);
+    return () => listeners.delete(onResizeVh);
+  }, [storyVh]);
+
+  return storyVh;
 }

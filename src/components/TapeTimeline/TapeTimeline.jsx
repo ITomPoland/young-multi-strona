@@ -152,9 +152,10 @@ function TapeTimeline() {
 
     const writeAria = () => {
       s.ariaTs = performance.now();
-      const ch = chapterIndexAt(s.shown);
-      el.track.setAttribute('aria-valuenow', String(Math.round(s.shown)));
-      el.track.setAttribute('aria-valuetext', `${timecode(s.shown)}, ${tRef.current.rail.chapters[ch].label}`);
+      const pos = s.drag?.moved ? s.shown : s.t;
+      const ch = chapterIndexAt(pos);
+      el.track.setAttribute('aria-valuenow', String(Math.round(pos)));
+      el.track.setAttribute('aria-valuetext', `${timecode(pos)}, ${tRef.current.rail.chapters[ch].label}`);
     };
 
     const scheduleAnnounce = () => {
@@ -176,7 +177,11 @@ function TapeTimeline() {
     const render = () => {
       const shown = s.shown;
       const f = clamp01(shown / TAPE_END);
-      const ch = chapterIndexAt(shown);
+      // Visual playhead follows animated `s.shown` (rewind feel), while the active chapter,
+      // `aria-current`, mobile label, and announcements always reflect the real scene `s.t`
+      // (so wrapping Contact -> Hero never briefly marks 04 About mid-rewind).
+      const activePos = s.drag?.moved ? shown : s.t;
+      const ch = chapterIndexAt(activePos);
       const chapters = tRef.current.rail.chapters;
 
       if (ch !== s.chapter) {
@@ -264,9 +269,14 @@ function TapeTimeline() {
         s.shown = t;
       } else if (Math.abs(jump) > WIND_MIN_VH && !reducedMotion()) {
         const from = s.shown;
-        if (from > TAPE_END * 0.8 && t < TAPE_END * 0.1) announceNow(tRef.current.rail.backToStart);
+        const wrappedBack = from > TAPE_END * 0.8 && t < TAPE_END * 0.1;
         s.wind = { from, t0: performance.now(), dur: Math.min(0.45 + Math.abs(t - from) / 5000, 0.85) };
         el.desk.classList.add('is-wind');
+        render();
+        if (wrappedBack) {
+          s.announced = chapterIndexAt(t);
+          announceNow(tRef.current.rail.backToStart);
+        }
         kick();
         return;
       } else if (!s.wind) {
@@ -413,6 +423,15 @@ function TapeTimeline() {
 
     api.current = {
       measure,
+      refreshLang: () => {
+        measure();
+        if (el.live.textContent) {
+          const ch = chapterIndexAt(s.t);
+          const tt = tRef.current.rail;
+          s.announced = ch;
+          el.live.textContent = tt.announce(ch + 1, TAPE_CHAPTERS.length, tt.chapters[ch].label);
+        }
+      },
       seekChapter: (i, opts) => seekToVh(TAPE_CHAPTERS[i].seek, { label: seekLabel(i), ...opts }),
       shown: () => s.shown
     };
@@ -440,7 +459,7 @@ function TapeTimeline() {
   }, []);
 
   useEffect(() => {
-    api.current?.measure();
+    api.current?.refreshLang();
   }, [t]);
 
   const pickChapter = useCallback((i) => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { ECHO } from '../story.config';
 import { isScrollLocked, shiftScroll } from '../../lib/scrollLock';
-import { storyVhToScroll } from '../useStoryScroll';
+import { isViewportResizing, storyVhToScroll } from '../useStoryScroll';
 import { TTX_ACTIONS, tvBarrel } from '../tv/teletext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { soundCue } from '../../audio/sound';
@@ -78,7 +78,7 @@ export default function EchoOverlay({ storyVh, state }) {
 
   // the endless tape: past the wrap point, the same frame sits `loop` higher up the page
   const onScroll = useCallback((v) => {
-    if (v >= ECHO.wrap && !wrapping.current) {
+    if (v >= ECHO.wrap && !wrapping.current && !isViewportResizing()) {
       wrapping.current = true;
       shiftScroll(-storyVhToScroll(ECHO.loop));
       requestAnimationFrame(() => (wrapping.current = false));

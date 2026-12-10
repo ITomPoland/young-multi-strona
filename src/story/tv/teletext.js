@@ -87,7 +87,7 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl', pageId = 10
       L.push({ r: 7, h: 1, cells: [{ c: 1, text: '2018 TRAPSTAR', fg: C.white }] });
       L.push({ r: 8, h: 1, cells: [{ c: 2, text: isEng ? '#1 OLIS · PLATINUM' : '#1 OLIS · PLATYNA', fg: C.cyan }] });
       L.push({ r: 10, h: 1, cells: [{ c: 1, text: '2019 TRAP AFTER DEATH', fg: C.white }] });
-      L.push({ r: 12, h: 1, cells: [{ c: 1, text: '2021 TOXIC · PLATYNA', fg: C.white }] });
+      L.push({ r: 12, h: 1, cells: [{ c: 1, text: isEng ? '2021 TOXIC · PLATINUM' : '2021 TOXIC · PLATYNA', fg: C.white }] });
       L.push({ r: 14, h: 1, cells: [{ c: 1, text: '2026 LOST MEDIA', fg: C.yellow }] });
       L.push({ r: 15, h: 1, cells: [{ c: 2, text: '11.12.2026 · 20 TRK', fg: C.magenta }] });
       L.push({ r: 17, h: 1, fastext: true, cells: [
@@ -105,11 +105,11 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl', pageId = 10
       L.push({ r: 0, h: 1, cells: [
         { c: 1, text: pageNo, fg: C.white },
         { c: 7, text: 'YFL·TXT', fg: C.cyan },
-        { c: 16, text: 'CREDITS', fg: C.white },
+        { c: 16, text: isEng ? 'CREDITS' : 'TWÓRCY', fg: C.white },
         { c: 31, text: clock, fg: C.yellow }
       ] });
       L.push({ r: 2, h: 2, bg: C.blue, cells: [
-        { c: 2, text: 'CREDITS & TECH STACK', fg: C.yellow }
+        { c: 2, text: isEng ? 'CREDITS & TECH STACK' : 'TWÓRCY I TECHNOLOGIA', fg: C.yellow }
       ] });
       L.push({ r: 5, h: 1, cells: [{ c: 2, text: isEng ? 'PROJECT STATUS' : 'STATUS PROJEKTU', fg: C.cyan }] });
       L.push({ r: 6, h: 1, cells: [{ c: 2, text: isEng ? 'UNOFFICIAL FAN CONCEPT · YOUNG MULTI' : 'NIEOFICJALNY KONCEPT · YOUNG MULTI', fg: C.white }] });
@@ -134,7 +134,7 @@ function layout(narrow, clock, copied, pageNo = 'P100', lang = 'pl', pageId = 10
         { c: 6, text: 'YFL', fg: C.cyan },
         { c: 15, text: clock, fg: C.yellow }
       ] });
-      L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: 'CREDITS & TECH', fg: C.yellow }] });
+      L.push({ r: 1, h: 2, bg: C.blue, cells: [{ c: 1, text: isEng ? 'CREDITS & TECH' : 'TWÓRCY I KOD', fg: C.yellow }] });
       L.push({ r: 4, h: 1, cells: [{ c: 1, text: isEng ? 'FAN CONCEPT SITE' : 'KONCEPT FANOWSKI', fg: C.cyan }] });
       L.push({ r: 5, h: 1, cells: [{ c: 1, text: 'SITE BY ITOM.DEV', fg: C.yellow }] });
       L.push({ r: 7, h: 1, cells: [{ c: 1, text: 'ENGINE', fg: C.cyan }] });
@@ -291,10 +291,16 @@ export function createTeletext() {
   };
 
   // u, v: 0..1 over the page (v from the top) -> action id or null
+  // Exact cell match first so adjacent links never steal hits, then a padded pass for the
+  // edges of COPY / email actions on curved narrow screens.
   const hitTest = (u, v) => {
     const c = u * page.cols;
     const r = v * page.rows;
     for (const q of rects) if (c >= q.c0 && c < q.c1 && r >= q.r0 && r < q.r1) return q.action;
+    for (const q of rects) {
+      if (q.action !== 'booking' && q.action !== 'biznes') continue;
+      if (c >= q.c0 - 0.7 && c < q.c1 + 0.7 && r >= q.r0 - 0.4 && r < q.r1 + 0.4) return q.action;
+    }
     return null;
   };
 

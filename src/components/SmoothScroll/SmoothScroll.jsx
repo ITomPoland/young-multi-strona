@@ -5,7 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { registerLenis, isScrollLocked, registerStorySnap } from '../../lib/scrollLock';
 import { scrollSignals } from '../../lib/scrollSignals';
 import { snapTarget } from '../../story/story.config';
-import { scrollToStoryVh, storyVhToScroll } from '../../story/useStoryScroll';
+import { isViewportResizing, scrollToStoryVh, storyVhToScroll } from '../../story/useStoryScroll';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -79,6 +79,11 @@ const SmoothScroll = () => {
         };
         const onScroll = () => {
             const y = window.scrollY;
+            if (isViewportResizing()) {
+                lastY = y;
+                clearTimeout(idle);
+                return;
+            }
             // (the snap's own glide does not change which way the user was going)
             // (nor does the endless loop's ±1900vh wrap jump — fast timeline scrubs >=60vh DO update dir)
             const dy = Math.abs(y - lastY);

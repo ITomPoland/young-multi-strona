@@ -245,7 +245,7 @@ export default function LostMediaBox({ state }) {
       });
 
     const front = makeMat(1.15);
-    const back = makeMat(1.10);
+    const back = makeMat(0.38);
     const spine = makeMat(0.90);
     const shell = makeMat(0.65);
 
