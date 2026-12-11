@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import LostMediaBox from './LostMediaBox';
 import { SHOWROOM_FLOOR_Y, DVD_CENTER_Z } from './showroomConfig';
+import { pulseDvdSpin } from '../../audio/spatialBridge';
 
 // =====================================================================
 // S7: DARK LOST MEDIA STUDIO VOID (THE FLOOR ITSELF IS THE DVD BOX!)
@@ -109,6 +110,7 @@ export default function InvertedShowroom({ state }) {
     let startY = 0;
     let lastX = 0;
     let lastY = 0;
+    let lastMoveT = 0;
 
     const onDown = (e) => {
       if ((state.current.studioJourney ?? state.current.dvdJourney ?? 0) < 0.7) return;
@@ -149,6 +151,11 @@ export default function InvertedShowroom({ state }) {
       const dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
+      // the case's friction follows the hand (audio: px per ms; pointer events come every frame,
+      // so a brisk turn reads ~0.6-1 px/ms)
+      const dtMs = Math.max(e.timeStamp - (lastMoveT || e.timeStamp - 16), 4);
+      lastMoveT = e.timeStamp;
+      pulseDvdSpin(Math.hypot(dx, dy) / dtMs / 1.1);
       if (state.current.merchDrag) {
         state.current.merchDrag.dx += dx * 0.0085;
         if (e.pointerType !== 'touch') {

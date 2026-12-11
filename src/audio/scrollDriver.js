@@ -90,21 +90,22 @@ export function createScrollDriver(api) {
       h.pos = getAnchorPos('wall');
       h.refDist = 3.8;
       h.rolloff = 0.55;
-    } else if (room === 'clinic') {
-      // Clinic S6 ("O mnie"): Gdzie mój dom? placed 3D INSIDE Multi's glass capsule!
+    } else if (room === 'clinic' || room === 'merch') {
+      // Clinic S6 ("O mnie"): Gdzie mój dom? placed 3D INSIDE Multi's glass capsule; Merch S7: the
+      // song plays deeply muffled behind the screen (520 Hz), hinting it comes from outside.
+      // ONE equal-power crossfade across the plunge (cos / sin of the same mix: the summed power
+      // stays put), whichever room the camera is in: the two beds used to fade on different
+      // spans (out in 50 vh, in over 170 vh) and the mix sank ~5 dB in between
       const fadeIn = smooth(REVEAL.switch - 4, REVEAL.pull[0] + 35, av);
-      const fadeOut = 1 - smooth(MERCH.journey[0] + 5, MERCH.journey[0] + 55, av);
-      c.gain = 0.46 * fadeIn * fadeOut;
+      const x = smooth(MERCH.journey[0] + 5, MERCH.journey[0] + 95, av) * (Math.PI / 2);
+      c.gain = 0.46 * fadeIn * Math.cos(x);
       c.hpHz = 42;
       c.lpHz = lerp(1800, 2600, s);
       c.tau = 0.45;
       c.pos = getAnchorPos('head');
       c.refDist = 0.95;
       c.rolloff = 0.55;
-    } else if (room === 'merch') {
-      // Merch S7: AK47 plays deeply muffled behind the screen (520 Hz), hinting it comes from outside!
-      const merchIn = smooth(MERCH.journey[0] + 25, MERCH.uiIn[0] + 10, av);
-      m.gain = 0.48 * merchIn;
+      m.gain = 0.48 * Math.sin(x);
       m.hpHz = 30;
       m.lpHz = 520;
       m.tau = 0.4;
@@ -180,6 +181,7 @@ export function createScrollDriver(api) {
         variant: e.variant,
         reverse: okB && e.back === 'reverse',
         jitter: 0.18,
+        vary: e.vary ?? 0,
         tail,
         pos,
         refDist: e.refDist,
@@ -227,6 +229,20 @@ export function createScrollDriver(api) {
     }
   }
 
+  // sounds that follow the hand (synth: setGestures): the DVD case turned by a drag (a peak the
+  // drag handler pulses, decayed here), Multi's dust stirred in the clinic, the hero's charge
+  function updateGestures(dt) {
+    const room = spatialState.room;
+    spatialState.dvdSpin *= Math.exp(-dt * 7);
+    synth.setGestures?.({
+      dvd: room === 'merch' ? spatialState.dvdSpin : 0,
+      stir: room === 'clinic' && spatialState.particleActive ? clamp01(spatialState.particleSpeed / 1.1) : 0,
+      charge: room === 'tiled' ? spatialState.heroCharge : 0,
+      pan: spatialState.pointerPan * 0.6,
+      stirPan: clamp01((spatialState.particleCursorX + 1) / 2) * 1.2 - 0.6
+    });
+  }
+
   function armFor(av) {
     for (const S of shots) {
       const trigF = S.e.at;
@@ -271,6 +287,7 @@ export function createScrollDriver(api) {
       armFor(av);
       ensureChapter(av);
       synth.setMotion(0, 0);
+      synth.setGestures?.({});
       return;
     }
 
@@ -304,6 +321,7 @@ export function createScrollDriver(api) {
     const scan = spatialState.revScan ?? 0;
     const laserOn = spatialState.room === 'clinic' && scan > 0.02 && scan < 0.98 && moving;
     synth.setLaser?.(laserOn ? Math.sin(scan * Math.PI) : 0, scan);
+    updateGestures(dt);
 
     updateFx(av);
     updateSectionBeds(av, s, dt);

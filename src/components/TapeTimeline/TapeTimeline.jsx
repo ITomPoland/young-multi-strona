@@ -18,6 +18,7 @@ import { ditherIn } from '../../lib/ditherReveal';
 import { TAPE_CHAPTERS, TAPE_END, chapterCode, chapterIndexAt, tapeOf, timecode } from '../../lib/tapeClock';
 import { createTapeNoise } from '../../lib/tapeNoise';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { soundCue } from '../../audio/sound';
 import TapeIndex from './TapeIndex';
 import './TapeTimeline.css';
 
@@ -329,6 +330,8 @@ function TapeTimeline() {
       const dt = Math.max(e.timeStamp - d.lastTs, 1);
       const dy = tt - d.target;
       d.speed = d.speed * 0.6 + (Math.abs(dy) / dt) * 1000 * 0.4;
+      // the tape's whir follows the hand (audio/synth: tapeScrub; ~3000 tape-vh/s = a fast drag)
+      soundCue('tape-scrub', { speed: d.speed / 3000 });
       d.lastTs = e.timeStamp;
       d.target = tt;
       if (!applyRaf) applyRaf = requestAnimationFrame(applyDrag);

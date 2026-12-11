@@ -10,8 +10,9 @@ export function installUiSounds(play, synth) {
   let lastEl = null;
   let lastT = 0;
   let movedT = 0;
-  const move = () => {
+  const move = (e) => {
     movedT = performance.now();
+    if (e.clientX != null) spatialState.pointerPan = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
   };
   const target = (e) => {
     const el = e.target?.closest?.(SEL);

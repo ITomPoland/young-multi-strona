@@ -41,6 +41,9 @@ export const spatialState = {
   particleMorph: 0,
   particleCursorX: 0,
   particleActive: false,
+  pointerPan: 0,   // -1..1: the cursor's side of the screen (uiSounds), for panned UI sounds
+  heroCharge: 0,   // 0..1: the hero's hold-to-charge (Compositor)
+  dvdSpin: 0,      // 0..1: how fast the DVD case is being turned by hand (pulsed, decayed by the driver)
   anchors: {
     wall: [...WALL_POS],
     heroTile: [0, 0, -2.5],
@@ -96,6 +99,7 @@ export function updateSpatialAudio(activeCam, state, mode) {
   spatialState.tvPull = state.tvPull ?? 0;
   spatialState.tvChan = state.tvChan ?? 0;
   spatialState.tvDive = state.tvDive ?? 0;
+  spatialState.heroCharge = mode === 'world' ? state.heroCharge ?? 0 : 0;
 
   if (spatialState.room !== 'clinic') {
     spatialState.particleActive = false;
@@ -120,6 +124,11 @@ export function updateParticleAudio(cursorSpd, morphVel, cursorX, active) {
   spatialState.particleSpeed = active ? cursorSpd : 0;
   spatialState.particleMorph = active ? morphVel : 0;
   spatialState.particleCursorX = cursorX;
+}
+
+// the DVD case turned by a drag (InvertedShowroom): speed 0..1, held as the peak, the driver decays it
+export function pulseDvdSpin(speed01) {
+  spatialState.dvdSpin = Math.max(spatialState.dvdSpin, Math.min(1, speed01));
 }
 
 export function getAnchorPos(anchor, albumIdx = null) {

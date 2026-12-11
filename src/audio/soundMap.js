@@ -90,6 +90,7 @@ export const SOUNDS = [
   // ---------------------------------------------------------------- S4: Whip through the hole
   {
     id: 'deep-whoosh',
+    vary: 0.6, // (+-semitones: one file, never the same twice)
     kind: 'shot',
     bus: 'sfx',
     gain: 0.86,
@@ -111,6 +112,7 @@ export const SOUNDS = [
   ...[0, 1, 2, 3, 4].map((i) => ({
     id: 'panel-lock',
     key: `panel-lock-${i}`,
+    vary: 0.35,
     kind: 'shot',
     bus: 'sfx',
     gain: 0.42,
@@ -131,6 +133,7 @@ export const SOUNDS = [
   // ---------------------------------------------------------------- S8: CRT TV Room (gentle realistic volume)
   {
     id: 'channel-switch',
+    vary: 0.5,
     key: 'channel-switch-1',
     kind: 'shot',
     bus: 'sfx',
@@ -148,6 +151,7 @@ export const SOUNDS = [
   },
   {
     id: 'channel-switch',
+    vary: 0.5,
     key: 'channel-switch-2',
     kind: 'shot',
     bus: 'sfx',

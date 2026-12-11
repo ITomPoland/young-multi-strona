@@ -7,8 +7,12 @@
 // =====================================================================
 
 export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
-  function microTick(gain = 0.04, freq = 1400) {
+  // (every tick a little different: +-8 % pitch, +-12 % level, like a pool of recorded clicks;
+  // pan: -1..1, the cursor's side of the screen)
+  function microTick(gain = 0.04, freq = 1400, pan = null) {
     const t = ctx.currentTime;
+    freq *= 1 + (Math.random() * 2 - 1) * 0.08;
+    gain *= 1 + (Math.random() * 2 - 1) * 0.12;
     const len = Math.floor(ctx.sampleRate * 0.012);
     const buf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = buf.getChannelData(0);
@@ -25,12 +29,19 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
     g.gain.value = gain;
     src.connect(bp);
     bp.connect(g);
-    g.connect(uiBus);
+    let sp = null;
+    if (pan != null && ctx.createStereoPanner) {
+      sp = ctx.createStereoPanner();
+      sp.pan.value = Math.max(-0.7, Math.min(0.7, pan));
+      g.connect(sp);
+      sp.connect(uiBus);
+    } else g.connect(uiBus);
     src.start(t);
     src.onended = () => {
       src.disconnect();
       bp.disconnect();
       g.disconnect();
+      sp?.disconnect();
     };
   }
 
@@ -83,13 +94,17 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
   function stopMotion() {
     if (motion) glide(motion.g.gain, 0, 0.14, 0.001);
     if (laser) glide(laser.g.gain, 0, 0.12, 0.001);
+    // (the gesture layers too: declared below, read at call time)
+    for (const k in layers) glide(layers[k].g.gain, 0, 0.12, 0.001);
+    if (chargeL) glide(chargeL.g.gain, 0, 0.12, 0.001);
+    if (motor) glide(motor.g.gain, 0, 0.12, 0.001);
   }
 
   // Tactile mechanical plastic DVD case flip / hinge open-close sound
-  function dvdAction(action = 'flip', on = true) {
+  function dvdAction(action = 'flip', on = true, pan = null) {
     const t = ctx.currentTime;
     // 1. Crisp polypropylene latch click
-    microTick(action === 'open' ? 0.085 : 0.065, action === 'open' ? (on ? 1750 : 1250) : 1450);
+    microTick(action === 'open' ? 0.085 : 0.065, action === 'open' ? (on ? 1750 : 1250) : 1450, pan);
     // 2. Short hollow plastic body thump / hinge whoosh
     const osc = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
@@ -209,22 +224,172 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
     };
   }
 
+
+  // ------------------------------------------------------------------ GESTURE LAYERS
+  // Sounds that follow the hand (the Santioni "hold & pour" idea: start, a loop that tracks the
+  // gesture, a release), all from one shared noise loop + a few oscillators, silent at rest:
+  //  - dvd:    the case turned by a drag: a soft polypropylene friction, brighter the faster
+  //  - stir:   Multi's dust stirred by the cursor in the clinic: an airy, high shimmer
+  //  - charge: holding on the hero: a low hum that climbs as the charge builds, falls on release
+  //  - tape:   the tape wound (TapeSeek) or scrubbed (the rail): a motor whir pitched by speed
+  let noiseBuf = null;
+  const noise = () => {
+    if (noiseBuf) return noiseBuf;
+    const len = ctx.sampleRate * 2;
+    noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  };
+  const layers = {};
+  function noiseLayer(name, { type = 'bandpass', freq = 1000, q = 1, dest = sfxBus, reverb = 0 }) {
+    if (layers[name]) return layers[name];
+    const src = ctx.createBufferSource();
+    src.buffer = noise();
+    src.loop = true;
+    src.loopStart = Math.random();
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    const sp = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    src.connect(f);
+    f.connect(g);
+    if (sp) {
+      g.connect(sp);
+      sp.connect(dest);
+    } else g.connect(dest);
+    if (reverbInput && reverb > 0) {
+      const rv = ctx.createGain();
+      rv.gain.value = reverb;
+      g.connect(rv);
+      rv.connect(reverbInput);
+    }
+    src.start(ctx.currentTime, Math.random() * 1.5);
+    layers[name] = { src, f, g, sp };
+    return layers[name];
+  }
+  let chargeL = null;
+  function ensureCharge() {
+    if (chargeL) return chargeL;
+    const o1 = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o1.type = 'sawtooth';
+    o2.type = 'sine';
+    o1.frequency.value = 55;
+    o2.frequency.value = 110;
+    lp.type = 'lowpass';
+    lp.frequency.value = 180;
+    lp.Q.value = 2.2;
+    g.gain.value = 0;
+    o1.connect(lp);
+    o2.connect(lp);
+    lp.connect(g);
+    g.connect(sfxBus);
+    if (reverbInput) {
+      const rv = ctx.createGain();
+      rv.gain.value = 0.35;
+      g.connect(rv);
+      rv.connect(reverbInput);
+    }
+    o1.start();
+    o2.start();
+    chargeL = { o1, o2, lp, g };
+    return chargeL;
+  }
+  const panTo = (L, pan) => {
+    if (L.sp && pan != null) glide(L.sp.pan, Math.max(-0.6, Math.min(0.6, pan)), 0.08, 0.005);
+  };
+
+  // dvd / stir / charge: 0..1 each (the driver decays them); pan: the cursor's side, -1..1
+  function setGestures({ dvd = 0, stir = 0, charge = 0, pan = 0, stirPan = 0 } = {}) {
+    if (dvd > 0.01 || layers.dvd) {
+      const L = noiseLayer('dvd', { freq: 900, q: 0.9, dest: uiBus, reverb: 0.12 });
+      glide(L.g.gain, dvd < 0.02 ? 0 : Math.pow(dvd, 1.1) * 0.16, dvd > 0.02 ? 0.05 : 0.16, 0.001);
+      glide(L.f.frequency, 700 + dvd * 1900, 0.06, 0.01);
+      panTo(L, pan);
+    }
+    if (stir > 0.01 || layers.stir) {
+      const L = noiseLayer('stir', { freq: 4200, q: 1.6, reverb: 0.5 });
+      glide(L.g.gain, stir < 0.03 ? 0 : Math.pow(stir, 1.4) * 0.06, stir > 0.03 ? 0.09 : 0.3, 0.001);
+      glide(L.f.frequency, 3000 + stir * 3800, 0.12, 0.01);
+      panTo(L, stirPan);
+    }
+    if (charge > 0.005 || chargeL) {
+      const C = ensureCharge();
+      glide(C.g.gain, charge < 0.01 ? 0 : Math.pow(charge, 1.5) * 0.07, charge > 0.01 ? 0.12 : 0.22, 0.001);
+      glide(C.o1.frequency, 55 + charge * 55, 0.1, 0.01);
+      glide(C.o2.frequency, 110 + charge * 110, 0.1, 0.01);
+      glide(C.lp.frequency, 180 + charge * 1300, 0.1, 0.01);
+    }
+  }
+
+  // the tape: wound (held until stopped) or scrubbed (fades out by itself when the hand stops)
+  let tapeHold = false;
+  let tapeIdle = 0;
+  let motor = null;
+  function setTape(level = 0, rate = 0.5) {
+    const L = noiseLayer('tape', { freq: 600, q: 3.2, dest: uiBus });
+    if (!motor) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = 70;
+      g.gain.value = 0;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 600;
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(uiBus);
+      o.start();
+      motor = { o, g };
+    }
+    const lvl = level < 0.02 ? 0 : level;
+    glide(L.g.gain, lvl * 0.06, lvl ? 0.05 : 0.14, 0.001);
+    glide(L.f.frequency, 380 + rate * 1700, 0.07, 0.01);
+    glide(motor.g.gain, lvl * 0.012, lvl ? 0.06 : 0.14, 0.001);
+    glide(motor.o.frequency, 55 + rate * 190, 0.07, 0.01);
+  }
+  function tapeScrub(speed01) {
+    if (tapeHold) return;
+    setTape(Math.min(1, speed01 * 1.2), Math.min(1, speed01));
+    clearTimeout(tapeIdle);
+    tapeIdle = setTimeout(() => !tapeHold && setTape(0, 0), 140);
+  }
+  function tapeWind(on, forward = true) {
+    tapeHold = on;
+    clearTimeout(tapeIdle);
+    if (on) setTape(0.85, forward ? 0.95 : 0.75);
+    else {
+      setTape(0, 0.3);
+      microTick(0.09, 420); // STOP clunk
+    }
+  }
+
   return {
     hover: () => {},
     toggle: (on) => microTick(0.075, on ? 1520 : 940),
-    barrel: () => microTick(0.055, 1100),
+    barrel: (pan) => microTick(0.055, 1100, pan),
     dvdAction,
     degauss,
-    teletext: (kind) => {
+    teletext: (kind, pan) => {
       if (kind === 'copy') {
-        microTick(0.08, 1600);
-        setTimeout(() => microTick(0.08, 2200), 75);
+        microTick(0.08, 1600, pan);
+        setTimeout(() => microTick(0.08, 2200, pan), 75);
       } else {
-        microTick(0.035, 1300);
+        microTick(0.035, 1300, pan);
       }
     },
     setMotion,
     setLaser,
+    setGestures,
+    tapeScrub,
+    tapeWind,
     stopMotion
   };
 }

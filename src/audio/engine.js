@@ -15,6 +15,7 @@ import { createRoomReverb } from './roomReverb';
 import { createMicroSynth } from './synth';
 import { createScrollDriver } from './scrollDriver';
 import { installUiSounds } from './uiSounds';
+import { spatialState } from './spatialBridge';
 
 const E = {
   ctx: null,
@@ -342,7 +343,8 @@ export function play(id, o = {}) {
   const rate = o.rate ?? 1;
   src.playbackRate.value = rate;
   const jit = o.jitter ?? 0;
-  src.detune.value = (o.detune || 0) + (jit ? (Math.random() * 2 - 1) * jit * 35 : 0);
+  // (vary: +-semitones of random pitch, so a sound heard often never repeats exactly)
+  src.detune.value = (o.detune || 0) + (jit ? (Math.random() * 2 - 1) * jit * 35 : 0) + (o.vary ? (Math.random() * 2 - 1) * o.vary * 100 : 0);
 
   const g = ctx.createGain();
   const level = (o.gain ?? 1) * (jit ? Math.pow(10, ((Math.random() * 2 - 1) * jit * 1.4) / 20) : 1);
@@ -455,7 +457,10 @@ function ensureBed(id) {
     const el = new Audio();
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
-    el.src = urlOf(id, meta.variants[0]);
+    // bed-merch (the box, then the TV room): the song last listened to in an album, if any
+    // (album previews are mastered ~8 dB hotter than the beds: trimmed to sit in the same place)
+    const pick = id === 'bed-merch' ? E.lastHeard : null;
+    el.src = pick ? pick.url : urlOf(id, meta.variants[0]);
     el.loop = true;
     const node = E.ctx.createMediaElementSource(el);
     const hp = E.ctx.createBiquadFilter();
@@ -481,7 +486,7 @@ function ensureBed(id) {
       panner.connect(rv);
       rv.connect(E.reverb.input);
     }
-    const b = { id, el, node, hp, lp, g, panner, rv, silentFor: 0, dead: false };
+    const b = { id, el, node, hp, lp, g, panner, rv, silentFor: 0, dead: false, srcKey: pick ? pick.key : 'default', trim: pick ? 0.4 : 1 };
     E.beds[id] = b;
     playMediaSafe(b);
     return b;
@@ -495,8 +500,15 @@ function setBedsState(targets, dt = 1 / 60) {
   const mult = E.track ? 0.0 : E.music ? 0.1 : 1.0;
   for (const id of Object.keys(targets)) {
     const cfg = targets[id];
-    const targetGain = (cfg?.gain ?? 0) * mult;
     let b = E.beds[id];
+    // a new song was picked since this bed was made: swap it while it is silent (never mid-play)
+    if (b && id === 'bed-merch' && b.srcKey !== (E.lastHeard?.key ?? 'default') && b.g.gain.value < 0.003) {
+      delete E.beds[id];
+      b.dead = true;
+      killMedia(b);
+      b = null;
+    }
+    const targetGain = (cfg?.gain ?? 0) * mult * (b?.trim ?? (id === 'bed-merch' && E.lastHeard ? 0.4 : 1));
     if (!b) {
       if (targetGain > 0.004) b = ensureBed(id);
       if (!b) continue;
@@ -628,6 +640,9 @@ function trackStop(tau = 0.22) {
   const tr = E.track;
   if (!tr) return;
   E.track = null;
+  // a song listened to for a while is remembered: it plays from the TV later (bed-merch: the box
+  // hears it through the screen, the room opens it up: the visitor's own pick, not the default)
+  if (tr.t0 != null && E.ctx.currentTime - tr.t0 >= 3) E.lastHeard = { key: tr.key, url: tr.url };
   tr.dead = true;
   fadingTracks.add(tr);
   const t = E.ctx.currentTime;
@@ -682,7 +697,7 @@ function trackPlay(albumId, trackIdx) {
         rvSend.connect(E.reverb.input);
       }
       g.gain.setTargetAtTime(0.82, E.ctx.currentTime, 0.2);
-      const rec = { key, el, node, g, rvSend, dead: false, timer: null };
+      const rec = { key, el, node, g, rvSend, dead: false, timer: null, t0: E.ctx.currentTime, url: el.src };
       E.track = rec;
       playMediaSafe(rec);
     } catch {
@@ -710,6 +725,7 @@ export function cue(type, d = {}) {
         gain: d.open ? 0.44 : 0.3,
         reverse: !d.open,
         rate: d.open ? 1.08 : 1.25,
+        vary: 0.6,
         max: 2
       });
       setFxEvent('menu', d.open);
@@ -725,6 +741,7 @@ export function cue(type, d = {}) {
         gain: d.open ? 0.32 : 0.22,
         reverse: !d.open,
         rate: d.open ? 1.22 : 1.35,
+        vary: 0.6,
         max: 2
       });
       setFxEvent('album', d.open);
@@ -748,18 +765,21 @@ export function cue(type, d = {}) {
       setFxEvent('seek', true);
       E.driver?.freeze(true);
       musicStop(0.16);
-      break;
-    case 'seek-rate':
+      E.synth.tapeWind?.(true, d.forward !== false); // the motor whirs for the whole wind
       break;
     case 'seek-end':
       setFxEvent('seek', false);
       E.driver?.freeze(false);
+      E.synth.tapeWind?.(false); // ...and STOP clunks
+      break;
+    case 'tape-scrub':
+      E.synth.tapeScrub?.(Math.min(1, Math.max(0, d.speed || 0)));
       break;
     case 'teletext':
-      E.synth.teletext(d.kind || 'hover');
+      E.synth.teletext(d.kind || 'hover', spatialState.pointerPan * 0.6);
       break;
     case 'barrel':
-      E.synth.barrel();
+      E.synth.barrel(spatialState.pointerPan * 0.6);
       break;
     case 'toggle':
       if (loaded.has('ui-click')) {
@@ -769,7 +789,7 @@ export function cue(type, d = {}) {
       }
       break;
     case 'dvd-action':
-      E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on));
+      E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on), spatialState.pointerPan * 0.6);
       break;
     case 'degauss':
       E.synth.degauss?.();
