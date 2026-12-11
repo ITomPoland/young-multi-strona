@@ -401,11 +401,11 @@ export default function WaveMenu({ isOpen, onClose }) {
           </div>
           <div className="wm-credits">
             <a href="https://yfl.pl" target="_blank" rel="noopener noreferrer" className="wm-credit-link">
-              YFL.PL ↗
+              YFL.PL ↗︎
             </a>
             <span className="wm-credit-sep" aria-hidden="true">·</span>
             <a href="https://www.instagram.com/itom.dev/" target="_blank" rel="noopener noreferrer" className="wm-credit-link">
-              SITE BY ITOM ↗
+              SITE BY ITOM ↗︎
             </a>
           </div>
         </div>

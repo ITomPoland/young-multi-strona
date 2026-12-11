@@ -399,7 +399,7 @@ export default function AlbumScene({ album, tint, storyState, onClose }) {
             className="album-scene-listen"
           >
             {album.upcoming ? t.albums.preorderAlbum : t.albums.listenAlbum}
-            <span aria-hidden="true"> ↗</span>
+            <span aria-hidden="true"> ↗︎</span>
           </a>
         )}
       </div>

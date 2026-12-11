@@ -128,6 +128,9 @@
 }
 
 html {
+  /* arrows / play marks (↗ ▶ ◀) stay text glyphs: iOS draws them as colour emoji otherwise
+     (each one also carries U+FE0E, the text-presentation selector, for browsers without this) */
+  font-variant-emoji: text;
   /* (no scroll-behavior: smooth: the menu jumps to a chapter instantly) */
 
   /* Fluid base size: 16px up to ~1440px wide, then grows gently for big

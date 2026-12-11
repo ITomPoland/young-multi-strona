@@ -214,7 +214,7 @@ const StorySection = React.forwardRef(function StorySection({ storyVh }, ref) {
                   {LATEST_RELEASE.platforms.map((p) => (
                     <a key={p.id} href={p.url} target="_blank" rel="noopener noreferrer" className="story-stream" data-px="">
                       <span>{p.id === 'smartlink' ? t.single.allPlatforms : p.name}</span>
-                      <span className="story-stream-arrow" aria-hidden="true">↗</span>
+                      <span className="story-stream-arrow" aria-hidden="true">↗︎</span>
                     </a>
                   ))}
                 </nav>

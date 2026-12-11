@@ -8,7 +8,7 @@
   <!-- Primary Meta Tags -->
   <title>Young Multi – fanowski koncept strony | Lost Media, muzyka, merch</title>
   <meta name="description"
-    content="Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA (premiera 11.12.2026), singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu." />
+    content="Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA już jest, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="itom.dev" />
   <meta name="theme-color" content="#111111" />
@@ -45,7 +45,7 @@
   <meta property="og:url" content="https://youngmulti.itomdev.com/pl" />
   <meta property="og:title" content="Young Multi – fanowski koncept strony" />
   <meta property="og:description"
-    content="Nowy album LOST MEDIA (premiera 11.12.2026), singiel „CHROME BABY”, dyskografia, merch YFL i kontakt. Interaktywna podróż przez świat Young Multi." />
+    content="Nowy album LOST MEDIA już jest, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt. Interaktywna podróż przez świat Young Multi." />
   <meta property="og:image" content="https://youngmulti.itomdev.com/og-image.jpg" />
   <meta property="og:image:type" content="image/jpeg" />
   <meta property="og:image:width" content="1200" />
@@ -59,7 +59,7 @@
   <meta name="twitter:site" content="@young_multi" />
   <meta name="twitter:title" content="Young Multi – fanowski koncept strony" />
   <meta name="twitter:description"
-    content="Nowy album LOST MEDIA (premiera 11.12.2026), singiel „CHROME BABY”, dyskografia, merch YFL i kontakt." />
+    content="Nowy album LOST MEDIA już jest, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt." />
   <meta name="twitter:image" content="https://youngmulti.itomdev.com/og-image.jpg" />
   <meta name="twitter:image:alt" content="Young Multi w kafelkowym pokoju, napis YOUNG MULTI – fanowski koncept, Lost Media 2026" />
 
@@ -84,7 +84,7 @@
         "@id": "https://youngmulti.itomdev.com/#webpage",
         "url": "https://youngmulti.itomdev.com/",
         "name": "Young Multi – fanowski koncept strony | Lost Media, muzyka, merch",
-        "description": "Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA (premiera 11.12.2026), singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu.",
+        "description": "Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA już jest, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu.",
         "inLanguage": "pl-PL",
         "isPartOf": { "@id": "https://youngmulti.itomdev.com/#website" },
         "mainEntity": { "@id": "https://youngmulti.itomdev.com/#young-multi" },
@@ -208,7 +208,11 @@
         "albumReleaseType": "https://schema.org/AlbumRelease",
         "byArtist": { "@id": "https://youngmulti.itomdev.com/#young-multi" },
         "recordLabel": { "@id": "https://youngmulti.itomdev.com/#yfl" },
-        "sameAs": ["https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2"]
+        "numTracks": 20,
+        "sameAs": [
+          "https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2",
+          "https://music.apple.com/pl/album/lost-media/6845812459"
+        ]
       },
       {
         "@type": "MusicRecording",
@@ -277,14 +281,14 @@
   <div id="boot" aria-hidden="true">
     <canvas></canvas>
     <div class="boot-osd">
-      <span class="boot-mode">◀◀ REW</span>
+      <span class="boot-mode">◀︎◀︎ REW</span>
       <span class="boot-read">
         <span class="boot-label">LOST MEDIA · YFL</span>
         <span class="boot-counter">0:32:20</span>
       </span>
       <div class="boot-gate" role="group">
-        <button type="button" class="boot-opt" data-sound="1">&#9654;<span>Z dźwiękiem</span></button>
-        <button type="button" class="boot-opt" data-sound="0">&#9654;<span>Bez dźwięku</span></button>
+        <button type="button" class="boot-opt" data-sound="1">&#9654;&#xFE0E;<span>Z dźwiękiem</span></button>
+        <button type="button" class="boot-opt" data-sound="0">&#9654;&#xFE0E;<span>Bez dźwięku</span></button>
       </div>
     </div>
   </div>
@@ -525,7 +529,7 @@
       gate.style.translate = '0 ' + (box.bottom - baselineY(opts[1])) + 'px';
       for (var i = 0; i < 2; i++) {
         var pad = parseFloat(getComputedStyle(opts[i]).paddingLeft) + parseFloat(getComputedStyle(opts[i]).marginLeft);
-        opts[i].style.translate = (inkLeft(opts[i], '\u25B6') - pad) + 'px 0';
+        opts[i].style.translate = (inkLeft(opts[i], '\u25B6\uFE0E') - pad) + 'px 0';
       }
     }
     // shown once the fonts are in and the app has measured the real grid (or after a while)
@@ -650,7 +654,7 @@
           var other = btn === opts[0] ? opts[1] : opts[0];
           dither(other, true, 220, 0);
           btn.classList.add('is-picked');
-          modeEl.textContent = '\u25B6 PLAY';
+          modeEl.textContent = '\u25B6\uFE0E PLAY';
           modeEl.style.translate = inkLeft(modeEl, modeEl.textContent) + 'px ' + modeEl.style.translate.split(' ')[1];
           // the VCR confirms: the pick blinks twice, then the tape runs
           var n = 0;
@@ -683,8 +687,9 @@
         <section>
           <h2>Nowa muzyka</h2>
           <p>Singiel <a href="https://www.youtube.com/watch?v=PLMzHlRSbGw">„CHROME BABY” (Young Multi x F1LTHY)</a> już jest,
-            produkcja: F1LTHY i Ben Lidsky. Album <strong>LOST MEDIA</strong> – premiera 11.12.2026 nakładem Young Family Label,
-            <a href="https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2">na Spotify</a>.
+            produkcja: F1LTHY i Ben Lidsky. Album <strong>LOST MEDIA</strong> już jest (11.12.2026, Young Family Label):
+            <a href="https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2">Spotify</a>,
+            <a href="https://music.apple.com/pl/album/lost-media/6845812459">Apple Music</a>.
             <a href="https://yfl.lnk.to/CHROMEBABY">Słuchaj singla na Spotify, Apple Music, Tidal i YouTube Music</a>.</p>
         </section>
         <section>
@@ -701,7 +706,7 @@
             <li><strong>Trapstar</strong> (2018) – znowu szczyt OLiS, Platyna. Gościnnie Peja, Bedoes, Żabson.</li>
             <li><strong>Trap After Death</strong> (2019) – całość wyprodukował Fast Life Sharky.</li>
             <li><strong>Toxic</strong> (2021) – powrót w stylu rage. Platyna.</li>
-            <li><strong>Lost Media</strong> (11.12.2026) – nowy album, 20 utworów. Single: „Red Alabaster (Intro)”, „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „AK47”, „Gdzie mój dom?”.</li>
+            <li><strong>Lost Media</strong> (2026) – nowy album, 20 utworów, od „Red Alabaster (Intro)” po „2015 (Outro)”. Single: „Power Up”, „CHROME BABY”, „Za każdym ra2em”, „Młody Manson”, „AK47”, „Gdzie mój dom?”.</li>
           </ul>
         </section>
         <section>

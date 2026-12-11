@@ -1,6 +1,6 @@
 // THE TAPE WINDS (lib/tapeSeek): a long jump along the story is a VCR searching. Tracking noise
 // tears in across the picture band by band (the site's dither: big pixels, the hero's three
-// tones), the on-screen display shows ▶▶ / ◀◀ and the tape counter running to the chapter;
+// tones), the on-screen display shows ▶︎▶︎ / ◀︎◀︎ and the tape counter running to the chapter;
 // under full cover the page jumps, waits until the new place renders steadily, and the noise
 // tears off it again. One low-res canvas (one pixel per dither cell) + three lines of DOM.
 import { useEffect, useRef, useState } from 'react';
@@ -46,7 +46,7 @@ export default function TapeSeek() {
           cur.from = cur.to;
           cur.to = to;
           cur.forward = to > cur.from;
-          if (modeRef.current) modeRef.current.textContent = cur.forward ? '▶▶ FF' : '◀◀ REW';
+          if (modeRef.current) modeRef.current.textContent = cur.forward ? '▶︎▶︎ FF' : '◀︎◀︎ REW';
           if (labelRef.current) labelRef.current.textContent = label || '';
           if (cur.phase === 'hold') {
             jumpTo(storyVhToScroll(to));
@@ -71,7 +71,7 @@ export default function TapeSeek() {
       holdSteady: 0
     };
     activeRef.current = runState;
-    modeRef.current.textContent = runState.forward ? '▶▶ FF' : '◀◀ REW';
+    modeRef.current.textContent = runState.forward ? '▶︎▶︎ FF' : '◀︎◀︎ REW';
     if (labelRef.current) labelRef.current.textContent = job.label || '';
     counterRef.current.textContent = timecode(runState.from);
 

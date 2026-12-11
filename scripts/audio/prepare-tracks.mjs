@@ -45,7 +45,8 @@ const COLLECTIONS = {
     6836876495, // Za każdym ra2em (feat. Jula)
     1724756553, // Młody Manson (feat. Szpaku, Lucassi)
     1769355593, // AK47
-    1845163826  // Gdzie mój dom?
+    1845163826, // Gdzie mój dom?
+    6845812459 //  the album itself (out 11.12.2026): last, so the tracks above keep their single previews
   ]
 };
 
@@ -76,25 +77,25 @@ const ALBUM_TRACKS = {
   ],
   'lost-media': [
     'Red Alabaster (Intro)',
-    null,
-    null,
-    null,
-    null,
+    'H0rcruX',
+    'shadow!',
+    'Baldwin (ja wiem)',
+    '10B',
     'Power Up',
     'CHROME BABY',
-    null,
-    null,
-    null,
+    'Lost Media (Interlude)',
+    'Kolejny upadek',
+    'Gourmet',
     'Za każdym ra2em (feat. Jula)',
     'Młody Manson (feat. Szpaku, Lucassi)',
-    null,
+    'pokaż prawdę mi',
     'AK47',
-    null,
-    null,
-    null,
-    null,
+    'JB',
+    'Ibuprom albo kush',
+    'nostalgia c0re </3',
+    'designer s€x',
     'Gdzie mój dom?',
-    null
+    '2015 (Outro)'
   ]
 };
 

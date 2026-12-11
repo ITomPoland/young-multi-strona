@@ -639,7 +639,7 @@ export default function NotFound() {
           <h1 className="nf-fallback-title">404</h1>
           <p className="nf-fallback-msg">{t.notFound.message}</p>
           <a href={homeHref} className="nf-fallback-cta">
-            {t.notFound.cta} ↗
+            {t.notFound.cta} ↗︎
           </a>
         </div>
       )}

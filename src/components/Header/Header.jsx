@@ -60,7 +60,7 @@ function Header({ onMenuClick, isMenuOpen, onCloseClick }) {
           aria-label={t.header.shopAria}
         >
           <span>{t.header.shopLabel}</span>
-          <span className="header-shop-arrow" aria-hidden="true">↗</span>
+          <span className="header-shop-arrow" aria-hidden="true">↗︎</span>
         </a>
 
         <SoundToggle ref={soundRef} label={t.header.soundLabel} />

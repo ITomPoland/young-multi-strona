@@ -80,7 +80,7 @@ export const TRANSLATIONS = {
       tracksCount: (count) => `${count} UTWORÓW`,
       listenAlbum: 'Posłuchaj na Spotify',
       preorderAlbum: 'Zamów w przedsprzedaży',
-      listenCue: 'POSŁUCHAJ ↗',
+      listenCue: 'POSŁUCHAJ ↗︎',
       hiddenTrackSr: 'Utwór jeszcze nieodsłonięty',
       hint: 'SCROLL ↕ · ESC',
       notes: {
@@ -256,7 +256,7 @@ export const TRANSLATIONS = {
       tracksCount: (count) => `${count} TRACKS`,
       listenAlbum: 'Listen on Spotify',
       preorderAlbum: 'Pre-order CD',
-      listenCue: 'LISTEN ↗',
+      listenCue: 'LISTEN ↗︎',
       hiddenTrackSr: 'Track not yet revealed',
       hint: 'SCROLL ↕ · ESC',
       notes: {

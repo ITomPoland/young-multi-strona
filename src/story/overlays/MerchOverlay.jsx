@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValueEvent, useTransform } from 'framer-motion';
 import { MERCH, ECHO } from '../story.config';
 import { LOST_MEDIA_PRODUCT } from '../../data/merch';
+import { LOST_MEDIA_OUT } from '../../data/lostMedia';
 import { useTapeReveal } from './scrubText';
 import { Tape } from './TextMask';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -121,7 +122,7 @@ export default function MerchOverlay({ storyVh, state }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              {t.merch.limited} <span aria-hidden="true">↗</span>
+              {t.merch.limited} <span aria-hidden="true">↗︎</span>
             </motion.a>
           </Tape>
         </div>
@@ -136,8 +137,12 @@ export default function MerchOverlay({ storyVh, state }) {
 
         <div className="story-sr-only">
           {lang === 'eng'
-            ? 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Revealed singles include Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 and Power Up. Release date 11.12.2026.'
-            : 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Ujawnione single: Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 i Power Up. Premiera 11.12.2026.'}
+            ? LOST_MEDIA_OUT
+              ? 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Out now (11.12.2026): from Red Alabaster (Intro) to 2015 (Outro), with CHROME BABY, Za każdym ra2em (feat. Jula), AK47 and Gdzie mój dom?.'
+              : 'LOST MEDIA physical edition (20-track CD + booklet, Memory Therapy Centre). Revealed singles include Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 and Power Up. Release date 11.12.2026.'
+            : LOST_MEDIA_OUT
+              ? 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Już jest (11.12.2026): od Red Alabaster (Intro) po 2015 (Outro), z CHROME BABY, Za każdym ra2em (feat. Jula), AK47 i Gdzie mój dom?.'
+              : 'Wydanie fizyczne LOST MEDIA (płyta CD 20 utworów + książeczka, Centrum Terapii Pamięci). Ujawnione single: Red Alabaster (Intro), Za każdym ra2em (feat. Jula), Gdzie mój dom?, AK47 i Power Up. Premiera 11.12.2026.'}
         </div>
 
         <div className="merch-buy">
@@ -152,7 +157,7 @@ export default function MerchOverlay({ storyVh, state }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              {t.merch.order} <span aria-hidden="true">↗</span>
+              {t.merch.order} <span aria-hidden="true">↗︎</span>
             </motion.a>
           </Tape>
         </div>

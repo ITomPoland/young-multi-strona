@@ -428,7 +428,7 @@ export default function AlbumsOverlay({ storyVh, state }) {
                 onClick={(e) => openAlbum(detailRef.current, e)}
               >
                 {ALBUMS[detailIdx].upcoming ? t.albums.playTape : t.albums.tracklist}
-                <span aria-hidden="true"> ↗</span>
+                <span aria-hidden="true"> ↗︎</span>
               </button>
             </motion.div>
           </div>

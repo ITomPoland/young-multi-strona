@@ -94,7 +94,7 @@ export default function TapeIndex({ shown, onPick, onClose, returnFocus }) {
         </nav>
         <div className="ttx-fastext">
           <button type="button" className="ttx-key ttx-key--red" onClick={() => onPick(0)}>
-            ◀◀ {rail.indexStart}
+            ◀︎◀︎ {rail.indexStart}
           </button>
           <button type="button" className="ttx-key ttx-key--cyan" onClick={onClose}>
             {rail.close}

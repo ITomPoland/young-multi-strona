@@ -53,12 +53,12 @@ const ENG_META = {
   title: 'Young Multi – Fan-made Concept Site | Lost Media, Music, Merch',
   notFoundTitle: '404 – Page Not Found | Young Multi',
   description:
-    'Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. New album LOST MEDIA (out 11.12.2026), single "CHROME BABY", discography, YFL merch & booking.',
+    'Fan-made concept site for Polish rapper Young Multi (Michał Rychlik), unofficial project. New album LOST MEDIA out now, single "CHROME BABY", discography, YFL merch & booking.',
   ogTitle: 'Young Multi – Fan-made Concept Site',
   ogDesc:
-    'New album LOST MEDIA (out 11.12.2026), single "CHROME BABY", discography, YFL merch & booking. An interactive journey through Young Multi’s world.',
+    'New album LOST MEDIA out now, single "CHROME BABY", discography, YFL merch & booking. An interactive journey through Young Multi’s world.',
   ogAlt: 'Young Multi in a tiled room, YOUNG MULTI title – fan-made concept, Lost Media 2026',
-  twDesc: 'New album LOST MEDIA (out 11.12.2026), single "CHROME BABY", discography, YFL merch & booking.',
+  twDesc: 'New album LOST MEDIA out now, single "CHROME BABY", discography, YFL merch & booking.',
   fallbackHtml: `<header>
         <h1>Young Multi – Fan-made Concept Site</h1>
         <p>Michał Rychlik, Polish rapper from Głubczyce. Young Family Label (YFL).</p>
@@ -67,8 +67,9 @@ const ENG_META = {
         <section>
           <h2>New Music</h2>
           <p>Single <a href="https://www.youtube.com/watch?v=PLMzHlRSbGw">"CHROME BABY" (Young Multi x F1LTHY)</a> is out now,
-            produced by F1LTHY &amp; Ben Lidsky. Album <strong>LOST MEDIA</strong> – release 11.12.2026 via Young Family Label,
-            <a href="https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2">on Spotify</a>.
+            produced by F1LTHY &amp; Ben Lidsky. Album <strong>LOST MEDIA</strong> is out now (11.12.2026, Young Family Label):
+            <a href="https://open.spotify.com/album/75RssKh5YwmTkNsgpnqZb2">Spotify</a>,
+            <a href="https://music.apple.com/pl/album/lost-media/6845812459">Apple Music</a>.
             <a href="https://open.spotify.com/album/7s0R5yuUCidy7Ak63lZviD">Listen to the single on Spotify</a> or
             <a href="https://yfl.lnk.to/CHROMEBABY">all platforms</a>.</p>
         </section>
@@ -176,7 +177,7 @@ function rewriteHtml(resp, { lang, is404, origin }) {
             .replaceAll('Young Multi – fanowski koncept strony | Lost Media, muzyka, merch', ENG_META.title)
             .replaceAll('Young Multi – fanowski koncept strony', ENG_META.ogTitle)
             .replaceAll(
-              'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA (premiera 11.12.2026), singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu.',
+              'Fanowski koncept strony Young Multi (Michał Rychlik), projekt nieoficjalny. Nowy album LOST MEDIA już jest, singiel „CHROME BABY”, dyskografia, merch YFL i kontakt do bookingu.',
               ENG_META.description
             )
             .replaceAll(
