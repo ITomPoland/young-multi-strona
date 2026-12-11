@@ -42,29 +42,41 @@ const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7).split(',
 //  kbps:  Opus bitrate (AAC gets ~1.6x)
 //  ph:    placeholder recipe (ffmpeg lavfi) when there is no source yet
 // ---------------------------------------------------------------------
-const SFX = { kind: 'shot', lufs: -19, mono: false, kbps: 64 };
-const SFX_M = { kind: 'shot', lufs: -19, mono: true, kbps: 48 }; // mono: crisp HRTF 3D point sources
-const SUB = { kind: 'shot', lufs: -22, mono: false, kbps: 80, sub: true }; // sub-bass: minimal limiter drive
-const UI = { kind: 'shot', lufs: -24, mono: true, kbps: 40 };
+const SFX = { kind: 'shot', lufs: -19, maxTp: -6, mono: false, kbps: 64 };
+const SFX_M = { kind: 'shot', lufs: -21, maxTp: -8, mono: true, kbps: 48 }; // mono: crisp HRTF 3D point sources
+const SUB = { kind: 'shot', lufs: -22, maxTp: -6, mono: false, kbps: 80, sub: true }; // sub-bass: minimal limiter drive
+const UI = { kind: 'shot', lufs: -24, maxTp: -12, mono: true, kbps: 40 }; // SOTY headroom: never slams -1 dBTP!
+const UI_HOVER = { kind: 'shot', lufs: -30, maxTp: -18, mono: true, kbps: 40 }; // Lusion/Igloo whisper hover
+const LOOP_TEX = { kind: 'loop', lufs: -29, maxTp: -12, mono: true, xf: 0.45, kbps: 56 }; // Igloo velocity-driven mono loop
+const ROOM_LOOP = { kind: 'loop', lufs: -31, maxTp: -15, mono: true, xf: 1.2, kbps: 48 }; // Igloo -32 LUFS room-tone
 
 const SPEC = {
   // Boot sound gate ("Z dźwiękiem" — the only file loaded in index.html)
-  'gate-insert': { ...SFX_M, lufs: -20, kbps: 44 },
-  // Minimal tactile UI click (also pitched for DŹWIĘK toggle)
+  'gate-insert': { ...SFX_M, lufs: -20, maxTp: -6, kbps: 44 },
+  // Minimal tactile UI clicks, whisper hovers & precision switch toggle
   'ui-click': UI,
+  'ui-hover': UI_HOVER,
+  'ui-toggle': { ...UI, lufs: -25, maxTp: -13 },
   // S2-S3: Tiled room — wall charge riser, wall burst impact, bullet-time sub-drop
   'charge-riser': { ...SUB, lufs: -21 },
   'wall-burst': SUB,
   'bullet-time': { ...SUB, lufs: -24 },
   // S4 & Menu: dark low-pass cinematic sub-whoosh
   'deep-whoosh': { ...SUB, lufs: -22, kbps: 64 },
-  // S5: Dark album tower — album reveal
-  'panel-lock': { ...SFX_M, lufs: -21 },
-  // S8: CRT room — authentic 1990s CRT channel static zap + degauss thump
-  'channel-switch': { ...SFX_M, lufs: -20 }
+  // S5: Dark album tower — dark focus lock reveal & cavernous room-tone loop
+  'album-reveal': { ...SFX_M, lufs: -20, maxTp: -5.5, kbps: 56 },
+  'tower-sub-loop': ROOM_LOOP,
+  // S5->S6->S7->S8: A24/Igloo architectural glass & pressure-shift world transitions
+  'glass-pass': { ...SUB, lufs: -21, maxTp: -6, kbps: 80 },
+  // S6: Clinic interactive crystalline particle texture (Igloo velocity-driven loop)
+  'particles-loop': LOOP_TEX,
+  // S8: CRT room — authentic 1990s Sony Trinitron channel static zap + thump
+  'channel-switch': { ...SFX_M, lufs: -19, maxTp: -5 }
 };
-const TRACK = { kind: 'track', lufs: -16, mono: false, kbps: 96, len: 24 };
-const BED_TRACK = { kind: 'track', lufs: -22, mono: false, kbps: 96, len: 60, loop: true };
+// Snippets & room beds: equal-power crossfaded seamless loops (ZERO fade-to-silence dips!)
+// Beds are decoded as Web Audio AudioBuffers (`stream: false`) for sample-accurate 0 ms infinite looping!
+const TRACK = { kind: 'track', lufs: -16, mono: false, kbps: 96, len: 24, xf: 1.2 };
+const BED_TRACK = { kind: 'bed', lufs: -18, maxTp: -4, mono: false, kbps: 96, len: 60, xf: 2.0, loop: true };
 
 const EXT = /\.(wav|mp3|flac|ogg|m4a|aiff?|webm)$/i;
 
@@ -234,17 +246,28 @@ function processOne(name, spec, sources, isPlaceholder) {
     }
     let chans = decode(file, spec.mono ? 1 : 2);
     let start = 0;
-    if (spec.kind === 'track') {
-      // <name>@<seconds>.wav picks the start; `len` seconds with 0.5 s fades
+    if (spec.kind === 'bed') {
+      // Trim dead leading/trailing silence (e.g. bed-hero's 2.4s silent tail) so crossfade blends real audio!
+      const n0 = chans[0].length;
+      const th = dbToLin(-46);
+      const loud = (i) => chans.some((c) => Math.abs(c[i]) > th);
+      let a = 0;
+      while (a < n0 && !loud(a)) a++;
+      let b = n0 - 1;
+      while (b > a && !loud(b)) b--;
+      // Stay slightly inside the active body so existing micro-ramps never create an audible dip
+      a = Math.min(b, a + Math.round(SR * 0.08));
+      b = Math.max(a + Math.round(SR * 2), b - Math.round(SR * 0.12));
+      const maxLen = Math.round((spec.len || 60) * SR);
+      chans = chans.map((c) => c.slice(a, Math.min(b, a + maxLen)));
+      chans = makeLoop(chans, spec.xf ?? 2.0);
+    } else if (spec.kind === 'track') {
+      // <name>@<seconds>.wav picks the start; seamless equal-power loop (no fade-to-silence dip!)
       const at = parseFloat((file.match(/@([\d.]+)\./) || [])[1]) || 0;
       start = Math.round(at * SR);
       const len = Math.round((spec.len || 20) * SR);
       chans = chans.map((c) => c.slice(start, start + len));
-      const f = Math.round(0.5 * SR);
-      for (const c of chans) for (let i = 0; i < f && i < c.length; i++) {
-        c[i] *= i / f;
-        c[c.length - 1 - i] *= i / f;
-      }
+      chans = makeLoop(chans, spec.xf ?? 1.2);
     } else if (spec.kind === 'loop') {
       chans = makeLoop(chans, spec.xf ?? 1);
     } else {
@@ -254,9 +277,11 @@ function processOne(name, spec, sources, isPlaceholder) {
     writeWav(tmp, chans);
     const { I, TP } = measure(tmp);
     let gain = spec.lufs - I;
-    // Keep pure sub-bass impacts round and un-clipped; allow gentle peak control on crisp transients
-    const maxDrive = spec.sub ? 1.5 : 3.5;
-    gain = Math.min(gain, -1.5 - TP + maxDrive);
+    // SOTY headroom cap: short transients (<400ms) fool EBU R128 gating and would slam -1 dBTP
+    // without an explicit maxTp ceiling (measured from Igloo Inc & Lusion v3: -12..-18 dBTP for UI)
+    const tpCap = spec.maxTp ?? -1.5;
+    const maxDrive = spec.maxTp != null ? 0 : spec.sub ? 1.5 : 3.5;
+    gain = Math.min(gain, tpCap - TP + maxDrive);
     const bytes = encode(tmp, base, spec, gain);
     const dur = chans[0].length / SR;
     info[variant] = { mtime, dur: +dur.toFixed(4), bytes, lufsIn: +I.toFixed(1), gain: +gain.toFixed(1) };
@@ -267,7 +292,7 @@ function processOne(name, spec, sources, isPlaceholder) {
   const entry = {
     variants,
     dur: first?.dur ?? 0,
-    loop: spec.kind === 'loop' ? [0, first?.dur ?? 0] : null,
+    loop: spec.kind === 'loop' || spec.kind === 'bed' ? [0, first?.dur ?? 0] : null,
     mono: !!spec.mono,
     stream: spec.kind === 'track',
     placeholder: !!isPlaceholder,

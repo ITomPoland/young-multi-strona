@@ -64,7 +64,7 @@ const VISOR_POINTS = 10000;
 const SIM_SIZE_DESKTOP = 480; // 230,400 on a discrete GPU
 const SIM_SIZE_INTEGRATED = 352; // 123,904 on an integrated one (Intel UHD / Iris, AMD APU)
 const SIM_SIZE_MOBILE = 288; // 82,944 on touch / mobile
-const DOT_PX = { [SIM_SIZE_DESKTOP]: 3.0, [SIM_SIZE_INTEGRATED]: 3.4, [SIM_SIZE_MOBILE]: 3.8 };
+const DOT_PX = { [SIM_SIZE_DESKTOP]: 4.1, [SIM_SIZE_INTEGRATED]: 4.7, [SIM_SIZE_MOBILE]: 5.3 };
 
 // ---------------- shaders ----------------
 const HEAD_VERT = /* glsl */ `
@@ -393,33 +393,32 @@ const DOTS_VERT = /* glsl */ `
   uniform float uAudio; // 0..1 smoothed audio breath (subtle cinematic dot density/glow pulse)
   varying vec3 vCol;
   varying float vA;
-  varying float vBokeh;
+  varying float vMacroLight;
   varying float vEnergy;
 
   vec3 shapeCol(float i, vec3 headCol, float rnd, float padFeat, vec4 d2, float boxEdge) {
     if (i < 0.5) return headCol;
     float tone = 0.58 + 0.68 * fract(rnd * 17.0);
     if (i < 1.5) {
-      // the pad: the real model's colours (w: grey plastic = its brightness, 2 + brightness =
-      // the red buttons), a little cooler and dimmer than the texture so it sits in the room
-      float t2 = 0.82 + 0.3 * fract(rnd * 17.0);
-      if (padFeat > 1.5) return vec3(0.92, 0.26, 0.22) * (0.42 + 0.7 * (padFeat - 2.0)) * t2;
-      return vec3(0.84, 0.92, 0.97) * (0.08 + 0.72 * padFeat) * t2;
+      // the pad: dark moody studio lighting (sits inside the Clinic capsule instead of glowing white)
+      float t2 = 0.80 + 0.28 * fract(rnd * 17.0);
+      if (padFeat > 1.5) return vec3(0.86, 0.24, 0.20) * (0.36 + 0.58 * (padFeat - 2.0)) * t2;
+      return vec3(0.56, 0.68, 0.74) * (0.08 + 0.56 * padFeat) * t2;
     }
     if (i < 2.5) {
       float r = d2.w;
       // grooves catch the overhead light in a clean specular band while the disc spins
       float sheen = pow(abs(cos(atan(d2.y, d2.x) + uSpin - 0.8)), 14.0);
       // the vinyl: dark teal grooves, a cool sheen; the label is the Nowa Fala cover
-      // (the dither's mid teal: darker than that and the disc vanishes into the dark room)
-      vec3 grooves = vec3(0.13, 0.2, 0.23) * tone + vec3(0.55, 0.8, 0.88) * sheen * 0.8;
+      vec3 grooves = vec3(0.10, 0.17, 0.20) * tone + vec3(0.46, 0.72, 0.80) * sheen * 0.72;
       vec3 label = uHasLabel > 0.5
-        ? texture2D(tLabel, clamp(d2.xy / 0.0964 + 0.5, 0.0, 1.0)).rgb * (0.95 + 0.2 * fract(rnd * 11.0))
-        : uLabelCol * (0.78 + 0.48 * fract(rnd * 11.0));
+        ? texture2D(tLabel, clamp(d2.xy / 0.0964 + 0.5, 0.0, 1.0)).rgb * (0.78 + 0.18 * fract(rnd * 11.0))
+        : uLabelCol * (0.65 + 0.38 * fract(rnd * 11.0));
       return r < 0.0482 ? label : grooves;
     }
     if (i < 3.5) {
-      return vec3(0.78, 0.86, 0.9) * (0.7 + 0.3 * fract(rnd * 17.0)); // (the palette's light, not white)
+      // YFL logo: brushed dark architectural steel-teal (matches Clinic ribs & glass, never chalky white!)
+      return vec3(0.38, 0.50, 0.56) * (0.68 + 0.36 * fract(rnd * 17.0));
     }
     // S7 LOST MEDIA Collector's Box: obsidian archival body + crisp luminous edges/frame
     vec3 boxBody = vec3(0.18, 0.24, 0.28) * tone;
@@ -468,70 +467,103 @@ const DOTS_VERT = /* glsl */ `
     float backVis = mix(smoothstep(-0.18, 0.22, facing), 1.0, max(shapeK, fly));
     shown *= backVis;
 
-    // Optical depth-of-field bokeh relative to the centre of the face / active shape
-    vec4 focusMv = viewMatrix * modelMatrix * vec4(uShapeC, 1.0);
-    float depthOff = abs(-mv.z - (-focusMv.z));
-    float bokeh = smoothstep(0.085, 0.34, depthOff);
+    // Igloo Inc sculptural micro-sphere sizing: crisp uniform physical beads (no messy blurry bokeh blobs!),
+    // with true perspective scaling and a subtle kinetic breath when stirred or morphing.
+    float audioBreath = 1.0 + uAudio * (0.06 + 0.05 * sin(hp.y * 18.0 + uTime * 2.4));
+    float sizeScale = (0.86 + 0.28 * rnd) * (1.0 + energy * 0.14 + fly * 0.08) * audioBreath;
+    gl_PointSize = clamp(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 1.6 * uDpr, 28.0 * uDpr) * step(0.05, shown);
 
-    float shimmer = 0.92 + 0.08 * sin(uTime * 3.8 + rnd * 62.8318);
-    float audioBreath = 1.0 + uAudio * (0.14 + 0.12 * sin(hp.y * 18.0 + uTime * 2.4));
-    float sizeScale = (0.68 + 0.64 * rnd) * (1.0 + bokeh * 1.15 + energy * 0.35 + fly * 0.2) * shimmer * audioBreath;
-    // (a floor: from the wide shot's 4 m the dots fall under a pixel and the logo turns to noise)
-    gl_PointSize = clamp(uPx * uDpr * sizeScale * (0.95 / max(-mv.z, 0.05)), 1.35 * uDpr, 52.0) * step(0.005, shown);
-
-    // Portrait & material lighting
-    float key = max(dot(nW, normalize(vec3(-0.55, 0.55, 0.65))), 0.0);
+    // Macro-shape wrap-diffuse + bounce lighting (exact Igloo wrap=0.25, bounce=0.10 formula!)
+    vec3 lightDir = normalize(vec3(-0.55, 0.65, 0.52));
+    float dp = dot(nW, lightDir);
+    float wrapDiff = max(0.0, (dp + 0.25) / 1.25) + max(0.0, -dp) * 0.12;
+    float key = max(dp, 0.0);
     float rim = pow(1.0 - max(facing, 0.0), 2.5);
-    vec3 teal = vec3(0.15, 0.26, 0.31) * (0.34 + 0.92 * key) + vec3(0.76, 0.84, 0.88) * key * key * 0.35 + uRim * rim * 0.72;
+    vec3 teal = vec3(0.14, 0.24, 0.29) * (0.36 + 0.88 * wrapDiff) + vec3(0.76, 0.86, 0.92) * key * key * 0.30 + uRim * rim * 0.68;
 
     vec2 puv = photoUv(hp);
     float pw = photoW(hn, puv);
     vec3 photo = texture2D(tPhoto, clamp(puv, 0.0, 1.0)).rgb;
-    vec3 skinCol = mix(teal, photo * 2.95 + vec3(0.025, 0.04, 0.048) + uRim * rim * 0.48, pw);
+    vec3 skinCol = mix(teal, photo * 2.85 + vec3(0.02, 0.036, 0.046) + uRim * rim * 0.42, pw);
     skinCol = max(skinCol, teal * 0.48);
 
-    // Balenciaga shield visor reads as dark sculpted glass with cool specular edge
-    vec3 visorCol = vec3(0.035, 0.05, 0.062) + vec3(0.78, 0.90, 0.96) * pow(key, 5.0) * 0.72 + uRim * rim * 0.95;
-    visorCol = mix(visorCol, photo * 1.45 + uRim * rim * 0.55, pw * 0.42);
+    // Balenciaga shield visor reads as dark sculpted obsidian glass with crisp highlight edge
+    vec3 visorCol = vec3(0.032, 0.048, 0.062) + vec3(0.80, 0.92, 0.98) * pow(key, 5.0) * 0.72 + uRim * rim * 0.92;
+    visorCol = mix(visorCol, photo * 1.4 + uRim * rim * 0.52, pw * 0.40);
     vec3 headCol = mix(skinCol, visorCol, isVisor) * spotK(hp);
 
     vCol = mix(shapeCol(seg, headCol, rnd, d1.w, d2, d4.w), shapeCol(seg + 1.0, headCol, rnd, d1.w, d2, d4.w), lt);
 
-    // Kinetic HDR energy: fast cursor wakes & morph vortices glow luminous cold turquoise (blooms in Compositor)
-    float kineticGlow = clamp(energy * 0.75 + smoothstep(0.16, 0.85, speed) * 0.65, 0.0, 1.35);
-    vec3 hotCol = uRim * 1.45 + vec3(0.28, 0.36, 0.40);
-    vCol = mix(vCol, hotCol, clamp(kineticGlow * 0.68, 0.0, 0.88));
-    vCol *= 1.0 + kineticGlow * 0.45 + uAudio * 0.14;
-    vCol = min(vCol, vec3(1.15)); // (a dense pour never blows out to a white blob)
-    vCol *= 1.0 - 0.15 * uWide;
+    // Real 3D Clinic capsule lighting gradient across ALL shapes (top-left overhead strip -> deep dark
+    // bottom-right shadow & depth falloff), so YFL / Pad / Vinyl sit physically INSIDE the dark glass room!
+    vec3 relPos = posData.xyz - uShapeC;
+    float capLight = clamp(0.46 + dot(normalize(relPos + vec3(0.0, 0.0, 0.08)), lightDir) * 0.42 + relPos.z * 2.2, 0.16, 1.0);
+    float shapeShade = mix(1.0, 0.42 + 0.68 * capLight, shapeK);
+    vCol *= shapeShade;
+
+    // Kinetic velocity energy (passed to fragment for Igloo velocity flash + motion-blur alpha)
+    float kineticGlow = clamp(energy * 0.85 + smoothstep(0.18, 0.95, speed) * 0.55, 0.0, 1.25);
+    vCol *= 1.0 + uAudio * 0.08;
+    vCol = min(vCol, vec3(1.02));
+    vCol *= 1.0 - 0.14 * uWide;
 
     // Laser scan birth flare (S6 head)
     float scanBand = exp(-pow(above / 0.009, 2.0)) * uScanOn * spotK(hp);
     float birthFlare = (1.0 - smoothstep(0.0, 0.55, life)) * uScanOn * spotK(hp);
-    vCol += uRim * (scanBand * 1.85 + birthFlare * 0.65);
+    vCol += uRim * (scanBand * 1.65 + birthFlare * 0.55);
 
     vA = shown;
-    vBokeh = bokeh;
+    vMacroLight = mix(wrapDiff, capLight, shapeK);
     vEnergy = kineticGlow;
   }
 `;
 
+// Igloo Inc 3D micro-sphere impostor shader tuned to LOST MEDIA dark Clinic environment:
+// Deep obsidian shadow hemisphere + muted cool steel-teal lit side + subtle wet-glass specular +
+// Clinic turquoise rim light matching the glass capsule walls behind it.
 const DOTS_FRAG = /* glsl */ `
+  uniform vec3 uRim;
   varying vec3 vCol;
   varying float vA;
-  varying float vBokeh;
+  varying float vMacroLight;
   varying float vEnergy;
   void main() {
-    vec2 c = gl_PointCoord - 0.5;
-    float r = length(c);
-    if (r > 0.5 || vA < 0.008) discard;
-    // Crisp anti-aliased dot in focus -> creamy optical bokeh disc out of focus
-    float innerEdge = mix(0.22, 0.04, vBokeh);
-    float disc = 1.0 - smoothstep(innerEdge, 0.5, r);
-    float core = exp(-r * r * mix(16.0, 5.5, vBokeh));
-    float alpha = vA * disc * mix(0.94, 0.32, vBokeh);
-    vec3 col = vCol * (0.86 + 0.30 * core + vEnergy * 0.38 * core);
-    gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+    vec2 uv = gl_PointCoord * 2.0 - 1.0;
+    float r2 = dot(uv, uv);
+    if (r2 > 1.0 || vA < 0.06) discard;
+
+    // Crisp anti-aliased sphere edge
+    float edge = 1.0 - smoothstep(0.76, 1.0, r2);
+
+    // True 3D sphere normal per pixel (top-left Clinic studio key light)
+    vec3 spN = vec3(uv.x, -uv.y, sqrt(max(0.0, 1.0 - r2)));
+    vec3 keyDir = normalize(vec3(-0.55, 0.65, 0.52));
+    vec3 rimDir = normalize(vec3(0.78, 0.18, -0.35));
+
+    float spDiff = max(0.0, dot(spN, keyDir));
+    vec3 halfVec = normalize(keyDir + vec3(0.0, 0.0, 1.0));
+    float spSpec = pow(max(0.0, dot(spN, halfVec)), 32.0);
+    float spRim = pow(1.0 - spN.z, 2.8) * max(0.0, dot(spN, rimDir) + 0.25);
+
+    // Deep obsidian Clinic shadow hemisphere -> cool steel-tinted lit side (no chalky white!)
+    vec3 darkSide = vCol * 0.13 + vec3(0.004, 0.010, 0.014);
+    vec3 litSide = vCol * vec3(0.92, 0.99, 1.04);
+    float ramp = clamp(spDiff * (0.45 + 0.55 * vMacroLight) + 0.08 * vMacroLight, 0.0, 1.0);
+    vec3 col = mix(darkSide, litSide, ramp);
+
+    // Subtle dark-glass specular glint + Clinic turquoise capsule rim light
+    col += vec3(0.68, 0.86, 0.94) * spSpec * (0.12 + 0.18 * vMacroLight);
+    col += uRim * spRim * 0.44 * (0.45 + 0.55 * vMacroLight);
+
+    // Igloo velocity color flash: fast-moving spheres flash luminous LOST MEDIA cyan-silver
+    float velK = pow(clamp(vEnergy * 0.78, 0.0, 1.0), 1.6);
+    vec3 fastCol = mix(uRim * 1.35, vec3(0.74, 0.90, 0.96), 0.35);
+    col = mix(col, fastCol, velK * 0.72);
+    col *= 1.0 + velK * 0.25;
+
+    // Igloo "poor man's motion blur": fast flung beads soften slightly then snap solid at rest
+    float motionAlpha = mix(1.0, 0.62, clamp(velK * 0.9, 0.0, 1.0));
+    gl_FragColor = vec4(clamp(col, 0.0, 1.18), clamp(vA * edge * motionAlpha, 0.0, 1.0));
   }
 `;
 
@@ -750,7 +782,7 @@ export default function Studio({ state }) {
         fragmentShader: DOTS_FRAG,
         transparent: true,
         depthTest: true,
-        depthWrite: false,
+        depthWrite: true, // Igloo Inc 3D sphere occlusion: foreground beads physically occlude background beads!
         // colour: normal; alpha: every dot marks its pixels raw (alpha 0), so the compositor
         // never dithers them over the clinic (a share-based alpha made faint, out-of-focus
         // dots flicker between raw and dithered)
@@ -1357,13 +1389,28 @@ export default function Studio({ state }) {
     const normSpd = Math.min(swipeSpd / 0.9, 1.35);
     F.cursorSpd += (normSpd - F.cursorSpd) * (1 - Math.exp(-d * (normSpd > F.cursorSpd ? 16 : 4)));
 
+    // Igloo Inc 3D collider pattern: particles ONLY emit cursor sound when the 3D ray actually
+    // touches the dot cloud inside the glass capsule (radius ~CAP_R), never on empty screen edges!
+    const hitDist = _hit.distanceTo(SHAPE_CENTER);
+    const cloudHit = 1 - smooth(CAP_R * 0.7, CAP_R * 1.55, hitDist);
+    // Live 3D world coordinate of the dot cloud (subtly pulled toward the disturbed spot inside the capsule)
+    const soundLocal = _swipeRaw.copy(_hit).sub(SHAPE_CENTER);
+    const localLen = soundLocal.length();
+    if (localLen > CAP_R * 0.85) soundLocal.multiplyScalar((CAP_R * 0.85) / localLen);
+    soundLocal.multiplyScalar(cloudHit * 0.65).add(SHAPE_CENTER).applyMatrix4(hg.matrixWorld);
+
     // Live kinetic cloud energy drives reactive bounce light on the plinth, floor reflections & ribs
     const audioLvl = s.audioLvl ?? 0;
     const scanPulse = s.revScan * (1 - s.revScan) * 2.2;
     const rawCloudEnergy = Math.min(1.0, F.cursorSpd * 0.55 + Math.min(Math.abs(F.mv), 1.5) * 0.45 + scanPulse * 0.6 + audioLvl * 0.25);
     studioState.current.cloudEnergy += (rawCloudEnergy - studioState.current.cloudEnergy) * (1 - Math.exp(-d * 6));
     du.uAudio.value = audioLvl;
-    updateParticleAudio(F.cursorSpd * F.cursorOn, Math.abs(F.mv), F.cx, s.studioOn && !s.tvOn && j < 0.35 && (hold > 0.05 || scanOn > 0.05));
+    updateParticleAudio(
+      F.cursorSpd * F.cursorOn * cloudHit,
+      Math.abs(F.mv),
+      soundLocal,
+      s.studioOn && !s.tvOn && j < 0.35 && (hold > 0.05 || scanOn > 0.05)
+    );
 
     if (sim) {
       const sh = sim.shared;

@@ -37,6 +37,7 @@ const E = {
   trackManifest: null,
   trackManifestLoading: null,
   beds: {},
+  loops: {},
   levelBuf: null
 };
 
@@ -47,6 +48,8 @@ const activeMedia = new Set(); // tracks EVERY <audio> element so zero orphans c
 const fadingMusic = new Set();
 const fadingTracks = new Set();
 const reversedCache = new WeakMap();
+const loopedCache = new WeakMap();
+const variantBags = new Map(); // Fisher-Yates shuffle bag per sound id (Overworld Audio pattern)
 const lastVariant = new Map();
 const devLog = [];
 let bootPromise = null;
@@ -98,13 +101,14 @@ function buildGraph(ctx) {
   g.master = ctx.createGain();
   g.master.gain.value = 0;
 
-  // Transparent safety limiter
+  // Mobile-aware safety limiter (Overworld Audio pattern: tighter ceiling on coarse/mobile speakers)
+  const isMobile = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
   g.limiter = ctx.createDynamicsCompressor();
-  g.limiter.threshold.value = -3;
-  g.limiter.knee.value = 6;
-  g.limiter.ratio.value = 12;
-  g.limiter.attack.value = 0.002;
-  g.limiter.release.value = 0.18;
+  g.limiter.threshold.value = isMobile ? -3 : -1.5;
+  g.limiter.knee.value = isMobile ? 2 : 5;
+  g.limiter.ratio.value = 16;
+  g.limiter.attack.value = 0.003;
+  g.limiter.release.value = 0.22;
 
   g.meter = ctx.createAnalyser();
   g.meter.fftSize = 256;
@@ -114,12 +118,20 @@ function buildGraph(ctx) {
   g.limiter.connect(g.meter);
   g.meter.connect(ctx.destination);
 
-  // Shared world low-pass (bullet time, LOST MEDIA, menu, album open)
+  // Shared world dual-filter (Overworld Audio pattern: LPF + HPF muffle removes sub-bass mud
+  // behind open menu, album preview tracks, and seek scrubbing)
   g.fx = ctx.createBiquadFilter();
   g.fx.type = 'lowpass';
   g.fx.frequency.value = 20000;
   g.fx.Q.value = 0.7;
-  g.fx.connect(g.master);
+
+  g.fxHp = ctx.createBiquadFilter();
+  g.fxHp.type = 'highpass';
+  g.fxHp.frequency.value = 10;
+  g.fxHp.Q.value = 0.7;
+
+  g.fx.connect(g.fxHp);
+  g.fxHp.connect(g.master);
 
   // World SFX bus
   g.sfx = ctx.createGain();
@@ -204,23 +216,46 @@ function makePanner(pos, { refDist = 3.5, rolloff = 0.5, maxDist = 45 } = {}) {
   return p;
 }
 
+let lastListenerRoom = null;
 export function syncListener(camPos, camFwd, camUp, room) {
   if (!E.ctx || !E.on) return;
   const l = E.ctx.listener;
   const t = E.ctx.currentTime;
+  const roomChanged = lastListenerRoom !== null && room !== lastListenerRoom;
+  lastListenerRoom = room;
   if (l.positionX) {
-    l.positionX.setTargetAtTime(camPos[0], t, 0.03);
-    l.positionY.setTargetAtTime(camPos[1], t, 0.03);
-    l.positionZ.setTargetAtTime(camPos[2], t, 0.03);
-    l.forwardX.setTargetAtTime(camFwd[0], t, 0.03);
-    l.forwardY.setTargetAtTime(camFwd[1], t, 0.03);
-    l.forwardZ.setTargetAtTime(camFwd[2], t, 0.03);
-    l.upX.setTargetAtTime(camUp[0], t, 0.03);
-    l.upY.setTargetAtTime(camUp[1], t, 0.03);
-    l.upZ.setTargetAtTime(camUp[2], t, 0.03);
+    if (roomChanged) {
+      // Snap listener cleanly across world <-> studio <-> CRT coordinate-space boundaries
+      l.positionX.setValueAtTime(camPos[0], t);
+      l.positionY.setValueAtTime(camPos[1], t);
+      l.positionZ.setValueAtTime(camPos[2], t);
+      l.forwardX.setValueAtTime(camFwd[0], t);
+      l.forwardY.setValueAtTime(camFwd[1], t);
+      l.forwardZ.setValueAtTime(camFwd[2], t);
+      l.upX.setValueAtTime(camUp[0], t);
+      l.upY.setValueAtTime(camUp[1], t);
+      l.upZ.setValueAtTime(camUp[2], t);
+    } else {
+      l.positionX.setTargetAtTime(camPos[0], t, 0.03);
+      l.positionY.setTargetAtTime(camPos[1], t, 0.03);
+      l.positionZ.setTargetAtTime(camPos[2], t, 0.03);
+      l.forwardX.setTargetAtTime(camFwd[0], t, 0.03);
+      l.forwardY.setTargetAtTime(camFwd[1], t, 0.03);
+      l.forwardZ.setTargetAtTime(camFwd[2], t, 0.03);
+      l.upX.setTargetAtTime(camUp[0], t, 0.03);
+      l.upY.setTargetAtTime(camUp[1], t, 0.03);
+      l.upZ.setTargetAtTime(camUp[2], t, 0.03);
+    }
   } else if (l.setPosition) {
     l.setPosition(camPos[0], camPos[1], camPos[2]);
     l.setOrientation(camFwd[0], camFwd[1], camFwd[2], camUp[0], camUp[1], camUp[2]);
+  }
+  // Never let a fading track from a previous 3D coordinate space jump into the left/right ear at a room seam!
+  if (roomChanged && fadingMusic.size) {
+    const front = [camPos[0] + camFwd[0] * 1.8, camPos[1] + camFwd[1] * 1.8, camPos[2] + camFwd[2] * 1.8];
+    for (const old of fadingMusic) {
+      if (old.panner) setPannerPos(old.panner, front, false);
+    }
   }
   E.reverb?.setRoom(room);
 }
@@ -305,11 +340,55 @@ export function reversedOf(buf) {
   return r;
 }
 
+// Create a zero-click equal-power seamless loop from any one-shot buffer (for scroll-coupled transitions!)
+function loopedOf(buf) {
+  let r = loopedCache.get(buf);
+  if (r) return r;
+  const sr = buf.sampleRate;
+  const n = buf.length;
+  // Trim the leading/trailing quiet edges (first 12% and last 14%) and equal-power crossfade 28%
+  const a = Math.floor(n * 0.12);
+  const b = Math.floor(n * 0.86);
+  const span = b - a;
+  if (span < sr * 0.35) {
+    loopedCache.set(buf, buf);
+    return buf;
+  }
+  const xf = Math.floor(span * 0.3);
+  const outLen = span - xf;
+  r = E.ctx.createBuffer(buf.numberOfChannels, outLen, sr);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const s = buf.getChannelData(c);
+    const d = r.getChannelData(c);
+    for (let i = 0; i < outLen; i++) d[i] = s[a + i];
+    for (let i = 0; i < xf; i++) {
+      const t = (i + 0.5) / xf;
+      d[i] = s[a + i] * Math.sin((t * Math.PI) / 2) + s[a + outLen + i] * Math.cos((t * Math.PI) / 2);
+    }
+  }
+  loopedCache.set(buf, r);
+  return r;
+}
+
+// Fisher-Yates Shuffle Bag (Overworld Audio): plays every variant once before any repeat
+// and guarantees no boundary repeat when refilling the bag.
 function pickVariant(id, n) {
   if (n <= 1) return 0;
-  const last = lastVariant.get(id) ?? -1;
-  let v = Math.floor(Math.random() * (n - 1));
-  if (v >= last) v += 1;
+  let bag = variantBags.get(id);
+  if (!bag || !bag.length) {
+    bag = Array.from({ length: n }, (_, i) => i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    const last = lastVariant.get(id);
+    if (bag[n - 1] === last) {
+      const j = Math.floor(Math.random() * (n - 1));
+      [bag[n - 1], bag[j]] = [bag[j], bag[n - 1]];
+    }
+    variantBags.set(id, bag);
+  }
+  const v = bag.pop();
   lastVariant.set(id, v);
   return v;
 }
@@ -357,11 +436,21 @@ export function play(id, o = {}) {
 
   const dest = o.dest || bus(o.bus || 'sfx');
   const extras = [];
+  let head = g;
+  if (o.lpHz != null) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = o.lpHz;
+    lp.Q.value = 0.7;
+    head.connect(lp);
+    head = lp;
+    extras.push(lp);
+  }
 
   if (o.pos) {
     // True 3D HRTF placement at the object's world coordinates
     const panner = makePanner(o.pos, { refDist: o.refDist ?? 3.5, rolloff: o.rolloff ?? 0.5 });
-    g.connect(panner);
+    head.connect(panner);
     panner.connect(dest);
     extras.push(panner);
     // Send into the 3D room acoustics so the sound lives inside the walls
@@ -375,7 +464,7 @@ export function play(id, o = {}) {
   } else if (o.pan != null && ctx.createStereoPanner) {
     const sp = ctx.createStereoPanner();
     sp.pan.value = Math.max(-0.7, Math.min(0.7, o.pan));
-    g.connect(sp);
+    head.connect(sp);
     sp.connect(dest);
     extras.push(sp);
     if (E.reverb && (o.reverb ?? 0) > 0) {
@@ -386,7 +475,7 @@ export function play(id, o = {}) {
       extras.push(rvSend);
     }
   } else {
-    g.connect(dest);
+    head.connect(dest);
   }
 
   const offset = Math.max(0, Math.min(o.offset || 0, buf.duration - 0.005));
@@ -431,12 +520,149 @@ export function stopAll(id, fade = 0.08) {
   voices.get(id)?.forEach((v) => v.stop(fade));
 }
 
-// ---------------------------------------------------------------- filter states
+// ---------------------------------------------------------------- filter states (LPF + HPF)
 function applyFx(tau = 0.12) {
   if (!E.graph) return;
   let hz = E.fxScroll;
-  for (const k in E.fxEvents) hz = Math.min(hz, E.fxEvents[k]);
+  let hpHz = 10;
+  for (const k in E.fxEvents) {
+    hz = Math.min(hz, E.fxEvents[k]);
+    // Dual-filter muffle (Overworld Audio): high-pass out sub-bass mud behind open UI / album previews
+    hpHz = Math.max(hpHz, k === 'seek' ? 260 : 210);
+  }
   glide(E.graph.fx.frequency, hz, tau, 0.01);
+  if (E.graph.fxHp) glide(E.graph.fxHp.frequency, hpHz, tau, 0.01);
+}
+
+// ---------------------------------------------------------------- 3D HRTF real-sample loops & scroll-coupled transitions
+// Decoded AudioBufferSourceNode loops: true sample-accurate zero-gap wrap, random start offset,
+// TRUE 3D HRTF PannerNode (anchored in Three.js world space!) with asymmetric Attack/Release smoothing,
+// filter/rate/reverb modulation, and automatic idle cleanup.
+function killLoop(key) {
+  const L = E.loops[key];
+  if (!L) return;
+  delete E.loops[key];
+  try {
+    L.src?.stop();
+  } catch {
+    /* already stopped */
+  }
+  try {
+    L.src?.disconnect();
+    L.hp?.disconnect();
+    L.lp?.disconnect();
+    L.g?.disconnect();
+    L.panner?.disconnect();
+    L.sp?.disconnect();
+    L.rv?.disconnect();
+  } catch {
+    /* ignore */
+  }
+}
+
+export function setLoop(key, id, opts = {}, dt = 1 / 60) {
+  const ctx = E.ctx;
+  if (!ctx || !E.on || !E.graph || ctx.state !== 'running') return;
+  const targetGain = Math.max(0, opts.gain ?? 0);
+  let L = E.loops[key];
+
+  if (!L) {
+    if (targetGain <= 0.002) return;
+    const entry = loaded.get(id);
+    if (!entry) {
+      want([id], true);
+      return;
+    }
+    const vi = opts.variant != null ? opts.variant % entry.bufs.length : 0;
+    const rawBuf = entry.bufs[vi];
+    const buf = opts.seamless ? loopedOf(rawBuf) : rawBuf;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = opts.hpHz ?? 20;
+    hp.Q.value = 0.65;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = opts.lpHz ?? 18000;
+    lp.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    const dest = bus(opts.bus || 'sfx');
+    let panner = null;
+    let sp = null;
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(g);
+    let outNode = g;
+    if (opts.pos) {
+      // TRUE 3D HRTF spatialization inside the Three.js scene!
+      panner = makePanner(opts.pos, { refDist: opts.refDist ?? 1.8, rolloff: opts.rolloff ?? 1.0 });
+      g.connect(panner);
+      panner.connect(dest);
+      outNode = panner;
+    } else if (ctx.createStereoPanner) {
+      sp = ctx.createStereoPanner();
+      sp.pan.value = Math.max(-0.7, Math.min(0.7, opts.pan ?? 0));
+      g.connect(sp);
+      sp.connect(dest);
+      outNode = sp;
+    } else {
+      g.connect(dest);
+    }
+    let rv = null;
+    if (E.reverb && (opts.reverb ?? 0) > 0) {
+      rv = ctx.createGain();
+      rv.gain.value = opts.reverb;
+      outNode.connect(rv);
+      rv.connect(E.reverb.input);
+    }
+    // Start loops at a random offset so they never feel mechanical
+    src.start(ctx.currentTime, Math.random() * Math.max(0.01, buf.duration - 0.05));
+    L = { id, src, hp, lp, g, panner, sp, rv, currentVol: 0, silentFor: 0 };
+    E.loops[key] = L;
+  }
+
+  // Igloo Inc asymmetric Attack / Release lerp (frame-rate independent)
+  const attack = opts.attack ?? 0.18;
+  const release = opts.release ?? 0.05;
+  const rate = targetGain > L.currentVol ? attack : release;
+  const alpha = 1 - Math.pow(1 - Math.min(0.95, rate), Math.min(dt, 0.1) * 60);
+  L.currentVol += (targetGain - L.currentVol) * alpha;
+  if (L.currentVol < 0.0008 && targetGain < 0.001) L.currentVol = 0;
+
+  glide(L.g.gain, L.currentVol, 0.03, 0.0005);
+  if (opts.lpHz != null) glide(L.lp.frequency, opts.lpHz, 0.06, 0.01);
+  if (opts.hpHz != null) glide(L.hp.frequency, opts.hpHz, 0.06, 0.01);
+  if (opts.rate != null) glide(L.src.playbackRate, opts.rate, 0.06, 0.005);
+  if (L.panner && opts.pos) {
+    setPannerPos(L.panner, opts.pos, true);
+    if (opts.refDist != null && L.panner.refDistance !== opts.refDist) L.panner.refDistance = opts.refDist;
+    if (opts.rolloff != null && L.panner.rolloffFactor !== opts.rolloff) L.panner.rolloffFactor = opts.rolloff;
+  } else if (L.sp && opts.pan != null) {
+    glide(L.sp.pan, Math.max(-0.7, Math.min(0.7, opts.pan)), 0.06, 0.005);
+  }
+  if (L.rv && opts.reverb != null) glide(L.rv.gain, opts.reverb, 0.08, 0.005);
+
+  if (L.currentVol <= 0.001 && targetGain <= 0.001) {
+    L.silentFor += Math.min(Math.max(dt, 0), 0.1);
+    if (L.silentFor >= 1.6) killLoop(key);
+  } else {
+    L.silentFor = 0;
+  }
+}
+
+export function stopAllLoops(fade = 0.1) {
+  for (const key of Object.keys(E.loops)) {
+    const L = E.loops[key];
+    if (L && E.ctx) {
+      L.g.gain.setTargetAtTime(0, E.ctx.currentTime, fade);
+      setTimeout(() => killLoop(key), Math.max(60, fade * 3500));
+    } else {
+      killLoop(key);
+    }
+  }
 }
 export function setScrollFx(hz) {
   E.fxScroll = hz;
@@ -449,32 +675,85 @@ function setFxEvent(id, on) {
 }
 
 // ---------------------------------------------------------------- Multi-bed section crossfader + 3D spatialized music snippets
-function ensureBed(id) {
-  if (E.beds[id]) return E.beds[id];
-  if (!hasTrack(id) || !E.graph) return null;
-  const meta = E.manifest.sounds[id];
+// True sample-accurate zero-gap Web Audio AudioBufferSourceNode loops for Hero / Clinic / Merch / CRT!
+// Eliminates both fade-to-silence dips and Chrome/Safari HTML <audio loop> seek gaps forever.
+const customBedBufs = new Map();
+const customBedPending = new Map();
+
+function loadCustomBedBuf(key, url) {
+  if (customBedBufs.has(key)) return customBedBufs.get(key);
+  if (!customBedPending.has(key) && E.ctx) {
+    const p = fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then((ab) => new Promise((res, rej) => E.ctx.decodeAudioData(ab, res, rej)))
+      .then((raw) => {
+        const buf = loopedOf(raw);
+        customBedBufs.set(key, buf);
+        return buf;
+      })
+      .catch(() => null)
+      .finally(() => customBedPending.delete(key));
+    customBedPending.set(key, p);
+  }
+  return null;
+}
+
+function killBed(b) {
+  if (!b) return;
+  b.dead = true;
+  if (b.el) {
+    killMedia(b);
+    return;
+  }
   try {
-    const el = new Audio();
-    el.crossOrigin = 'anonymous';
-    el.preload = 'auto';
-    // bed-merch (the box, then the TV room): the song last listened to in an album, if any
-    // (album previews are mastered ~8 dB hotter than the beds: trimmed to sit in the same place)
-    const pick = id === 'bed-merch' ? E.lastHeard : null;
-    el.src = pick ? pick.url : urlOf(id, meta.variants[0]);
-    el.loop = true;
-    const node = E.ctx.createMediaElementSource(el);
+    b.src?.stop();
+  } catch {
+    /* already stopped */
+  }
+  try {
+    b.src?.disconnect();
+    b.hp?.disconnect();
+    b.lp?.disconnect();
+    b.g?.disconnect();
+    b.panner?.disconnect();
+    b.rv?.disconnect();
+  } catch {
+    /* ignore */
+  }
+}
+
+function ensureBed(id, initPos = null) {
+  if (E.beds[id]) return E.beds[id];
+  if (!hasTrack(id) || !E.graph || !E.ctx) return null;
+  const pick = id === 'bed-merch' ? E.lastHeard : null;
+  let buf = null;
+  if (pick) {
+    buf = loadCustomBedBuf(pick.key, pick.url);
+    if (!buf) return null; // decoding asynchronously; will spawn seamlessly on the next tick
+  } else {
+    const entry = loaded.get(id);
+    if (!entry) {
+      load(id);
+      return null;
+    }
+    buf = entry.bufs[0];
+  }
+  try {
+    const src = E.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
     const hp = E.ctx.createBiquadFilter();
     hp.type = 'highpass';
     hp.frequency.value = 30;
     hp.Q.value = 0.6;
     const lp = E.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1800;
+    lp.frequency.value = 2200;
     lp.Q.value = 0.6;
     const g = E.ctx.createGain();
     g.gain.value = 0;
-    const panner = makePanner([0, 0, -3], { refDist: 3.5, rolloff: 0.55 });
-    node.connect(hp);
+    const panner = makePanner(initPos || [0, 0, -3], { refDist: 3.5, rolloff: 0.55 });
+    src.connect(hp);
     hp.connect(lp);
     lp.connect(g);
     g.connect(panner);
@@ -486,9 +765,22 @@ function ensureBed(id) {
       panner.connect(rv);
       rv.connect(E.reverb.input);
     }
-    const b = { id, el, node, hp, lp, g, panner, rv, silentFor: 0, dead: false, srcKey: pick ? pick.key : 'default', trim: pick ? 0.4 : 1 };
+    src.start(E.ctx.currentTime, 0);
+    // Album previews are mastered ~4-6 dB hotter than beds: trim slightly so E.lastHeard sits in the same pocket
+    const b = {
+      id,
+      src,
+      hp,
+      lp,
+      g,
+      panner,
+      rv,
+      silentFor: 0,
+      dead: false,
+      srcKey: pick ? pick.key : 'default',
+      trim: pick ? 0.56 : 1
+    };
     E.beds[id] = b;
-    playMediaSafe(b);
     return b;
   } catch {
     return null;
@@ -496,40 +788,43 @@ function ensureBed(id) {
 }
 
 // Smoothly crossfade any active section beds (bed-hero, bed-clinic, bed-merch)
-function setBedsState(targets, dt = 1 / 60) {
-  const mult = E.track ? 0.0 : E.music ? 0.1 : 1.0;
+let lastBedRoom = null;
+function setBedsState(targets, dt = 1 / 60, room = null) {
+  const mult = E.track ? 0.0 : E.music ? 0.14 : 1.0;
+  const roomChanged = room != null && lastBedRoom !== null && room !== lastBedRoom;
+  if (room != null) lastBedRoom = room;
   for (const id of Object.keys(targets)) {
     const cfg = targets[id];
     let b = E.beds[id];
     // a new song was picked since this bed was made: swap it while it is silent (never mid-play)
-    if (b && id === 'bed-merch' && b.srcKey !== (E.lastHeard?.key ?? 'default') && b.g.gain.value < 0.003) {
+    if (b && id === 'bed-merch' && b.srcKey !== (E.lastHeard?.key ?? 'default') && b.g.gain.value < 0.004) {
       delete E.beds[id];
-      b.dead = true;
-      killMedia(b);
+      killBed(b);
       b = null;
     }
-    const targetGain = (cfg?.gain ?? 0) * mult * (b?.trim ?? (id === 'bed-merch' && E.lastHeard ? 0.4 : 1));
+    const targetGain = (cfg?.gain ?? 0) * mult * (b?.trim ?? (id === 'bed-merch' && E.lastHeard ? 0.56 : 1));
     if (!b) {
-      if (targetGain > 0.004) b = ensureBed(id);
+      if (targetGain > 0.004) b = ensureBed(id, cfg?.pos);
       if (!b) continue;
     }
     b.targetGain = targetGain;
-    if (targetGain > 0.004 && b.el.paused && E.on && !document.hidden) {
-      playMediaSafe(b);
-    }
     const tau = cfg.tau ?? 0.42;
     glide(b.g.gain, targetGain, tau, 0.002);
     glide(b.hp.frequency, cfg.hpHz ?? 30, tau, 0.01);
     glide(b.lp.frequency, cfg.lpHz ?? 2200, tau, 0.01);
     if (b.panner && cfg.pos) {
-      setPannerPos(b.panner, cfg.pos, true);
+      setPannerPos(b.panner, cfg.pos, !roomChanged);
       if (cfg.refDist != null && b.panner.refDistance !== cfg.refDist) b.panner.refDistance = cfg.refDist;
       if (cfg.rolloff != null && b.panner.rolloffFactor !== cfg.rolloff) b.panner.rolloffFactor = cfg.rolloff;
     }
-    // Time-based silence auto-pause (1.8s regardless of 60Hz vs 144Hz refresh rate)
+    if (b.rv && cfg.reverb != null) glide(b.rv.gain, cfg.reverb, tau, 0.005);
+    // Free silent AudioBufferSourceNode after 2.2s idle (respawns instantly from cached AudioBuffer)
     if (targetGain < 0.002) {
       b.silentFor += Math.min(Math.max(dt, 0), 0.1);
-      if (b.silentFor >= 1.8 && !b.el.paused) b.el.pause();
+      if (b.silentFor >= 2.2) {
+        delete E.beds[id];
+        killBed(b);
+      }
     } else {
       b.silentFor = 0;
     }
@@ -542,11 +837,11 @@ function stopAllBeds(fade = 0.14) {
     delete E.beds[id];
     b.dead = true;
     b.g.gain.setTargetAtTime(0, E.ctx.currentTime, fade);
-    setTimeout(() => killMedia(b), Math.max(80, fade * 4000));
+    setTimeout(() => killBed(b), Math.max(80, fade * 4000));
   }
 }
 
-function musicPlay(id, { rate = 1, pos = null, refDist = 6.5, reverb = 0.35 } = {}) {
+function musicPlay(id, { rate = 1, pos = null, refDist = 2.8, rolloff = 0.95, reverb = 0.45 } = {}) {
   const meta = E.manifest?.sounds?.[id];
   if (!meta || !E.graph) return;
   if (E.music?.id === id) return;
@@ -567,19 +862,31 @@ function musicPlay(id, { rate = 1, pos = null, refDist = 6.5, reverb = 0.35 } = 
     el.crossOrigin = 'anonymous';
     el.preload = 'auto';
     el.src = urlOf(id, meta.variants[0]);
-    el.loop = false;
+    el.loop = true;
     el.playbackRate = rate;
     el.preservesPitch = false;
     el.webkitPreservesPitch = false;
     const node = E.ctx.createMediaElementSource(el);
+    // Air-absorption filter: farther in 3D space = warmer/darker; right in front of the cover = open & crisp!
+    // Collapse spatialized point-sources to mono before HRTF PannerNode so 3D object tracking (tile / cover)
+    // localizes razor-sharply instead of being smeared by wide stereo music channels!
+    const lp = E.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 18000;
+    lp.Q.value = 0.65;
+    if (pos) {
+      lp.channelCount = 1;
+      lp.channelCountMode = 'explicit';
+    }
     const g = E.ctx.createGain();
     g.gain.value = 0;
-    node.connect(g);
+    node.connect(lp);
+    lp.connect(g);
 
     let panner = null;
     let rvSend = null;
     if (pos) {
-      panner = makePanner(pos, { refDist, rolloff: 0.42 });
+      panner = makePanner(pos, { refDist, rolloff });
       g.connect(panner);
       panner.connect(E.graph.music);
       if (E.reverb && reverb > 0) {
@@ -593,7 +900,7 @@ function musicPlay(id, { rate = 1, pos = null, refDist = 6.5, reverb = 0.35 } = 
     }
 
     g.gain.setTargetAtTime(1, E.ctx.currentTime, 0.14);
-    const rec = { id, el, node, g, panner, rvSend, dead: false, timer: null };
+    const rec = { id, el, node, lp, g, panner, rvSend, refDist, baseReverb: reverb, dead: false, timer: null };
     E.music = rec;
     playMediaSafe(rec);
   } catch {
@@ -601,8 +908,26 @@ function musicPlay(id, { rate = 1, pos = null, refDist = 6.5, reverb = 0.35 } = 
   }
 }
 
-function musicSetPos(pos) {
-  if (E.music?.panner && pos) setPannerPos(E.music.panner, pos, true);
+// Live 3D distance-coupled air absorption + direct-to-reverberant ratio (the #1 human 3D distance cue!)
+// Pass `snap = true` on coordinate-space room switches (e.g. Tower -> Studio glasses seam) so the
+// panner moves in exact lockstep with the listener with ZERO 40ms cross-ear sweep!
+function musicSetPos(pos, camPos, gainMul = 1, snap = false) {
+  const m = E.music;
+  if (!m?.panner || !pos) return;
+  setPannerPos(m.panner, pos, !snap);
+  if (m.g) glide(m.g.gain, Math.max(0, Math.min(1, gainMul)), 0.12, 0.005);
+  if (camPos && m.lp) {
+    const dx = pos[0] - camPos[0];
+    const dy = pos[1] - camPos[1];
+    const dz = pos[2] - camPos[2];
+    const dist = Math.hypot(dx, dy, dz);
+    const ref = Math.max(m.refDist ?? 2.0, 0.4);
+    // Relative to each 3D object's real scale: close (< ref) = crisp 18kHz, far (4.2x ref) = absorbed 1900Hz + wetter room tail
+    const far01 = Math.min(1, Math.max(0, (dist - ref * 0.85) / (ref * 3.35)));
+    const hz = 18000 * Math.pow(1900 / 18000, far01);
+    glide(m.lp.frequency, hz, 0.08, 0.01);
+    if (m.rvSend) glide(m.rvSend.gain, (m.baseReverb ?? 0.45) * (0.62 + far01 * 1.15), 0.08, 0.005);
+  }
 }
 
 function musicStop(tau = 0.28) {
@@ -732,18 +1057,30 @@ export function cue(type, d = {}) {
       break;
     case 'album':
       // (closing is cued twice: at once by the overlay, then by the scene as it unmounts after
-      // its exit: one whoosh only)
+      // its exit: one transition only)
       if (E.albumOpen === Boolean(d.open)) break;
       E.albumOpen = Boolean(d.open);
       if (!E.albumOpen) E.selectedTrack = null;
-      play('deep-whoosh', {
-        bus: 'ui',
-        gain: d.open ? 0.32 : 0.22,
-        reverse: !d.open,
-        rate: d.open ? 1.22 : 1.35,
-        vary: 0.6,
-        max: 2
-      });
+      if (loaded.has('glass-pass')) {
+        play('glass-pass', {
+          bus: 'ui',
+          variant: 0,
+          gain: d.open ? 0.34 : 0.24,
+          reverse: !d.open,
+          rate: d.open ? 1.4 : 1.55,
+          lpHz: 2800,
+          max: 2
+        });
+      } else {
+        play('deep-whoosh', {
+          bus: 'ui',
+          gain: d.open ? 0.32 : 0.22,
+          reverse: !d.open,
+          rate: d.open ? 1.22 : 1.35,
+          vary: 0.6,
+          max: 2
+        });
+      }
       setFxEvent('album', d.open);
       if (d.open) musicStop(0.18);
       else {
@@ -782,14 +1119,30 @@ export function cue(type, d = {}) {
       E.synth.barrel(spatialState.pointerPan * 0.6);
       break;
     case 'toggle':
-      if (loaded.has('ui-click')) {
+      if (loaded.has('ui-toggle')) {
+        play('ui-toggle', { bus: 'ui', gain: 0.72, detune: d.on ? 180 : -260, max: 2 });
+      } else if (loaded.has('ui-click')) {
         play('ui-click', { bus: 'ui', gain: 0.62, detune: d.on ? 240 : -320, max: 2 });
       } else {
         E.synth.toggle?.(Boolean(d.on));
       }
       break;
     case 'dvd-action':
-      E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on), spatialState.pointerPan * 0.6);
+      // Silky architectural pressure turn using glass-pass (replaces plastic triangle oscillator)
+      if (loaded.has('glass-pass')) {
+        play('glass-pass', {
+          bus: 'ui',
+          variant: 1,
+          gain: 0.32,
+          rate: 1.75,
+          reverse: !d.on,
+          lpHz: 1150,
+          pan: spatialState.pointerPan * 0.45,
+          max: 2
+        });
+      } else {
+        E.synth.dvdAction?.(d.action || 'flip', Boolean(d.on), spatialState.pointerPan * 0.6);
+      }
       break;
     case 'degauss':
       E.synth.degauss?.();
@@ -820,7 +1173,7 @@ function resumeActiveMedia() {
   if (E.music && !E.music.dead && E.music.el.paused) E.music.el.play().catch(() => {});
   if (E.track && !E.track.dead && E.track.el.paused) E.track.el.play().catch(() => {});
   for (const b of Object.values(E.beds)) {
-    if (!b.dead && (b.targetGain ?? 0) > 0.002 && b.el.paused) b.el.play().catch(() => {});
+    if (!b.dead && b.el && (b.targetGain ?? 0) > 0.002 && b.el.paused) b.el.play().catch(() => {});
   }
 }
 
@@ -846,7 +1199,7 @@ function wireGlobal() {
     if (document.hidden) {
       E.music?.el.pause();
       E.track?.el.pause();
-      for (const b of Object.values(E.beds)) b.el.pause();
+      for (const b of Object.values(E.beds)) b.el?.pause();
       E.ctx.suspend().catch(() => {});
     } else if (E.on) {
       E.ctx.resume().then(
@@ -874,11 +1227,13 @@ function disposeEngine() {
   E.uninstallUi?.();
   E.uninstallUi = null;
   for (const rec of [...activeMedia]) killMedia(rec);
+  for (const b of Object.values(E.beds)) killBed(b);
   fadingMusic.clear();
   fadingTracks.clear();
   E.music = null;
   E.track = null;
   E.beds = {};
+  for (const key of Object.keys(E.loops)) killLoop(key);
   for (const set of voices.values()) for (const v of set) v.stop(0.02);
   voices.clear();
   try {
@@ -926,6 +1281,8 @@ function boot() {
     E.driver = createScrollDriver({
       play,
       stopAll,
+      setLoop,
+      stopAllLoops,
       getLoaded,
       want,
       glide,
@@ -991,7 +1348,7 @@ export async function setOn(on, { fromToggle = false, instant = false, albumStat
     setFxEvent('seek', Boolean(albumState?.seeking));
     E.driver.freeze(Boolean(albumState?.seeking));
     // Prime Hero bed right away so music blooms simultaneously with the gate sound!
-    if (instant && !E.albumOpen) ensureBed('bed-hero');
+    if (instant && !E.albumOpen) load('bed-hero');
     E.driver.start();
     if (E.albumOpen) {
       musicStop(0.06);
@@ -1016,6 +1373,7 @@ export async function setOn(on, { fromToggle = false, instant = false, albumStat
     trackReq++;
     trackStop(0.06);
     stopAllBeds(0.08);
+    stopAllLoops(0.08);
     hold(E.graph.master.gain, E.ctx.currentTime);
     E.graph.master.gain.setTargetAtTime(0, E.ctx.currentTime + 0.06, 0.06);
     clearTimeout(E.suspendTimer);

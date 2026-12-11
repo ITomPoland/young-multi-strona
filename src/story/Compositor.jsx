@@ -8,7 +8,6 @@ import { detectHdrFboType } from './fboType';
 import { waveState } from '../lib/waveState';
 import { updateSpatialAudio } from '../audio/spatialBridge';
 import { getSoundLevel } from '../audio/sound';
-import { isMenuModalOpen } from '../lib/modalState';
 import { isReducedMotion } from '../lib/reducedMotion';
 import { loadRawTexture } from '../lib/rawTexture';
 import { DITHER_CELL } from '../lib/ditherCell';
@@ -408,8 +407,7 @@ export default function Compositor({ state }) {
         u_aspect: { value: 1 },
         u_active: { value: 0 },
         u_dt: { value: 1 / 60 },
-        u_time: { value: 0 },
-        u_charge: { value: 0 }
+        u_time: { value: 0 }
       }
     });
     const trailScene = new THREE.Scene();
@@ -443,8 +441,6 @@ export default function Compositor({ state }) {
         uClean: { value: 0 },
         uRawDither: { value: 0 },
         uBreach: { value: 0 },
-        uLoupe: { value: new THREE.Vector4(0.5, 0.5, 0, 0.125) },
-        uLoupeVel: { value: new THREE.Vector2(0, 0) },
         uNoFilm: { value: 0 },
         uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
         uWave2: { value: new THREE.Vector3(0, 0, 0) },
@@ -452,7 +448,6 @@ export default function Compositor({ state }) {
         uTileHover: { value: new THREE.Vector3(0.5, 0.5, 0) },
         uCellK: { value: 1 },
         uCellCss: { value: DITHER_CELL },
-        uChargePos: { value: new THREE.Vector3(0.5, 0.5, 0) },
         tGlowMax: { value: media.fallback },
         uGlowMaxOn: { value: 0 },
         tCell: { value: media.fallback },
@@ -626,17 +621,15 @@ export default function Compositor({ state }) {
     };
   }, [size.width, size.height, media, passes]);
 
-  // ---------- pointer (trail + parallax + Hero Hold-to-Charge) ----------
+  // ---------- pointer (trail + parallax) ----------
   const pointer = useRef({
     x: 0.5, y: 0.5, prevX: 0.5, prevY: 0.5, targetX: 0.5, targetY: 0.5,
-    parallaxX: 0, parallaxY: 0, initialized: false, activeFrames: 0,
-    holding: false, charge: 0,
-    loupeX: 0.5, loupeY: 0.5, loupeVx: 0, loupeVy: 0
+    parallaxX: 0, parallaxY: 0, initialized: false, activeFrames: 0
   });
   useEffect(() => {
     const p = pointer.current;
     // Touch screens: a finger on the glass is always a scroll, never a hover. No brush, no
-    // trail, no parallax, no hold-to-charge there (they only fought the scroll and cost a pass
+    // trail, no parallax there (they only fought the scroll and cost a pass
     // per frame); the first touch still unlocks a video the browser kept from autoplaying.
     if (state.current.touch) {
       const unlock = () => {
@@ -655,8 +648,8 @@ export default function Compositor({ state }) {
       const nx = THREE.MathUtils.clamp((clientX - rect.left) / rect.width, 0, 1);
       const ny = THREE.MathUtils.clamp(1.0 - (clientY - rect.top) / rect.height, 0, 1);
       if (!p.initialized) {
-        p.x = p.prevX = p.targetX = p.loupeX = nx;
-        p.y = p.prevY = p.targetY = p.loupeY = ny;
+        p.x = p.prevX = p.targetX = nx;
+        p.y = p.prevY = p.targetY = ny;
         p.initialized = true;
       } else {
         p.targetX = nx;
@@ -671,30 +664,11 @@ export default function Compositor({ state }) {
     const onTouch = (e) => {
       if (e.touches && e.touches[0]) update(e.touches[0].clientX, e.touches[0].clientY);
     };
-    const onDown = (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      const s = state.current;
-      if (!s.heroStart || s.tr > 0.12 || s.studioOn || s.tvOn || isMenuModalOpen() || isReducedMotion()) return;
-      if (e.target?.closest?.('a, button, header, nav, [role="dialog"], [role="slider"]')) return;
-      update(e.clientX, e.clientY);
-      p.holding = true;
-    };
-    const onUp = () => {
-      p.holding = false;
-    };
     window.addEventListener('mousemove', onMouse, { passive: true });
     window.addEventListener('touchmove', onTouch, { passive: true });
-    window.addEventListener('pointerdown', onDown, { passive: true });
-    window.addEventListener('pointerup', onUp, { passive: true });
-    window.addEventListener('pointercancel', onUp, { passive: true });
-    window.addEventListener('blur', onUp);
     return () => {
       window.removeEventListener('mousemove', onMouse);
       window.removeEventListener('touchmove', onTouch);
-      window.removeEventListener('pointerdown', onDown);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      window.removeEventListener('blur', onUp);
     };
   }, [gl, state]);
 
@@ -741,7 +715,6 @@ export default function Compositor({ state }) {
   // the very same picture: the same cells (2x), the video's first frame. Then the last level
   // clicks in here, live, as Multi starts to move: the preloader's rhythm runs on into the hero.
   const handoff = useRef({ fromBoot: typeof window !== 'undefined' && !!window.__boot, t0: -1, frames: 0, cut: false });
-  const loupeStr = useRef(0);
   const videoWatch = useRef({ t: -1, since: 0, kicks: 0 });
   const worldWarm = useRef(false);
   const warm = useRef({ done: 0, busy: false });
@@ -876,7 +849,7 @@ export default function Compositor({ state }) {
 
     // --- the fluid-momentum brush: a weighted nib on an adaptive spring-inertia rig.
     //     Fast swings lower damping slightly so momentum carries an organic ribbon tail past
-    //     where the hand stopped, shared across Hero, Single, Tower, AlbumScene, Clinic & Loupe ---
+    //     where the hand stopped, shared across Hero, Single, Tower, AlbumScene, Clinic & Merch ---
     const p = pointer.current;
     p.prevX = p.x;
     p.prevY = p.y;
@@ -901,18 +874,10 @@ export default function Compositor({ state }) {
     p.parallaxX = THREE.MathUtils.clamp(p.parallaxX + (p.targetX - 0.5 - p.parallaxX) * 0.06, -0.5, 0.5);
     p.parallaxY = THREE.MathUtils.clamp(p.parallaxY + (p.targetY - 0.5 - p.parallaxY) * 0.06, -0.5, 0.5);
 
-    // Hero "Hold to Charge" micro-interaction (only on S1 Hero before wall burst)
-    const canCharge = heroOn && tr < 0.12 && !reduce && p.holding;
-    const chargeTarget = canCharge ? 1 : 0;
-    const chargeRate = canCharge ? 1.25 : 3.2;
-    p.charge = THREE.MathUtils.clamp(p.charge + (chargeTarget - p.charge) * (1 - Math.exp(-dtB * chargeRate)), 0, 1);
-    if (!canCharge && p.charge < 0.004) p.charge = 0;
-    s.heroCharge = p.charge;
-
     // Publish shared brush state to all scenes (zero allocations)
     const brushSpd = Math.hypot(p.vx, p.vy);
     const brushMoving = brushSpd > 0.02;
-    const pointerActive = p.activeFrames > 0 || brushMoving || p.charge > 0.01 ? 1 : 0;
+    const pointerActive = p.activeFrames > 0 || brushMoving ? 1 : 0;
     if (p.activeFrames > 0) p.activeFrames--;
     if (s.brush) {
       s.brush.x = p.x;
@@ -922,6 +887,7 @@ export default function Compositor({ state }) {
       s.brush.speed = brushSpd;
       if (brushMoving) s.brush.angle = Math.atan2(p.vy, p.vx);
       s.brush.active = pointerActive;
+      s.brush.initialized = p.initialized;
     }
 
     // (a straight ramp: the shader turns it into a Bayer-ordered develop of the type)
@@ -947,7 +913,6 @@ export default function Compositor({ state }) {
       tu.u_active.value = reduce ? 0 : pointerActive;
       tu.u_dt.value = dtB;
       tu.u_time.value = time;
-      tu.u_charge.value = heroOn ? p.charge : 0;
       gt?.begin('trail');
       gl.setRenderTarget(ts.write);
       gl.render(passes.trailScene, passes.orthoCam);
@@ -1038,9 +1003,6 @@ export default function Compositor({ state }) {
         hu.uClean.value = 0;
         hu.uRawDither.value = 0;
         hu.uBreach.value = 0;
-        hu.uLoupe.value.z = 0;
-        hu.uLoupeVel.value.set(0, 0);
-        hu.uChargePos.value.z = 0;
         hu.uNoFilm.value = 1;
         hu.uCellPre.value = 0; // (the room's cells are cut for the main frame's grid only)
         hu.uWave2.value.x = 0; // (the TV's picture is not under the menu's wave)
@@ -1137,52 +1099,6 @@ export default function Compositor({ state }) {
     // (30%: all the way, the small logo dissolves into noise; this keeps it legible, in the room)
     u.uRawDither.value = studio && !tvMode ? 0.3 * (s.clinicWide ?? 0) : 0;
     u.uBreach.value = s.breach ?? 0;
-
-    // 3D Crystal Magnifying Loupe: active on desktop over the centered LOST MEDIA DVD Box stage
-    // Automatically retracts near side HUD flanks, top header, bottom floating dock, or while dragging
-    const wide = size.width / Math.max(size.height, 1) > 1.05;
-    // ...and only over the box itself (Studio: merchBoxRect), never over the empty stage beside it
-    const box = s.merchBoxRect;
-    const overBox =
-      !box ||
-      (p.x > box[0] - box[2] - 0.015 &&
-        p.x < box[0] + box[2] + 0.015 &&
-        Math.abs(p.y - box[1]) < box[3] + 0.015);
-    const inStage =
-      overBox &&
-      !s.touch &&
-      studio &&
-      !tvMode &&
-      (s.studioJourney ?? s.dvdJourney ?? 0) > 0.78 &&
-      p.initialized &&
-      !s.merchDrag?.active &&
-      p.x > (wide ? 0.24 : 0.08) &&
-      p.x < (wide ? 0.76 : 0.92) &&
-      p.y > 0.18 &&
-      p.y < 0.84;
-    const loupeTarget = inStage ? 1 : 0;
-    loupeStr.current += (loupeTarget - loupeStr.current) * (1 - Math.exp(-dtB * 9));
-    // Weighted optical glass inertia for S7 Crystal Loupe (glides smoothly behind the brush)
-    if (loupeStr.current > 0.002) {
-      const lPrevX = p.loupeX;
-      const lPrevY = p.loupeY;
-      const lK = reduce ? 1 : 1 - Math.exp(-dtB * 10.5);
-      p.loupeX += (p.x - p.loupeX) * lK;
-      p.loupeY += (p.y - p.loupeY) * lK;
-      const lvx = (p.loupeX - lPrevX) / Math.max(dtB, 1e-3);
-      const lvy = (p.loupeY - lPrevY) / Math.max(dtB, 1e-3);
-      const lvK = 1 - Math.exp(-dtB * 12);
-      p.loupeVx += (lvx - p.loupeVx) * lvK;
-      p.loupeVy += (lvy - p.loupeVy) * lvK;
-    } else {
-      p.loupeX = p.x;
-      p.loupeY = p.y;
-      p.loupeVx = 0;
-      p.loupeVy = 0;
-    }
-    u.uLoupe.value.set(p.loupeX, p.loupeY, loupeStr.current, 0.115);
-    u.uLoupeVel.value.set(reduce ? 0 : p.loupeVx, reduce ? 0 : p.loupeVy);
-    u.uChargePos.value.set(p.x, p.y, heroOn ? p.charge : 0);
     u.uTileFx.value = tileFx;
     // the hover's develop: from the brush (it trails the cursor softly), phones from the tile
     const hAt = s.tileHoverAt;

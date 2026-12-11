@@ -869,11 +869,11 @@
 
 .album-scene-title {
   margin: var(--unit) 0 0;
-  padding-bottom: 0.06em;
+  padding-bottom: 0.08em;
   font-family: var(--font-title);
   font-weight: 700;
   font-size: clamp(2.2rem, min(6vw, 10dvh), 8rem);
-  line-height: 1.04;
+  line-height: 1.1;
   white-space: normal;
 }
 
@@ -978,7 +978,8 @@ a.album-track-inner {
   font-family: 'Antonio', sans-serif;
   font-weight: 700;
   font-size: clamp(1.45rem, min(4vw, 7.2dvh), 5.2rem);
-  line-height: 0.98;
+  line-height: 1.14;
+  padding: 0.06em 0;
   white-space: normal;
   word-break: break-word;
 }
@@ -1075,12 +1076,8 @@ a.album-track-inner {
   }
 
   .album-track-name {
-    font-size: clamp(1.15rem, 6.2dvh, 1.85rem);
-    line-height: 1.02;
-  }
-
-  .album-track-name {
     font-size: clamp(1.05rem, 6.2dvh, 1.85rem);
+    line-height: 1.12;
   }
 }
 

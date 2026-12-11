@@ -19,6 +19,8 @@ const HEAD_POS = [0, 0, 0];
 
 const _fwd = new THREE.Vector3();
 const _up = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _rel = new THREE.Vector3();
 
 export const spatialState = {
   ready: false,
@@ -42,7 +44,6 @@ export const spatialState = {
   particleCursorX: 0,
   particleActive: false,
   pointerPan: 0,   // -1..1: the cursor's side of the screen (uiSounds), for panned UI sounds
-  heroCharge: 0,   // 0..1: the hero's hold-to-charge (Compositor)
   dvdSpin: 0,      // 0..1: how fast the DVD case is being turned by hand (pulsed, decayed by the driver)
   anchors: {
     wall: [...WALL_POS],
@@ -99,7 +100,6 @@ export function updateSpatialAudio(activeCam, state, mode) {
   spatialState.tvPull = state.tvPull ?? 0;
   spatialState.tvChan = state.tvChan ?? 0;
   spatialState.tvDive = state.tvDive ?? 0;
-  spatialState.heroCharge = mode === 'world' ? state.heroCharge ?? 0 : 0;
 
   if (spatialState.room !== 'clinic') {
     spatialState.particleActive = false;
@@ -109,21 +109,36 @@ export function updateSpatialAudio(activeCam, state, mode) {
 
   const ht = state.heroTile?.position;
   if (ht) {
-    spatialState.anchors.heroTile[0] = ht.x;
-    spatialState.anchors.heroTile[1] = ht.y;
-    spatialState.anchors.heroTile[2] = ht.z;
+    // Project heroTile into camera frame and gently widen lateral azimuth (2.1x) so the narrow
+    // photographic lens (~10° off-center thumbnail slot) translates into unmistakable 3D HRTF
+    // tracking as the tile flies in, hovers in the thumbnail slot, responds to mouse orbit, and whips past!
+    _right.crossVectors(_fwd, _up).normalize();
+    _rel.set(ht.x - p.x, ht.y - p.y, ht.z - p.z);
+    const rx = _rel.dot(_right);
+    const ry = _rel.dot(_up);
+    const rz = _rel.dot(_fwd);
+    const wideX = rx * 2.1;
+    spatialState.anchors.heroTile[0] = p.x + _right.x * wideX + _up.x * ry + _fwd.x * rz;
+    spatialState.anchors.heroTile[1] = p.y + _right.y * wideX + _up.y * ry + _fwd.y * rz;
+    spatialState.anchors.heroTile[2] = p.z + _right.z * wideX + _up.z * ry + _fwd.z * rz;
   }
 
   const focusIdx = Math.max(0, Math.min(4, Math.round(state.albumFocus ?? 0)));
   albumPanelPos(focusIdx, spatialState.anchors.album);
 }
 
-// Called from Studio.jsx each frame while the clinic particle simulation is running
-export function updateParticleAudio(cursorSpd, morphVel, cursorX, active) {
+// Called from Studio.jsx each frame while the clinic particle simulation is running.
+// Only reports energy when the 3D cursor ray actually hits the dot cloud (Igloo collider pattern)
+// or when dots morph/scan, and updates the live 3D world position of the cloud for HRTF panning!
+export function updateParticleAudio(cloudHitSpd, morphVel, worldPos, active) {
   spatialState.particleActive = active;
-  spatialState.particleSpeed = active ? cursorSpd : 0;
+  spatialState.particleSpeed = active ? cloudHitSpd : 0;
   spatialState.particleMorph = active ? morphVel : 0;
-  spatialState.particleCursorX = cursorX;
+  if (worldPos) {
+    spatialState.anchors.head[0] = worldPos.x;
+    spatialState.anchors.head[1] = worldPos.y;
+    spatialState.anchors.head[2] = worldPos.z;
+  }
 }
 
 // the DVD case turned by a drag (InvertedShowroom): speed 0..1, held as the peak, the driver decays it

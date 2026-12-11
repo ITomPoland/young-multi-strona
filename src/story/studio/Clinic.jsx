@@ -177,6 +177,34 @@ export default function Clinic({ state, studioState, asset }) {
           uniforms: { uTime: { value: 0 }, uOn: { value: 0 }, uSeed: { value: i * 3.7 } }
         })
     );
+    // Shared uniforms for back inner wall (renderOrder 1, behind beads) and front outer wall (renderOrder 3, OVER beads!)
+    const glassUniforms = {
+      uK: { value: 0 },
+      uLight: light,
+      uEnergy: { value: 0 },
+      uScanY: { value: 1 },
+      uScanOn: { value: 0 },
+      uRim: { value: new THREE.Color(0.55, 0.85, 0.95) }
+    };
+    const glassBase = {
+      vertexShader: GLASS_VERT,
+      fragmentShader: GLASS_FRAG,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      // like the dots: strong lines take the pixel's alpha down (raw, crisp); faint glass
+      // stays in the dither
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      uniforms: glassUniforms
+    };
+    const glassBack = new THREE.ShaderMaterial({ ...glassBase, side: THREE.BackSide });
+    const glassFront = new THREE.ShaderMaterial({ ...glassBase, side: THREE.FrontSide });
     return {
       light,
       capLight,
@@ -190,30 +218,9 @@ export default function Clinic({ state, studioState, asset }) {
       wires: new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FLAT_FRAG, uniforms: { uCol: { value: new THREE.Color(0.018, 0.02, 0.022) }, uLight: light } }),
       screens,
       tube: new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: TUBE_FRAG, uniforms: { uOn: { value: 0 } } }),
-      glass: new THREE.ShaderMaterial({
-        vertexShader: GLASS_VERT,
-        fragmentShader: GLASS_FRAG,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        // like the dots: strong lines take the pixel's alpha down (raw, crisp); faint glass
-        // stays in the dither
-        blending: THREE.CustomBlending,
-        blendEquation: THREE.AddEquation,
-        blendSrc: THREE.SrcAlphaFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        blendEquationAlpha: THREE.AddEquation,
-        blendSrcAlpha: THREE.ZeroFactor,
-        blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-        uniforms: {
-          uK: { value: 0 },
-          uLight: light,
-          uEnergy: { value: 0 },
-          uScanY: { value: 1 },
-          uScanOn: { value: 0 },
-          uRim: { value: new THREE.Color(0.55, 0.85, 0.95) }
-        }
-      })
+      glass: glassFront,
+      glassBack,
+      glassFront
     };
   }, [asset]);
 
@@ -223,7 +230,7 @@ export default function Clinic({ state, studioState, asset }) {
   useEffect(
     () => () => {
       if (!mats) return;
-      [mats.room, mats.capsule, mats.floor, mats.wires, mats.tube, mats.glass, ...mats.screens].forEach((m) => m.dispose());
+      [mats.room, mats.capsule, mats.floor, mats.wires, mats.tube, mats.glassBack, mats.glassFront, ...mats.screens].forEach((m) => m.dispose());
     },
     [mats]
   );
@@ -298,7 +305,9 @@ export default function Clinic({ state, studioState, asset }) {
         {G.Tube && <mesh geometry={G.Tube} material={mats.tube} />}
       </group>
       <mesh geometry={G.Capsule} material={mats.capsule} />
-      <mesh position={[0, (GLASS_Y0 + GLASS_Y1) / 2, 0]} geometry={glassGeo} material={mats.glass} renderOrder={1} />
+      {/* True 3-layer glass enclosure: Back wall (order 1) -> 3D beads (order 2) -> Front glass wall (order 3)! */}
+      <mesh position={[0, (GLASS_Y0 + GLASS_Y1) / 2, 0]} geometry={glassGeo} material={mats.glassBack} renderOrder={1} />
+      <mesh position={[0, (GLASS_Y0 + GLASS_Y1) / 2, 0]} geometry={glassGeo} material={mats.glassFront} renderOrder={3} />
     </group>
   );
 }

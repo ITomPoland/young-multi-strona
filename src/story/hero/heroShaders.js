@@ -95,7 +95,7 @@ const GLSL_COMMON = /* glsl */ `
 
 // ---------------------------------------------------------------------
 // PASS 1: ping-pong fluid velocity / momentum ribbon trail under the mouse (256x256)
-// Semi-Lagrangian advection + vorticity curl + velocity-tapered calligraphic ribbon + Hero charge pulse
+// Semi-Lagrangian advection + vorticity curl + velocity-tapered calligraphic ribbon
 // ---------------------------------------------------------------------
 export const TRAIL_FRAG = /* glsl */ `
   varying vec2 vUv;
@@ -108,7 +108,6 @@ export const TRAIL_FRAG = /* glsl */ `
   uniform float u_active;
   uniform float u_dt;
   uniform float u_time;
-  uniform float u_charge;
 
   const float ZERO = 128.0 / 255.0;
 
@@ -174,19 +173,6 @@ export const TRAIL_FRAG = /* glsl */ `
 
       vel = clamp(vel + imp * brush, vec2(-0.49), vec2(0.49));
       energy = clamp(energy + brush * (0.48 + 0.42 * min(speed, 1.4)), 0.0, 1.0);
-    }
-
-    // Hero "Hold to Charge": builds a living radial tension ring & vortex under the held pointer
-    if (u_charge > 0.005) {
-      vec2 dc = p - b;
-      float distC = length(dc);
-      float chargeR = mix(0.09, 0.27, u_charge);
-      float ring = exp(-pow((distC - chargeR * 0.72) / max(0.055 + 0.03 * u_charge, 0.01), 2.0));
-      float core = exp(-(distC * distC) / max(chargeR * chargeR * 0.6, 0.002));
-      vec2 radDir = dc / max(distC, 1e-4);
-      vec2 tangDir = vec2(-radDir.y, radDir.x);
-      vel = clamp(vel + (radDir * 0.045 + tangDir * 0.035) * (ring + core * 0.5) * u_charge, vec2(-0.49), vec2(0.49));
-      energy = clamp(energy + (core * 0.36 + ring * 0.52) * u_charge, 0.0, 1.0);
     }
 
     gl_FragColor = vec4(vel + ZERO, energy, 1.0);
@@ -266,13 +252,10 @@ export const COMPOSITE_FRAG = /* glsl */ `
   uniform float uClean;     // 0 = dithered story look, 1 = clean image (album ring)
   uniform float uRawDither; // 0..1: pixels marked raw (alpha < 0.5) join the dither too (the clinic's wide shot)
   uniform float uBreach;    // 0..1 floor-slab cross-section chromatic wipe during S6->S7
-  uniform vec4 uLoupe;      // xy = smoothed cursor UV (0..1), z = active strength (0..1), w = radius (screen-H units)
-  uniform vec2 uLoupeVel;   // smoothed loupe glide velocity for subtle optical tilt/prism shift
-  uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film / loupe
+  uniform float uNoFilm;    // S8: 1 = render the plain hero frame (for the TV), no film
   uniform float uTileFx;    // S3: the hero's brush paints the single's cover clean (pixels marked alpha 0.9)
   uniform vec3 uTileHover;  // S3 hover: xy = where it develops from (UV), z = 0..1 how far
   uniform float uCellK;     // dither cell scale: 2 for the first beat after the preloader (its last level), then 1
-  uniform vec3 uChargePos;  // Hero Hold-to-Charge: xy = pointer UV, z = charge strength (0..1)
   uniform sampler2D tGlowMax; // the glow's map (GLOWMAX_*): the brightest texel within the taps' reach, per 8x8 block
   uniform float uGlowMaxOn;
   // THE ROOM'S CELLS: the room layer (5 soft taps + the dither) depends only on the dither
@@ -637,73 +620,13 @@ export const COMPOSITE_FRAG = /* glsl */ `
       return;
     }
 
-    // === FILM: scanlines, cursor rim, charge halo, grain, vignette ===
+    // === FILM: scanlines, cursor rim, grain, vignette ===
     float scan = 0.97 + 0.03 * sin(gl_FragCoord.y * 1.4);
     float rim = smoothstep(0.04, 0.20, energy) * (1.0 - smoothstep(0.22, 0.55, energy));
     col = col * scan + vec3(0.32, 0.52, 0.58) * rim * 0.22;
-    // Hero Hold-to-Charge subtle radial tension ring
-    if (uHero > 0.001 && uChargePos.z > 0.005) {
-      vec2 cd = (vUv - uChargePos.xy) * vec2(aspect, 1.0);
-      float cDist = length(cd);
-      float cR = mix(0.06, 0.21, uChargePos.z);
-      float cRing = exp(-pow((cDist - cR) / 0.022, 2.0)) * uChargePos.z * uHero;
-      float cCore = exp(-(cDist * cDist) / 0.03) * uChargePos.z * uHero;
-      col += vec3(0.58, 0.88, 0.98) * (cRing * 0.42 + cCore * 0.14);
-    }
     float grain = (hash(gl_FragCoord.xy + fract(uTime * 31.7)) - 0.5) * 0.022;
     float vig = 1.0 - smoothstep(0.45, 1.28, length((vUv - 0.5) * vec2(1.15, 1.05)));
     col = col * mix(0.76, 1.0, vig) + grain;
-
-    // === 3D OPTICAL CRYSTAL GLASS MAGNIFYING LOUPE (Dark Lost Media clinical optics, S7) ===
-    // Smooth spherical convex magnification (1.85x) + prismatic RGB dispersion + icy teal-silver glass rim
-    if (uLoupe.z > 0.004) {
-      vec2 lDelta = vUv - uLoupe.xy;
-      vec2 lMetric = vec2(lDelta.x * aspect, lDelta.y);
-      float lDist = length(lMetric);
-      float R = uLoupe.w * mix(0.62, 1.0, uLoupe.z);
-
-      // Subtle dark glass rim shadow (shifts slightly with optical inertia velocity)
-      vec2 shOff = vec2(0.007, -0.012) - clamp(uLoupeVel * 0.014, vec2(-0.008), vec2(0.008));
-      float shDist = length(lMetric - shOff);
-      float dropSh = smoothstep(R * 1.28, R * 0.88, shDist) * smoothstep(R * 0.96, R * 1.04, lDist);
-      col *= 1.0 - dropSh * 0.35 * uLoupe.z;
-
-      if (lDist < R * 1.02) {
-        float rn = clamp(lDist / max(R, 0.0001), 0.0, 1.0);
-        float inside = 1.0 - smoothstep(0.965, 1.0, rn);
-        float zCurve = sqrt(max(1.0 - rn * rn, 0.0));
-        float magScale = mix(0.54, 0.88, pow(rn, 2.2));
-        vec2 magUv = uLoupe.xy + lDelta * magScale;
-        // Isotropic (aspect-corrected) dispersion concentrated near the curved rim so fine print in the center stays razor-sharp
-        vec2 rDir = normalize(lMetric + vec2(0.00001)) * vec2(1.0 / aspect, 1.0);
-        float velBoost = clamp(length(uLoupeVel) * 0.65, 0.0, 0.75);
-        float disp = (0.0085 + 0.0045 * velBoost) * pow(rn, 2.8) * uLoupe.z;
-        vec2 velPrism = clamp(uLoupeVel * 0.0032, vec2(-0.004), vec2(0.004)) * rn * uLoupe.z;
-        vec3 lensRgb = vec3(
-          texture2D(tScene, clamp(magUv + rDir * disp + velPrism, vec2(0.001), vec2(0.999))).r,
-          texture2D(tScene, clamp(magUv, vec2(0.001), vec2(0.999))).g,
-          texture2D(tScene, clamp(magUv - rDir * disp - velPrism, vec2(0.001), vec2(0.999))).b
-        );
-        // Micro-sharpening + subtle optical clarity lift inside lens (reveals fine print & tracklist!)
-        vec2 px = 1.0 / uRes;
-        vec3 blurL = (
-          texture2D(tScene, clamp(magUv + vec2(px.x, 0.0) * 1.35, vec2(0.001), vec2(0.999))).rgb +
-          texture2D(tScene, clamp(magUv - vec2(px.x, 0.0) * 1.35, vec2(0.001), vec2(0.999))).rgb +
-          texture2D(tScene, clamp(magUv + vec2(0.0, px.y) * 1.35, vec2(0.001), vec2(0.999))).rgb +
-          texture2D(tScene, clamp(magUv - vec2(0.0, px.y) * 1.35, vec2(0.001), vec2(0.999))).rgb
-        ) * 0.25;
-        lensRgb = clamp((lensRgb + (lensRgb - blurL) * 0.55) * 1.08, 0.0, 1.0);
-
-        vec3 glassN = normalize(vec3(lMetric / max(R, 0.0001), max(zCurve, 0.08)));
-        float fres = pow(1.0 - max(glassN.z, 0.0), 3.2);
-        vec3 Lspec = normalize(vec3(-0.45, 0.65, 0.62));
-        float crescent = pow(max(dot(glassN, Lspec), 0.0), 42.0) * 0.48;
-        float rimBevel = exp(-pow((rn - 0.96) / 0.030, 2.0));
-        lensRgb += vec3(0.75, 0.94, 1.0) * (crescent + fres * 0.28 + rimBevel * 0.52);
-
-        col = mix(col, lensRgb, inside * uLoupe.z);
-      }
-    }
 
     // flying dust sits on top of everything (premultiplied)
     if (uDustOn > 0.5) {

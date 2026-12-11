@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SHOWROOM_FLOOR_Y, DVD_W, DVD_H, DVD_D, DVD_CENTER_Z } from './showroomConfig';
 import { isReducedMotion } from '../../lib/reducedMotion';
@@ -92,13 +92,17 @@ const DVD_VERT = /* glsl */ `
   }
 `;
 
-// Clearcoat DVD-case plastic sleeve shader (looks crisp both grazing flat close-up AND upright!)
+// Clearcoat DVD-case plastic sleeve shader with physical 3D studio strip-light sweep & restrained
+// cold archival holographic foil sheen on hover (zero screen-space loupe/bubble).
 const DVD_SLEEVE_FRAG = /* glsl */ `
   uniform sampler2D tMap;
   uniform float uHasMap;
   uniform float uGloss;
   uniform vec2 uLightUv;
   uniform vec3 uRim;
+  uniform float uHover;
+  uniform vec2 uHoverUv;
+  uniform float uHoverSpd;
   varying vec3 vWorld;
   varying vec3 vN;
   varying vec2 vUv;
@@ -126,36 +130,61 @@ const DVD_SLEEVE_FRAG = /* glsl */ `
     vec3 n = normalize(toShowDir(vN));
     vec3 v = normalize(toShowPos(cameraPosition) - p);
 
-    // Subtle polypropylene wrap wave so studio light glides smoothly across the cover surface
+    // Subtle polypropylene wrap wave so studio light glides physically across the sleeve
     float r1 = vn(vUv * vec2(4.2, 5.5));
     float r2 = vn(vUv * vec2(4.2, 5.5) + vec2(0.06, 0.0));
     float r3 = vn(vUv * vec2(4.2, 5.5) + vec2(0.0, 0.06));
-    vec3 coatN = normalize(n + vec3((r2 - r1) * 0.30, (r3 - r1) * 0.30, 0.0) * uGloss);
+    vec2 wrapSlope = vec2(r2 - r1, r3 - r1);
+    vec3 coatN = normalize(n + vec3(wrapSlope * 0.30, 0.0) * uGloss);
 
-    // Three-point clinical studio light (overhead key + camera-side fill so both flat & upright views read clearly!)
-    vec3 Lkey = normalize(vec3(-0.32 + (uLightUv.x - 0.5) * 0.6, 0.68 + (uLightUv.y - 0.5) * 0.4, 0.72));
+    // Three-point clinical studio light (overhead key + camera-side fill so both flat & upright views read clearly)
+    vec3 Lkey = normalize(vec3(-0.32 + (uLightUv.x - 0.5) * 0.72, 0.68 + (uLightUv.y - 0.5) * 0.48, 0.72));
     vec3 Lcam = normalize(v + vec3(0.0, 0.25, 0.15));
     float key = max(dot(n, Lkey), 0.0);
     float camLit = max(dot(n, Lcam), 0.0);
-    float fres = pow(1.0 - max(dot(coatN, v), 0.0), 3.0);
+    float ndv = max(dot(coatN, v), 0.0);
+    float fres = pow(1.0 - ndv, 3.0);
 
     vec3 Hkey = normalize(Lkey + v);
     vec3 Hcam = normalize(Lcam + v);
-    float clearcoat = pow(max(dot(coatN, Hkey), 0.0), 62.0) * 0.52 * uGloss
+    float clearcoat = pow(max(dot(coatN, Hkey), 0.0), 62.0) * (0.50 + 0.22 * uHover) * uGloss
                     + pow(max(dot(coatN, Hcam), 0.0), 34.0) * 0.16 * uGloss;
 
     vec3 albedo = uHasMap > 0.5 ? texture2D(tMap, vUv).rgb : vec3(0.022, 0.028, 0.034);
+    float luma = dot(albedo, vec3(0.299, 0.587, 0.114));
     vec2 e = min(vUv, 1.0 - vUv);
-    float bev = 1.0 - smoothstep(0.002, 0.014, min(e.x, e.y));
+    float bev = 1.0 - smoothstep(0.002, 0.015, min(e.x, e.y));
 
-    vec3 col = albedo * (0.42 + 0.56 * key + 0.34 * camLit);
+    // Physical 3D anisotropic studio strip-light sweep + cool silver/ice-cyan holographic foil glint on hover
+    float h = uHover * uHover * (3.0 - 2.0 * uHover);
+    vec2 delta = (vUv - uHoverUv) + wrapSlope * 0.085;
+    float diag = dot(delta, vec2(0.819, 0.574));
+    float stripCore = exp(-pow(diag / 0.13, 2.0));
+    float stripSoft = exp(-pow(diag / 0.34, 2.0));
+    float spot = exp(-dot(delta * vec2(1.0, 1.25), delta * vec2(1.0, 1.25)) * 4.2);
+    float frontFace = smoothstep(0.05, 0.45, dot(n, v));
+    float sweepVis = h * frontFace * uGloss;
+
+    // Restrained dark-Lost-Media prismatic foil tint (cold silver -> ice cyan -> faint pearl indigo, never rainbow)
+    float phase = ndv * 5.2 + diag * 5.8 + (vUv.x - vUv.y) * 1.6;
+    vec3 holo = vec3(0.74, 0.88, 0.96) + vec3(0.10, 0.04, 0.12) * sin(phase + vec3(0.0, 1.3, 2.6));
+    float foilInk = smoothstep(0.16, 0.72, luma);
+    float glideBoost = 1.0 + uHoverSpd * 0.32;
+
+    vec3 col = albedo * (0.42 + 0.56 * key + 0.34 * camLit + 0.09 * spot * sweepVis);
     col += vec3(0.90, 0.96, 1.0) * clearcoat;
-    col += uRim * (fres * 0.38 * uGloss + bev * 0.22);
+    // Softbox strip reflection across the polypropylene clearcoat
+    col += vec3(0.84, 0.95, 1.0) * (stripCore * 0.17 + stripSoft * 0.065) * sweepVis * glideBoost;
+    // Cold metallic foil catch on printed highlights & grazing Fresnel angle
+    col += holo * (stripCore * (0.11 + 0.18 * foilInk) + fres * 0.20 * (0.45 + 0.55 * stripSoft)) * sweepVis;
+    // Crisp molded case edge & rim response
+    col += uRim * (fres * (0.38 + 0.16 * h) * uGloss + bev * (0.22 + 0.14 * h));
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
 export default function LostMediaBox({ state }) {
+  const { gl } = useThree();
   const groupRef = useRef();
 
   const [frontTex, setFrontTex] = useState(null);
@@ -230,7 +259,10 @@ export default function LostMediaBox({ state }) {
   const mats = useMemo(() => {
     const shared = {
       uLightUv: { value: new THREE.Vector2(0.5, 0.55) },
-      uRim: { value: RIM_COLOR }
+      uRim: { value: RIM_COLOR },
+      uHover: { value: 0 },
+      uHoverUv: { value: new THREE.Vector2(0.5, 0.5) },
+      uHoverSpd: { value: 0 }
     };
     const makeMat = (gloss = 1.0) =>
       new THREE.ShaderMaterial({
@@ -291,8 +323,19 @@ export default function LostMediaBox({ state }) {
   );
 
   // (rx / ry: the live part of the pose only, see below)
-  const smoothPose = useRef({ rx: 0, ry: 0 });
+  const smoothPose = useRef({ rx: 0, ry: 0, hover: 0, hx: 0.5, hy: 0.5, hSpd: 0, lift: 0 });
   const wasVisible = useRef(false);
+  const wasCursorOn = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (wasCursorOn.current && gl?.domElement) {
+        gl.domElement.style.cursor = '';
+        wasCursorOn.current = false;
+      }
+    },
+    [gl]
+  );
 
   useFrame((frame, dt) => {
     const s = state.current;
@@ -304,12 +347,19 @@ export default function LostMediaBox({ state }) {
     g.visible = visible;
     const appearing = visible && !wasVisible.current;
     wasVisible.current = visible;
-    if (!visible) return;
+    if (!visible) {
+      if (wasCursorOn.current) {
+        gl.domElement.style.cursor = '';
+        wasCursorOn.current = false;
+      }
+      return;
+    }
 
     const d = Math.min(dt, 0.08);
     const time = frame.clock.elapsedTime;
     const p = s.pointer;
-    const drag = s.merchDrag ?? { dx: 0, dy: 0 };
+    const brush = s.brush;
+    const drag = s.merchDrag ?? { active: false, dx: 0, dy: 0 };
     const flip = s.dvdFlip ?? 0;
 
     // 1. Flat floor phase (j <= 0.50): lies strictly flat at rotX = -PI/2 directly under Atrium floor!
@@ -318,16 +368,63 @@ export default function LostMediaBox({ state }) {
     const standT = THREE.MathUtils.smoothstep(j, 0.50, 0.97);
     const holdT = THREE.MathUtils.smoothstep(j, 0.76, 1.0);
     const sp = smoothPose.current;
+    const reduce = isReducedMotion();
+
+    // Detect desktop hover strictly over the 3D DVD box bounds (computed in Studio: s.merchBoxRect)
+    const box = s.merchBoxRect;
+    const bx = brush?.x ?? 0.5;
+    const by = brush?.y ?? 0.5;
+    const canHover = Boolean(!s.touch && !s.tvOn && holdT > 0.72 && brush?.initialized && box);
+    const overBox =
+      canHover &&
+      Math.abs(bx - box[0]) <= box[2] + 0.012 &&
+      Math.abs(by - box[1]) <= box[3] + 0.012;
+
+    // Native tactile PixelCursor hand over the grabbable 3D DVD box (no reticles/crosshairs)
+    const grabCursor = Boolean(overBox || (holdT > 0.72 && drag.active));
+    if (grabCursor !== wasCursorOn.current) {
+      gl.domElement.style.cursor = grabCursor ? 'pointer' : '';
+      wasCursorOn.current = grabCursor;
+    }
+
+    // Smooth hover strength & local cover UV for the 3D studio strip-light sweep.
+    // Continuously pre-track clamped edge UV while approaching and snap when entering from 0
+    // so the light strip breathes in right under the cursor (zero center-to-edge jump on first hover!).
+    const hoverTarget = overBox ? 1 : drag.active ? 0.55 : 0;
+    const hRate = hoverTarget > sp.hover ? 3.4 : 2.5;
+    const entering = sp.hover < 0.015 && hoverTarget > 0;
+    sp.hover += (hoverTarget - sp.hover) * (1 - Math.exp(-d * hRate));
+    if (sp.hover < 0.002 && hoverTarget === 0) sp.hover = 0;
+
+    if (box && canHover) {
+      const localU = THREE.MathUtils.clamp((bx - (box[0] - box[2])) / Math.max(box[2] * 2, 1e-4), 0, 1);
+      const localV = THREE.MathUtils.clamp((by - (box[1] - box[3])) / Math.max(box[3] * 2, 1e-4), 0, 1);
+      if (entering || reduce) {
+        sp.hx = localU;
+        sp.hy = localV;
+      } else {
+        const uvK = 1 - Math.exp(-d * (overBox || drag.active ? 7.5 : 4.0));
+        sp.hx += (localU - sp.hx) * uvK;
+        sp.hy += (localV - sp.hy) * uvK;
+      }
+    } else {
+      const restK = 1 - Math.exp(-d * 2.5);
+      sp.hx += (0.5 - sp.hx) * restK;
+      sp.hy += (0.55 - sp.hy) * restK;
+    }
+    const rawSpd = overBox || drag.active ? Math.min((brush?.speed ?? 0) * 0.45, 1) : 0;
+    sp.hSpd += (rawSpd - sp.hSpd) * (1 - Math.exp(-d * (rawSpd > sp.hSpd ? 7 : 3.5)));
 
     const activeFlip = flip * holdT;
 
     // The pose = the scroll's part (lying flat under the clinic's floor -> standing up), set
-    // exactly, + the live part (the pointer sway, dragging, the flip button), smoothed.
-    const reduce = isReducedMotion();
+    // exactly, + the live part (weighted magnetic pointer tilt, dragging, flip button), smoothed.
     const baseRx = THREE.MathUtils.lerp(-Math.PI / 2, 0.03, standT);
     const baseRy = -0.14 * standT;
-    const idleRx = reduce ? 0 : Math.sin(time * 0.48) * 0.016 - p.sy * 0.12;
-    const idleRy = reduce ? 0 : Math.sin(time * 0.36) * 0.042 + p.sx * 0.24;
+    const hSmooth = sp.hover * sp.hover * (3 - 2 * sp.hover);
+    const magTilt = 1 + hSmooth * 0.34;
+    const idleRx = reduce ? 0 : Math.sin(time * 0.48) * 0.016 - p.sy * 0.12 * magTilt;
+    const idleRy = reduce ? 0 : Math.sin(time * 0.36) * 0.042 + p.sx * 0.24 * magTilt;
     const liveRx = (idleRx + drag.dy) * holdT;
     const liveRy = activeFlip * Math.PI + (idleRy + drag.dx) * holdT;
 
@@ -335,16 +432,26 @@ export default function LostMediaBox({ state }) {
       sp.rx = liveRx;
       sp.ry = liveRy;
     }
-    const k = 1 - Math.exp(-d * 7.0);
+    const k = 1 - Math.exp(-d * 6.0);
     sp.rx += (liveRx - sp.rx) * k;
     sp.ry += (liveRy - sp.ry) * k;
 
+    const liftTarget = reduce ? 0 : (overBox ? 1 : 0) * holdT;
+    sp.lift += (liftTarget - sp.lift) * (1 - Math.exp(-d * 3.5));
+
     const bob = reduce ? 0 : Math.sin(time * 0.9) * 0.10 * holdT;
     const posY = THREE.MathUtils.lerp(-DVD_D * 0.5, 0.20, standT) + bob;
-    g.position.set(0, posY, DVD_CENTER_Z);
+    const posZ = DVD_CENTER_Z + sp.lift * 0.11;
+    g.position.set(0, posY, posZ);
     g.rotation.set(baseRx + sp.rx, baseRy + sp.ry, 0, 'YXZ');
 
-    mats.shared.uLightUv.value.set(0.5 + p.sx * 0.42, 0.55 + p.sy * 0.35);
+    mats.shared.uLightUv.value.set(
+      THREE.MathUtils.lerp(0.5 + p.sx * 0.42, sp.hx, hSmooth * 0.4),
+      THREE.MathUtils.lerp(0.55 + p.sy * 0.35, sp.hy, hSmooth * 0.4)
+    );
+    mats.shared.uHover.value = sp.hover;
+    mats.shared.uHoverUv.value.set(sp.hx, sp.hy);
+    mats.shared.uHoverSpd.value = reduce ? 0 : sp.hSpd;
   });
 
   return (

@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-10T21:25:25.879Z",
+ "generated": "2026-12-11T18:24:22.050Z",
  "formats": [
   "webm",
   "m4a"
@@ -65,31 +65,97 @@
      "mtime": 1796559555162.4595,
      "dur": 0.3986,
      "bytes": {
-      "webm": 2650,
-      "m4a": 4426
+      "webm": 2465,
+      "m4a": 4462
      },
      "lufsIn": -28.1,
-     "gain": 4.1
+     "gain": -9.4
     },
     "b": {
      "mtime": 1796559559435.3047,
      "dur": 0.4807,
      "bytes": {
-      "webm": 3051,
-      "m4a": 5142
+      "webm": 2841,
+      "m4a": 5215
      },
      "lufsIn": -28.1,
-     "gain": 3.5
+     "gain": -10.5
     },
     "c": {
      "mtime": 1796559557413.843,
      "dur": 0.4445,
      "bytes": {
-      "webm": 2821,
-      "m4a": 4778
+      "webm": 2628,
+      "m4a": 4857
      },
      "lufsIn": -24.9,
-     "gain": 0.9
+     "gain": -11.4
+    }
+   }
+  },
+  "ui-hover": {
+   "variants": [
+    "a",
+    "b",
+    "c"
+   ],
+   "dur": 0.5163,
+   "loop": null,
+   "mono": true,
+   "stream": false,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1797006828082.1584,
+     "dur": 0.5163,
+     "bytes": {
+      "webm": 2598,
+      "m4a": 5419
+     },
+     "lufsIn": -21.5,
+     "gain": -14.7
+    },
+    "b": {
+     "mtime": 1797006832526.2031,
+     "dur": 0.4828,
+     "bytes": {
+      "webm": 2677,
+      "m4a": 5213
+     },
+     "lufsIn": -23.5,
+     "gain": -10.3
+    },
+    "c": {
+     "mtime": 1797006836672.5735,
+     "dur": 0.4607,
+     "bytes": {
+      "webm": 2369,
+      "m4a": 4977
+     },
+     "lufsIn": -19.7,
+     "gain": -14.5
+    }
+   }
+  },
+  "ui-toggle": {
+   "variants": [
+    "a"
+   ],
+   "dur": 0.4602,
+   "loop": null,
+   "mono": true,
+   "stream": false,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1797006242792.0413,
+     "dur": 0.4602,
+     "bytes": {
+      "webm": 2754,
+      "m4a": 5010
+     },
+     "lufsIn": -37.4,
+     "gain": 1
     }
    }
   },
@@ -225,80 +291,141 @@
     }
    }
   },
-  "panel-lock": {
+  "album-reveal": {
    "variants": [
-    "a",
-    "b",
-    "c",
-    "d"
+    "a"
    ],
-   "dur": 0.3197,
+   "dur": 0.5796,
    "loop": null,
    "mono": true,
    "stream": false,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796559713094.64,
-     "dur": 0.3197,
+     "mtime": 1797006880180.6853,
+     "dur": 0.5796,
      "bytes": {
-      "webm": 2587,
-      "m4a": 4280
+      "webm": 4645,
+      "m4a": 7845
      },
-     "lufsIn": -30.6,
-     "gain": 8.2
+     "lufsIn": -29.9,
+     "gain": 1.8
+    }
+   }
+  },
+  "tower-sub-loop": {
+   "variants": [
+    "a"
+   ],
+   "dur": 6.8,
+   "loop": [
+    0,
+    6.8
+   ],
+   "mono": true,
+   "stream": false,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1797006544646.915,
+     "dur": 6.8,
+     "bytes": {
+      "webm": 36655,
+      "m4a": 69957
+     },
+     "lufsIn": -28.6,
+     "gain": -2.4
+    }
+   }
+  },
+  "glass-pass": {
+   "variants": [
+    "a",
+    "b"
+   ],
+   "dur": 1.5479,
+   "loop": null,
+   "mono": false,
+   "stream": false,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1797006475670.1565,
+     "dur": 1.5479,
+     "bytes": {
+      "webm": 15650,
+      "m4a": 26032
+     },
+     "lufsIn": -21.4,
+     "gain": 0.4
     },
     "b": {
-     "mtime": 1796559715381.3022,
-     "dur": 0.3189,
+     "mtime": 1797006472634.9043,
+     "dur": 1.5117,
      "bytes": {
-      "webm": 2575,
-      "m4a": 4340
+      "webm": 16347,
+      "m4a": 25866
      },
-     "lufsIn": -33,
-     "gain": 9.9
-    },
-    "c": {
-     "mtime": 1796559717569.9624,
-     "dur": 0.4355,
+     "lufsIn": -17.3,
+     "gain": -4.5
+    }
+   }
+  },
+  "particles-loop": {
+   "variants": [
+    "a"
+   ],
+   "dur": 3.55,
+   "loop": [
+    0,
+    3.55
+   ],
+   "mono": true,
+   "stream": false,
+   "placeholder": false,
+   "files": {
+    "a": {
+     "mtime": 1797006324996.1926,
+     "dur": 3.55,
      "bytes": {
-      "webm": 3987,
-      "m4a": 5589
+      "webm": 24679,
+      "m4a": 41921
      },
-     "lufsIn": -32.4,
-     "gain": 8.3
-    },
-    "d": {
-     "mtime": 1796559719527.7383,
-     "dur": 0.3861,
-     "bytes": {
-      "webm": 2916,
-      "m4a": 4991
-     },
-     "lufsIn": -34.5,
-     "gain": 7.6
+     "lufsIn": -45.6,
+     "gain": 14.4
     }
    }
   },
   "channel-switch": {
    "variants": [
-    "a"
+    "a",
+    "b"
    ],
-   "dur": 0.7816,
+   "dur": 0.8325,
    "loop": null,
    "mono": true,
    "stream": false,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796566046839.112,
-     "dur": 0.7816,
+     "mtime": 1797006695532.0188,
+     "dur": 0.8325,
      "bytes": {
-      "webm": 5297,
-      "m4a": 8993
+      "webm": 5474,
+      "m4a": 9358
      },
-     "lufsIn": -33,
-     "gain": 13
+     "lufsIn": -36.7,
+     "gain": 8
+    },
+    "b": {
+     "mtime": 1797006703373.688,
+     "dur": 0.7513,
+     "bytes": {
+      "webm": 4901,
+      "m4a": 8714
+     },
+     "lufsIn": -37.1,
+     "gain": 6.9
     }
    }
   },
@@ -306,21 +433,24 @@
    "variants": [
     "a"
    ],
-   "dur": 26.3377,
-   "loop": null,
+   "dur": 17.2654,
+   "loop": [
+    0,
+    17.2654
+   ],
    "mono": false,
-   "stream": true,
+   "stream": false,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937923641.1736,
-     "dur": 26.3377,
+     "mtime": 1797013111389.5386,
+     "dur": 17.2654,
      "bytes": {
-      "webm": 300318,
-      "m4a": 484897
+      "webm": 196424,
+      "m4a": 338036
      },
-     "lufsIn": -16.8,
-     "gain": -5.2
+     "lufsIn": -8.7,
+     "gain": -9.3
     }
    }
   },
@@ -328,21 +458,24 @@
    "variants": [
     "a"
    ],
-   "dur": 26.3377,
-   "loop": null,
+   "dur": 21.762,
+   "loop": [
+    0,
+    21.762
+   ],
    "mono": false,
-   "stream": true,
+   "stream": false,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937921309.5735,
-     "dur": 26.3377,
+     "mtime": 1796984647152.2505,
+     "dur": 21.762,
      "bytes": {
-      "webm": 307632,
-      "m4a": 486297
+      "webm": 264032,
+      "m4a": 436986
      },
      "lufsIn": -14.9,
-     "gain": -7.1
+     "gain": -3.1
     }
    }
   },
@@ -350,21 +483,24 @@
    "variants": [
     "a"
    ],
-   "dur": 24,
-   "loop": null,
+   "dur": 6.7948,
+   "loop": [
+    0,
+    6.7948
+   ],
    "mono": false,
-   "stream": true,
+   "stream": false,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937925814.4082,
-     "dur": 24,
+     "mtime": 1797012936829.7898,
+     "dur": 6.7948,
      "bytes": {
-      "webm": 302220,
-      "m4a": 492402
+      "webm": 87265,
+      "m4a": 132944
      },
-     "lufsIn": -6,
-     "gain": -16
+     "lufsIn": -14,
+     "gain": -4
     }
    }
   },
@@ -372,21 +508,21 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937916879.5786,
-     "dur": 18,
+     "mtime": 1796984642920.303,
+     "dur": 16.8,
      "bytes": {
-      "webm": 225624,
-      "m4a": 376307
+      "webm": 208514,
+      "m4a": 351182
      },
-     "lufsIn": -6.2,
-     "gain": -9.8
+     "lufsIn": -6.1,
+     "gain": -9.9
     }
    }
   },
@@ -394,21 +530,21 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937919065.506,
-     "dur": 18,
+     "mtime": 1796984645029.208,
+     "dur": 16.8,
      "bytes": {
-      "webm": 245628,
-      "m4a": 367366
+      "webm": 229995,
+      "m4a": 344334
      },
-     "lufsIn": -8.1,
-     "gain": -7.9
+     "lufsIn": -8,
+     "gain": -8
     }
    }
   },
@@ -416,21 +552,21 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937908247.3025,
-     "dur": 18,
+     "mtime": 1796984634622.0906,
+     "dur": 16.8,
      "bytes": {
-      "webm": 223476,
-      "m4a": 368072
+      "webm": 207540,
+      "m4a": 338214
      },
-     "lufsIn": -8.6,
-     "gain": -7.4
+     "lufsIn": -8.5,
+     "gain": -7.5
     }
    }
   },
@@ -438,18 +574,18 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937914701.5005,
-     "dur": 18,
+     "mtime": 1796984640818.4026,
+     "dur": 16.8,
      "bytes": {
-      "webm": 250200,
-      "m4a": 363411
+      "webm": 234509,
+      "m4a": 339892
      },
      "lufsIn": -8.2,
      "gain": -7.8
@@ -460,18 +596,18 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937912455.7383,
-     "dur": 18,
+     "mtime": 1796984638730.2822,
+     "dur": 16.8,
      "bytes": {
-      "webm": 251523,
-      "m4a": 374648
+      "webm": 233942,
+      "m4a": 347020
      },
      "lufsIn": -7.5,
      "gain": -8.5
@@ -482,18 +618,18 @@
    "variants": [
     "a"
    ],
-   "dur": 18,
+   "dur": 16.8,
    "loop": null,
    "mono": false,
    "stream": true,
    "placeholder": false,
    "files": {
     "a": {
-     "mtime": 1796937910375.7007,
-     "dur": 18,
+     "mtime": 1796984636675.7485,
+     "dur": 16.8,
      "bytes": {
-      "webm": 250785,
-      "m4a": 383428
+      "webm": 232604,
+      "m4a": 352467
      },
      "lufsIn": -10.6,
      "gain": -5.4

@@ -886,6 +886,10 @@ export default function Tower({ state }) {
       }
       if (o.userData.ticker !== undefined) {
         u.uOffset.value += dt * TICKERS[o.userData.ticker].speed;
+        // Completely fade out & hide the 3D background ticker letters while viewing an album's tracklist
+        const tickerFade = 1 - THREE.MathUtils.smoothstep(sc.open, 0.0, 0.32);
+        u.uOn.value = tickerFade;
+        o.visible = tickerFade > 0.004;
       }
     });
   });

@@ -96,7 +96,6 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
     if (laser) glide(laser.g.gain, 0, 0.12, 0.001);
     // (the gesture layers too: declared below, read at call time)
     for (const k in layers) glide(layers[k].g.gain, 0, 0.12, 0.001);
-    if (chargeL) glide(chargeL.g.gain, 0, 0.12, 0.001);
     if (motor) glide(motor.g.gain, 0, 0.12, 0.001);
   }
 
@@ -230,7 +229,6 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
   // gesture, a release), all from one shared noise loop + a few oscillators, silent at rest:
   //  - dvd:    the case turned by a drag: a soft polypropylene friction, brighter the faster
   //  - stir:   Multi's dust stirred by the cursor in the clinic: an airy, high shimmer
-  //  - charge: holding on the hero: a low hum that climbs as the charge builds, falls on release
   //  - tape:   the tape wound (TapeSeek) or scrubbed (the rail): a motor whir pitched by speed
   let noiseBuf = null;
   const noise = () => {
@@ -271,42 +269,12 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
     layers[name] = { src, f, g, sp };
     return layers[name];
   }
-  let chargeL = null;
-  function ensureCharge() {
-    if (chargeL) return chargeL;
-    const o1 = ctx.createOscillator();
-    const o2 = ctx.createOscillator();
-    const lp = ctx.createBiquadFilter();
-    const g = ctx.createGain();
-    o1.type = 'sawtooth';
-    o2.type = 'sine';
-    o1.frequency.value = 55;
-    o2.frequency.value = 110;
-    lp.type = 'lowpass';
-    lp.frequency.value = 180;
-    lp.Q.value = 2.2;
-    g.gain.value = 0;
-    o1.connect(lp);
-    o2.connect(lp);
-    lp.connect(g);
-    g.connect(sfxBus);
-    if (reverbInput) {
-      const rv = ctx.createGain();
-      rv.gain.value = 0.35;
-      g.connect(rv);
-      rv.connect(reverbInput);
-    }
-    o1.start();
-    o2.start();
-    chargeL = { o1, o2, lp, g };
-    return chargeL;
-  }
   const panTo = (L, pan) => {
     if (L.sp && pan != null) glide(L.sp.pan, Math.max(-0.6, Math.min(0.6, pan)), 0.08, 0.005);
   };
 
-  // dvd / stir / charge: 0..1 each (the driver decays them); pan: the cursor's side, -1..1
-  function setGestures({ dvd = 0, stir = 0, charge = 0, pan = 0, stirPan = 0 } = {}) {
+  // dvd / stir: 0..1 each (the driver decays them); pan: the cursor's side, -1..1
+  function setGestures({ dvd = 0, stir = 0, pan = 0, stirPan = 0 } = {}) {
     if (dvd > 0.01 || layers.dvd) {
       const L = noiseLayer('dvd', { freq: 900, q: 0.9, dest: uiBus, reverb: 0.12 });
       glide(L.g.gain, dvd < 0.02 ? 0 : Math.pow(dvd, 1.1) * 0.16, dvd > 0.02 ? 0.05 : 0.16, 0.001);
@@ -318,13 +286,6 @@ export function createMicroSynth(ctx, { uiBus, sfxBus, reverbInput, glide }) {
       glide(L.g.gain, stir < 0.03 ? 0 : Math.pow(stir, 1.4) * 0.06, stir > 0.03 ? 0.09 : 0.3, 0.001);
       glide(L.f.frequency, 3000 + stir * 3800, 0.12, 0.01);
       panTo(L, stirPan);
-    }
-    if (charge > 0.005 || chargeL) {
-      const C = ensureCharge();
-      glide(C.g.gain, charge < 0.01 ? 0 : Math.pow(charge, 1.5) * 0.07, charge > 0.01 ? 0.12 : 0.22, 0.001);
-      glide(C.o1.frequency, 55 + charge * 55, 0.1, 0.01);
-      glide(C.o2.frequency, 110 + charge * 110, 0.1, 0.01);
-      glide(C.lp.frequency, 180 + charge * 1300, 0.1, 0.01);
     }
   }
 

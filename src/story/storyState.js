@@ -29,8 +29,7 @@ export function createStoryState() {
     touch: typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches,
     pointer: { x: 0, y: 0, sx: 0, sy: 0 },
     // Shared fluid-momentum brush state (updated once per frame by Compositor, read by all scenes)
-    brush: { x: 0.5, y: 0.5, vx: 0, vy: 0, speed: 0, angle: 0, active: 0 },
-    heroCharge: 0, // S1 Hero "Hold to Charge" micro-interaction (0..1)
+    brush: { x: 0.5, y: 0.5, vx: 0, vy: 0, speed: 0, angle: 0, active: 0, initialized: false },
     audioLvl: 0, // Smoothed global audio reactivity level (0..1, from getSoundLevel())
     trailTex: null, // Latest ping-pong fluid trail texture from Compositor (used by Hero, Single, AlbumScene)
     slot: null, // DOM rect of the tile slot (px), set by StoryCanvas

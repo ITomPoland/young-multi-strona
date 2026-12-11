@@ -63,7 +63,6 @@ const WALL_FRONT_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uPulse;
   uniform float uAudio;
-  uniform float uCharge;
   varying vec3 vWorld;
   ${GLSL_PHOTO_PROJECTION}
   ${GLSL_PULSE}
@@ -215,8 +214,7 @@ export default function Room({ photo, state }) {
       uBurst: { value: 0 },
       uTime: { value: 0 },
       uPulse: { value: 0 },
-      uAudio: { value: 0 },
-      uCharge: { value: 0 }
+      uAudio: { value: 0 }
     }),
     [photo, holeTex]
   );
@@ -249,7 +247,6 @@ export default function Room({ photo, state }) {
       u.uTime.value += dt;
       u.uPulse.value = s.pulse;
       u.uAudio.value = s.audioLvl ?? 0;
-      u.uCharge.value = s.heroCharge ?? 0;
     }
     if (slabRef.current) {
       slabRef.current.uniforms.uBurst.value = s.burst;

@@ -223,65 +223,78 @@ const SIM_VEL_FRAG = /* glsl */ `
     vec3 targetPos = tgt.xyz;
     float fly = tgt.w;
 
-    // Unified cohesive particle body: all dots share tight spring stiffness and coherent curl/cursor
-    // flow (no split drifter ghost shell and no counter-rotating +/- vortex shear) so stirring the
-    // cloud moves it as ONE dense, elastic, unified layer.
+    // 1. Igloo-grade fluid-release spring: when stirred by cursor or flowing fast, the restoring
+    // spring temporarily yields (invFluidStrength) so beads billow like weightless liquid instead
+    // of snapping back like a stiff rubber band, then gracefully re-condense into the target shape!
+    float speed = length(vel);
     float boxLock = smoothstep(3.35, 3.96, uMorph);
 
-    // 1. Damped spring attraction toward target shape (tight variance = zero double-layer lag)
-    float springJitter = 0.92 + 0.16 * rnd;
-    float restK = mix(19.5, 36.0, boxLock);
-    float baseK = mix(restK, 8.5, fly) * springJitter;
-    vec3 toTarget = targetPos - pos;
-    vec3 acc = toTarget * baseK;
-
-    // 2. 3D Divergence-Free Curl Noise (coherent gentle surface current)
-    float speed = length(vel);
-    vec3 nSurf = normalize(meta.xyz + vec3(0.0, 0.0, 1e-4));
-    float edgeMask = smoothstep(0.035, 0.16, length(d0.xy - vec2(0.0, 0.01)));
-    float holdW = (0.35 + 0.65 * uHold) * (1.0 - boxLock * 0.88);
-
-    // Slow travelling current wave rolling softly upward through the cloud
-    float waveBreath = 0.55 + 0.45 * sin(uTime * 1.05 - pos.y * 13.0 + pos.x * 5.0);
-    float curlFreq = mix(4.0, 3.0, fly);
-    vec3 curl = curlNoise(pos * curlFreq + vec3(uTime * 0.22, -uTime * 0.28, uTime * 0.14));
-
-    // Particles flow mostly TANGENTIAL to the surface at rest -> visibly alive as one unified skin
-    vec3 curlTang = curl - nSurf * dot(curl, nSurf);
-    float tangMix = (1.0 - fly) * (1.0 - smoothstep(0.08, 0.35, speed)) * 0.82;
-    vec3 flowDir = mix(curl, curlTang, tangMix);
-
-    float restCurl = (0.09 + 0.14 * edgeMask) * waveBreath * holdW * (1.0 + uAudio * 0.42);
-    float flyCurl = (0.85 + 0.45 * rnd) * fly + min(uMorphVel, 1.5) * 0.30 * fly;
-    float wakeCurl = smoothstep(0.05, 0.55, speed) * 0.38;
-    acc += flowDir * (restCurl + flyCurl + wakeCurl);
-
-    // Subtle mid-flight swirl torque around vertical axis
-    if (fly > 0.01) {
-      vec3 rel = pos - uShapeC;
-      vec3 tangent = normalize(vec3(-rel.z, 0.0, rel.x) + vec3(1e-4, 0.0, 0.0));
-      acc += tangent * fly * (0.55 + 0.35 * rnd);
-    }
-
-    // 3. Cohesive 3D Cursor Wake (smooth elastic parting + unified swipe drag + single-direction swirl)
+    // Precompute cursor wake falloff so it can both push the fluid AND release the restoring spring
+    float wakeFalloff = 0.0;
+    vec3 awayDir = vec3(0.0, 0.0, 1.0);
     if (uCursorOn > 0.001) {
       float tRay = dot(pos - uRayO, uRayD);
       vec3 cl = uRayO + uRayD * tRay;
       vec3 away = pos - cl;
       float dist = length(away);
-      float radius = mix(0.072, 0.115, clamp(uCursorSpd, 0.0, 1.0));
-      float falloff = exp(-(dist * dist) / (radius * radius));
-      if (falloff > 0.002) {
-        vec3 awayDir = away / max(dist, 1e-4);
-        // Gentle hover breathing push + strong elastic parting when moving
-        float pushAmp = (0.24 + 2.05 * uCursorSpd) * uCursorOn;
-        acc += awayDir * falloff * pushAmp;
-        // Coherent directional swipe wake: drags neighbouring dots together along the cursor
-        acc += uSwipeVel * falloff * 2.6 * uCursorOn;
-        // Unified single-direction swirl (no +/- random sign flip that tore the cloud into two layers!)
-        vec3 vortex = cross(uRayD, awayDir);
-        acc += vortex * falloff * (0.28 + 1.15 * uCursorSpd) * uCursorOn;
+      // Wider, silkier fluid splat radius (inspired by Igloo splatRadius 0.22)
+      float radius = mix(0.086, 0.145, clamp(uCursorSpd, 0.0, 1.0));
+      wakeFalloff = exp(-(dist * dist) / (radius * radius));
+      if (wakeFalloff > 0.002) {
+        awayDir = away / max(dist, 1e-4);
       }
+    }
+
+    // Strong spring at rest (razor-sharp crisp shapes with zero idle distortion!), releasing smoothly
+    // ONLY when stirred by the cursor wake or flying during a morph (Igloo invFluidStrength!).
+    float invFluidStrength = clamp(
+      1.0 - wakeFalloff * clamp(0.45 + uCursorSpd * 0.78, 0.0, 0.92) * uCursorOn - smoothstep(0.09, 0.85, speed) * 0.65,
+      0.12,
+      1.0
+    );
+
+    float springJitter = 0.92 + 0.16 * rnd;
+    float restK = mix(18.5, 36.0, boxLock);
+    float baseK = mix(restK, 5.4, fly) * springJitter * mix(invFluidStrength, 1.0, boxLock);
+    vec3 toTarget = targetPos - pos;
+    vec3 acc = toTarget * baseK;
+
+    // 2. Igloo-scale 3D Divergence-Free Curl Noise:
+    // Ultra-subtle microscopic breath at rest (zero shape distortion!), lush fluid eddies when stirred/morphing.
+    vec3 nSurf = normalize(meta.xyz + vec3(0.0, 0.0, 1e-4));
+    float edgeMask = smoothstep(0.04, 0.17, length(d0.xy - vec2(0.0, 0.01)));
+    float holdW = (0.25 + 0.75 * uHold) * (1.0 - boxLock * 0.92);
+
+    float waveBreath = 0.6 + 0.4 * sin(uTime * 0.85 - pos.y * 11.0 + pos.x * 4.0);
+    float curlFreq = mix(6.5, 4.6, fly);
+    vec3 curl = curlNoise(pos * curlFreq + vec3(uTime * 0.22, -uTime * 0.28, uTime * 0.14));
+
+    // Tangential surface flow at rest -> crisp silhouette; full 3D liquid eddies when stirred/morphing
+    vec3 curlTang = curl - nSurf * dot(curl, nSurf);
+    float tangMix = (1.0 - fly) * (1.0 - smoothstep(0.04, 0.22, speed)) * 0.88;
+    vec3 flowDir = mix(curl, curlTang, tangMix);
+
+    float restCurl = (0.026 + 0.030 * edgeMask) * waveBreath * holdW * (1.0 + uAudio * 0.28);
+    float flyCurl = (0.95 + 0.50 * rnd) * fly + min(uMorphVel, 1.5) * 0.36 * fly;
+    float wakeCurl = smoothstep(0.04, 0.50, speed) * 0.82 * (0.75 + 0.45 * rnd);
+    acc += flowDir * (restCurl + flyCurl + wakeCurl);
+
+    // Subtle mid-flight orbital swirl torque around vertical axis
+    if (fly > 0.01) {
+      vec3 rel = pos - uShapeC;
+      vec3 tangent = normalize(vec3(-rel.z, 0.0, rel.x) + vec3(1e-4, 0.0, 0.0));
+      acc += tangent * fly * (0.62 + 0.38 * rnd);
+    }
+
+    // 3. Liquid 3D Cursor Fluid Wake (laminar directional carry + soft parting + cohesive vortex)
+    if (wakeFalloff > 0.002 && uCursorOn > 0.001) {
+      float pushAmp = (0.28 + 2.35 * uCursorSpd) * uCursorOn;
+      acc += awayDir * wakeFalloff * pushAmp;
+      // Strong laminar swipe carry (like Igloo's 2D fluid velocity splat projected into 3D!)
+      acc += uSwipeVel * wakeFalloff * 3.85 * uCursorOn;
+      // Cohesive single-direction vortex swirl trailing behind the swipe
+      vec3 vortex = cross(uRayD, awayDir);
+      acc += vortex * wakeFalloff * (0.38 + 1.55 * uCursorSpd) * uCursorOn;
     }
 
     // 4. THE CAPSULE'S GLASS: the dots are shut in. A thin cushion just before the wall, then
@@ -304,15 +317,15 @@ const SIM_VEL_FRAG = /* glsl */ `
       if (hi > 0.0) acc -= upL * hi * 120.0;
     }
 
-    // Integrate velocity with frame-rate independent exponential damping (uniform drag across all dots)
+    // Integrate velocity: clean crisp settling at rest, silky low-drag glide when flung by cursor/morph
     vel += acc * uDt;
-    float baseDrag = 5.6;
-    float drag = mix(baseDrag, 3.8, clamp(fly * 0.8 + smoothstep(0.15, 0.9, speed) * 0.4, 0.0, 1.0));
+    float baseDrag = mix(4.6, 6.0, boxLock);
+    float drag = mix(baseDrag, 2.2, clamp(fly * 0.75 + smoothstep(0.08, 0.75, speed) * 0.68, 0.0, 1.0));
     vel *= exp(-drag * uDt);
 
     // Safety speed cap (prevents runaway on sudden tab switches)
     float newSpeed = length(vel);
-    if (newSpeed > 2.2) vel *= 2.2 / newSpeed;
+    if (newSpeed > 2.4) vel *= 2.4 / newSpeed;
 
     // the bounce off the glass (after the integration: what is heading out at the wall)
     float hit = 0.0;
@@ -332,11 +345,11 @@ const SIM_VEL_FRAG = /* glsl */ `
       newSpeed = length(vel);
     }
 
-    // Smoothed kinetic energy for shading / HDR bloom;
-    // a hit on the glass flashes the dot (fast in, fades with the usual smoothing)
-    float rawEnergy = clamp(max(newSpeed - 0.025, 0.0) * 2.0 + fly * 0.45, 0.0, 1.0);
-    float energy = mix(velData.w, rawEnergy, clamp(uDt * 9.0, 0.0, 1.0));
-    energy = max(energy, clamp(hit * 3.0, 0.0, 1.0));
+    // Igloo-style asymmetric velocity glow: attacks fast on swipe/impact, lingers smoothly as beads drift home
+    float rawEnergy = clamp(max(newSpeed - 0.035, 0.0) * 1.9 + fly * 0.35, 0.0, 1.0);
+    float eRate = rawEnergy > velData.w ? 14.0 : 3.2;
+    float energy = mix(velData.w, rawEnergy, clamp(uDt * eRate, 0.0, 1.0));
+    energy = max(energy, clamp(hit * 2.8, 0.0, 1.0));
 
     gl_FragColor = vec4(vel, energy);
   }

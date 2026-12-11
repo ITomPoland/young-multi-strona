@@ -78,7 +78,7 @@ function Scramble({ text, delay, live, className, style }) {
               return (
                 <span key={ci} style={{ position: 'relative', display: 'inline-block' }}>
                   <span style={{ visibility: 'hidden' }}>{ch}</span>
-                  <span style={{ position: 'absolute', inset: 0, textAlign: 'center', overflow: 'hidden' }}>
+                  <span style={{ position: 'absolute', inset: 0, textAlign: 'center' }}>
                     {s[idx] ?? ''}
                   </span>
                 </span>

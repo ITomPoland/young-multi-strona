@@ -31,7 +31,6 @@ const VERT = /* glsl */ `
   uniform float uBrushOn; // 0..1 active during S3 debris cloud
   uniform float uAspect;
   uniform float uAudio;
-  uniform float uCharge;
 
   varying vec3 vRestWorld;
   varying vec2 vUv;
@@ -81,9 +80,8 @@ const VERT = /* glsl */ `
     vec3 offset = vec3(0.0);
 
     // --- anticipation: cracked tiles shiver and pop out a few mm ---
-    float effCrack = max(uCrack, uCharge * 0.22);
-    float shiver = smoothstep(cd - 1.5, cd + 0.4, effCrack * 12.0) * (1.0 - smoothstep(0.0, 0.25, uBurst));
-    float audioKick = 1.0 + uAudio * 0.35 + uCharge * 0.55;
+    float shiver = smoothstep(cd - 1.5, cd + 0.4, uCrack * 12.0) * (1.0 - smoothstep(0.0, 0.25, uBurst));
+    float audioKick = 1.0 + uAudio * 0.35;
     offset.z += shiver * (0.004 + aRand.y * 0.018) * audioKick;
     float wob = sin(uTime * (22.0 + aRand.x * 14.0) + aRand.z * 6.28) * 0.012 * shiver * audioKick;
     mat3 shiverRot = rotAxis(normalize(aRand.xyz - 0.5 + 0.001), wob);
@@ -175,7 +173,6 @@ const FRAG = /* glsl */ `
   uniform float uBurst;
   uniform float uPulse;
   uniform float uAudio;
-  uniform float uCharge;
 
   varying vec3 vRestWorld;
   varying vec2 vUv;
@@ -214,7 +211,7 @@ const FRAG = /* glsl */ `
       float lineAmt = vCrack * smoothstep(0.26, 0.5, uCrack);
       float glow = lines * lineAmt * (1.0 - smoothstep(0.05, 0.4, uBurst));
       col = mix(col, col * 0.35, lines * lineAmt);
-      col += vec3(0.85, 1.05, 1.15) * glow * (1.4 + uAudio * 0.55 + uCharge * 0.65);
+      col += vec3(0.85, 1.05, 1.15) * glow * (1.4 + uAudio * 0.55);
     } else if (vFace < 1.5) {
       col = vec3(0.70, 0.80, 0.84); // glazed ceramic edge
     } else {
@@ -281,8 +278,7 @@ export default function TileWall({ photo, state }) {
       uBrush: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
       uBrushOn: { value: 0 },
       uAspect: { value: 1 },
-      uAudio: { value: 0 },
-      uCharge: { value: 0 }
+      uAudio: { value: 0 }
     }),
     [photo]
   );
@@ -298,7 +294,6 @@ export default function TileWall({ photo, state }) {
     u.uPulse.value = s.pulse;
     u.uClean.value = s.clean;
     u.uAudio.value = s.audioLvl ?? 0;
-    u.uCharge.value = s.heroCharge ?? 0;
     u.uAspect.value = size.width / Math.max(size.height, 1);
     const sb = smoothBrush.current;
     const reduce = isReducedMotion();
